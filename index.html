@@ -4760,8 +4760,11 @@ html body #gestureHint span.text-amber-300 { color: #b45309 !important; }
         const plateGroup = new THREE.Group();
         plateGroup.position.set(0, 0, BACKING_PLATE_Z);
         plateGroup.visible = false;
-        // Optional engineering backing geometry is absent in Play mode; pair consumers guard null.
-        const plateMesh = null;
+        const plateMatInstance = createBackingPlateMat();
+        const plateMesh = new THREE.Mesh(backingPlateGeo, plateMatInstance);
+        plateMesh.name = 'lyricReadingHalo_' + sheetIdx;
+        plateMesh.renderOrder = baseOrder + 1;
+        plateGroup.add(plateMesh);
         const plateRimGroup = null;
         sheetGroup.add(plateGroup);
         lyricBackingPlates.push(plateGroup);

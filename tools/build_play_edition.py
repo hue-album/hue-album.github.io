@@ -3663,7 +3663,8 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     inner_sheen_back_old = "const backInnerSheen = new THREE.Mesh(new THREE.PlaneGeometry(127, 127), backInnerSheenMat);"
     inner_sheen_back_new = "const backInnerSheen = new THREE.Mesh(__sharedInnerSheenGeo, backInnerSheenMat);"
 
-    # 第 4 項：跳過歌詞本 5 張永遠隱藏的工程背板 plateMesh / plateRimGroup 與 rimLoop 與無用 customDepthMaterial
+    # Keep the backing mesh: music mode uses its shader for the circular reading halo.
+    # Only the permanently hidden engineering rim geometry may be omitted.
     plate_build_old = """        const plateMatInstance = createBackingPlateMat();
 
 
@@ -3763,7 +3764,12 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
 
 
         plateGroup.add(plateRimGroup);"""
-    plate_build_new = "        // Optional engineering backing geometry is absent in Play mode; pair consumers guard null.\n        const plateMesh = null;\n        const plateRimGroup = null;"
+    plate_build_new = """        const plateMatInstance = createBackingPlateMat();
+        const plateMesh = new THREE.Mesh(backingPlateGeo, plateMatInstance);
+        plateMesh.name = 'lyricReadingHalo_' + sheetIdx;
+        plateMesh.renderOrder = baseOrder + 1;
+        plateGroup.add(plateMesh);
+        const plateRimGroup = null;"""
 
     rim_loop_old = """        const rimLoop = new THREE.LineLoop(lyricBorderGeo, lyricBorderMat); rimLoop.visible = false;
 

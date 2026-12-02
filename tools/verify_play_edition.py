@@ -394,6 +394,20 @@ def type_gate_chars(cdp, chars):
         time.sleep(0.08)
 
 
+def assert_reading_halo(cdp, label):
+    st = cdp.eval_js("""(() => {
+        const meshes = window.hueViewer.lyricSheetPrintPairs.map(p => p.plateMesh);
+        const visible = x => { for (let p=x; p; p=p.parent) if (!p.visible) return false; return true; };
+        const u=window.__bookletOpticUniforms;
+        return {count:meshes.filter(Boolean).length,
+            visible:meshes.filter(x=>x && visible(x)).length,
+            shader:meshes.every(x=>x && x.material.customProgramCacheKey()==='hue-backing-plate-pet-halo-v3'),
+            reveal:u.uRevealMix.value,fade:u.uHaloFade.value};
+    })()""")
+    assert st['count'] == 5 and st['visible'] >= 1 and st['shader'] and st['reveal'] > 0.9 and st['fade'] > 0.3, (label, st)
+    print(f'[READING_HALO] {label}: {st}', flush=True)
+
+
 def assert_text_textures(cdp, label, mobile=False):
     st = cdp.eval_js("""(() => {
         const t = window.__hueTextTextures;
@@ -1044,6 +1058,7 @@ def main():
         pump_frames(cdp, 25)
         music_play_st = cdp.eval_js("(() => ({ isMusic: document.body.classList.contains('music-mode'), paused: Boolean(window.audioPlayer.paused), currentTime: Number(window.audioPlayer.currentTime), backVisible: getComputedStyle(document.getElementById('btnBackToAlbumHome')).display !== 'none', causticMix: Number(window.__causticFloorUniforms.uFloorCausticMix.value) }))()")
         assert music_play_st["isMusic"] is True and music_play_st["paused"] is False and music_play_st["backVisible"] is True and music_play_st["causticMix"] > 0.5
+        assert_reading_halo(cdp, 'desktop_music')
         save_shot(cdp, out_dir, "play_desktop_playing.png")
         assert_cd_spinning(cdp, 'DESKTOP_MUSIC')
 
@@ -1268,6 +1283,7 @@ def main():
         pump_frames(cdp, 45)
         mob_pet = cdp.eval_js("(() => ({ camShiftTarget: window.__musicCamShiftTarget, mobilePixelRatio: Number(window.hueViewer.renderer.getPixelRatio()) }))()")
         assert mob_pet["camShiftTarget"] == -134 and abs(mob_pet["mobilePixelRatio"] - 1.5) < 0.001
+        assert_reading_halo(cdp, 'mobile_pet')
         save_shot(cdp, out_dir, "play_mobile_pet.png")
 
         cdp.eval_js("document.getElementById('btnBackToAlbumHome').click();")
