@@ -2720,6 +2720,97 @@ html body #gestureHint span.text-amber-300 { color: #b45309 !important; }
       transform: translateY(-50%) scale(0.90);
     }
 
+    #rgbLightboxHint {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%) scale(0.95);
+      z-index: 204;
+      pointer-events: none;
+      opacity: 0;
+      color: rgba(255, 255, 255, 0.94);
+      filter: drop-shadow(0 6px 20px rgba(0, 0, 0, 0.22));
+      transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1), transform 0.6s cubic-bezier(0.22, 1, 0.36, 1), color 0.25s ease;
+    }
+    #rgbLightboxOverlay[data-color="g"] #rgbLightboxHint {
+      color: rgba(15, 23, 42, 0.82);
+      filter: drop-shadow(0 4px 14px rgba(255, 255, 255, 0.28));
+    }
+    body.rgb-lightbox-open #rgbLightboxHint.is-visible {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+    #rgbLightboxHint svg {
+      width: 112px;
+      height: 96px;
+      display: block;
+      overflow: visible;
+    }
+    @media (max-width: 767px) {
+      #rgbLightboxHint svg {
+        width: 96px;
+        height: 82px;
+      }
+    }
+    #rgbLightboxHint.is-visible .lb-hint-card {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: hueLbCardAlign 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+    #rgbLightboxHint.is-visible .lb-hint-lines {
+      animation: hueLbLyricsReveal 2.8s ease-in-out infinite;
+    }
+    #rgbLightboxHint.is-visible .lb-hint-screen-glow {
+      animation: hueLbScreenGlow 2.8s ease-in-out infinite;
+    }
+    #rgbLightboxHint.is-visible .lb-hint-arrow {
+      animation: hueLbArrowPulse 2.8s ease-in-out infinite;
+    }
+    @keyframes hueLbCardAlign {
+      0%, 16% {
+        transform: translate(24px, -6px) rotate(8deg);
+      }
+      42%, 74% {
+        transform: translate(0px, 0px) rotate(0deg);
+      }
+      92%, 100% {
+        transform: translate(24px, -6px) rotate(8deg);
+      }
+    }
+    @keyframes hueLbLyricsReveal {
+      0%, 22% { opacity: 0.22; }
+      44%, 74% { opacity: 1; }
+      92%, 100% { opacity: 0.22; }
+    }
+    @keyframes hueLbScreenGlow {
+      0%, 22% { opacity: 0.06; }
+      44%, 74% { opacity: 0.22; }
+      92%, 100% { opacity: 0.06; }
+    }
+    @keyframes hueLbArrowPulse {
+      0%, 16% { opacity: 0.88; transform: translate(0, 0); }
+      38%, 78% { opacity: 0.14; transform: translate(-4px, 2px); }
+      94%, 100% { opacity: 0.88; transform: translate(0, 0); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #rgbLightboxHint.is-visible .lb-hint-card {
+        animation: none;
+        transform: translate(12px, -3px) rotate(4deg);
+      }
+      #rgbLightboxHint.is-visible .lb-hint-lines {
+        animation: none;
+        opacity: 0.92;
+      }
+      #rgbLightboxHint.is-visible .lb-hint-screen-glow {
+        animation: none;
+        opacity: 0.14;
+      }
+      #rgbLightboxHint.is-visible .lb-hint-arrow {
+        animation: none;
+        opacity: 0.78;
+      }
+    }
+
     #mobileCoverTiltHint {
       display: none;
     }
@@ -47758,9 +47849,32 @@ if (uMusicOpticMix > 0.001) {
   </script>
 
 
-  <!-- 全螢幕純色 RGB 光學燈箱覆蓋層（擺放實體 PET 歌詞本核對用，含其餘兩色快速切換點） -->
+  <!-- 全螢幕純色 RGB 光學燈箱覆蓋層（擺放實體 PET 歌詞本核對用，含其餘兩色快速切換點與首次貼合提示） -->
   <div id="rgbLightboxOverlay" aria-hidden="true">
     <button type="button" class="rgb-lb-switch-dot is-slot-a" data-rgb="" aria-label="切換背光顏色"></button>
+    <div id="rgbLightboxHint" aria-hidden="true">
+      <svg viewBox="0 0 112 96" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <!-- 底層背光螢幕框與中央對位提示 -->
+        <rect class="lb-hint-screen-glow" x="17" y="19" width="52" height="58" rx="6" fill="currentColor" stroke="none" opacity="0.08"/>
+        <rect x="14" y="16" width="58" height="64" rx="8" opacity="0.88"/>
+        <rect x="20" y="21" width="46" height="46" rx="6" stroke-width="1.4" stroke-dasharray="4 3.5" opacity="0.46"/>
+        <line x1="36" y1="74" x2="50" y2="74" stroke-width="2" opacity="0.45"/>
+        <!-- 引導貼合箭頭 -->
+        <g class="lb-hint-arrow" opacity="0.85">
+          <path d="M90 23 C85 17 77 16 71 20" stroke-width="1.9"/>
+          <path d="M74 16 L70 20.5 L75.5 22.5" stroke-width="1.9"/>
+        </g>
+        <!-- 前景正方形透明 PET 歌詞卡（貼合螢幕瞬間顯示歌詞條） -->
+        <g class="lb-hint-card">
+          <rect x="20" y="21" width="46" height="46" rx="6" fill="currentColor" fill-opacity="0.09" stroke-width="2.3"/>
+          <g class="lb-hint-lines">
+            <line x1="28" y1="36" x2="56" y2="36" stroke-width="2.4"/>
+            <line x1="28" y1="44" x2="58" y2="44" stroke-width="2.4"/>
+            <line x1="28" y1="52" x2="48" y2="52" stroke-width="2.4"/>
+          </g>
+        </g>
+      </svg>
+    </div>
     <button type="button" class="rgb-lb-switch-dot is-slot-b" data-rgb="" aria-label="切換背光顏色"></button>
   </div>
 
@@ -48004,6 +48118,7 @@ if (uMusicOpticMix > 0.001) {
 
       // 2. 純色 RGB 光學燈箱控制、上下微縮列展開／自動縮合、自動旋轉狀態機與快捷鍵守門員
       const AUTO_ROTATE_IDLE_MS = 20000;
+      const LIGHTBOX_HINT_DURATION_MS = 8000;
       let unlockedDone = false;
       let autoRotateResumeTimer = null;
       let isCanvasPointerDown = false;
@@ -48011,8 +48126,12 @@ if (uMusicOpticMix > 0.001) {
       let activeLightboxColor = null;
       let lightboxOpenedAt = 0;
       let lightboxCloseTimer = null;
+      let lightboxHintShownOnce = false;
+      let lightboxHintTimer = null;
       let wakeLockSentinel = null;
       const lightboxOverlay = document.getElementById("rgbLightboxOverlay");
+      const lightboxHintEl = document.getElementById("rgbLightboxHint");
+      window.__rgbLightboxHintDurationMs = LIGHTBOX_HINT_DURATION_MS;
       const lightboxSwitchDots = lightboxOverlay ? Array.prototype.slice.call(lightboxOverlay.querySelectorAll(".rgb-lb-switch-dot")) : [];
       const LB_OTHER_COLORS = { r: ["g", "b"], g: ["r", "b"], b: ["r", "g"] };
       const LB_COLOR_LABELS = { r: "切換至純紅背光", g: "切換至純綠背光", b: "切換至純藍背光" };
@@ -48103,7 +48222,17 @@ if (uMusicOpticMix > 0.001) {
           dot.classList.toggle("is-active", dot.getAttribute("data-rgb") === activeLightboxColor);
         });
       }
+      function hideLightboxHint() {
+        if (lightboxHintTimer) {
+          clearTimeout(lightboxHintTimer);
+          lightboxHintTimer = null;
+        }
+        if (lightboxHintEl) {
+          lightboxHintEl.classList.remove("is-visible");
+        }
+      }
       function closeRgbLightbox() {
+        hideLightboxHint();
         if (lightboxCloseTimer) {
           clearTimeout(lightboxCloseTimer);
           lightboxCloseTimer = null;
@@ -48147,6 +48276,11 @@ if (uMusicOpticMix > 0.001) {
           }
         });
         document.body.classList.add("rgb-lightbox-open");
+        if (!lightboxHintShownOnce && lightboxHintEl) {
+          lightboxHintShownOnce = true;
+          lightboxHintEl.classList.add("is-visible");
+          lightboxHintTimer = setTimeout(hideLightboxHint, LIGHTBOX_HINT_DURATION_MS);
+        }
         pauseHomeAutoRotate(false);
         syncLightboxDots();
         requestScreenWakeLock();
