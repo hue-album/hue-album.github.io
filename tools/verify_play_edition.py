@@ -394,6 +394,23 @@ def type_gate_chars(cdp, chars):
         time.sleep(0.08)
 
 
+def assert_lightbox_hint_motion(cdp, label):
+    expr = """(() => {const el=document.querySelector('#rgbLightboxHint .lb-hint-card');
+        const lines=document.querySelector('#rgbLightboxHint .lb-hint-lines');
+        const s=getComputedStyle(el);return {name:s.animationName,transform:s.transform,
+            opacity:getComputedStyle(lines).opacity,
+            reduced:matchMedia('(prefers-reduced-motion: reduce)').matches};})()"""
+    first = cdp.eval_js(expr)
+    assert first['name'] != 'none', (label, first)
+    for _ in range(10):
+        time.sleep(0.2)
+        current = cdp.eval_js(expr)
+        if current['transform'] != first['transform'] or abs(float(current['opacity'])-float(first['opacity'])) > 0.02:
+            print(f'[LIGHTBOX_HINT_MOTION] {label}: {first} -> {current}', flush=True)
+            return
+    raise AssertionError((label, 'Lightbox instructional icon is stationary', first))
+
+
 def assert_reading_halo(cdp, label):
     st = cdp.eval_js("""(() => {
         const meshes = window.hueViewer.lyricSheetPrintPairs.map(p => p.plateMesh);
@@ -877,6 +894,7 @@ def main():
         cdp.eval_js("document.querySelector('#rgbLightboxBar .rgb-lb-dot[data-rgb=\"r\"]').click();")
         time.sleep(0.35)
         # Round 2 核心驗證 3：RGB 燈箱開啟期間 GPU 與 CPU rAF 完全休眠，且音樂續播進度前進
+        assert_lightbox_hint_motion(cdp, 'desktop')
         t_lb0 = float(cdp.eval_js("window.audioPlayer.currentTime"))
         lb_sleep = measure_true_sleep(cdp, 0.55)
         t_lb1 = float(cdp.eval_js("window.audioPlayer.currentTime"))
@@ -1231,6 +1249,7 @@ def main():
         time.sleep(0.35)
         mob_lb_g = cdp.eval_js("(() => ({ isOpen: document.body.classList.contains('rgb-lightbox-open'), bg: getComputedStyle(document.getElementById('rgbLightboxOverlay')).backgroundColor, hintVisible: document.getElementById('rgbLightboxHint').classList.contains('is-visible'), dots: Array.from(document.querySelectorAll('#rgbLightboxOverlay .rgb-lb-switch-dot')).map(el => el.getAttribute('data-rgb')) }))()")
         assert mob_lb_g["isOpen"] is True and mob_lb_g["bg"] == "rgb(0, 255, 0)" and mob_lb_g["hintVisible"] is True and mob_lb_g["dots"] == ["r", "b"]
+        assert_lightbox_hint_motion(cdp, 'mobile')
         save_shot(cdp, out_dir, "play_mobile_lightbox_g.png")
         cdp.eval_js("document.getElementById('rgbLightboxOverlay').click();")
         time.sleep(0.38)

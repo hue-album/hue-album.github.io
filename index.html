@@ -1623,10 +1623,19 @@ html body #gestureHint span.text-amber-300 { color: #b45309 !important; }
       94%, 100% { opacity: 0.88; transform: translate(0, 0); }
     }
     @media (prefers-reduced-motion: reduce) {
-      #rgbLightboxHint.is-visible .lb-hint-card { animation: none; transform: translate(12px, -3px) rotate(4deg); }
-      #rgbLightboxHint.is-visible .lb-hint-lines { animation: none; opacity: 0.92; }
-      #rgbLightboxHint.is-visible .lb-hint-screen-glow { animation: none; opacity: 0.14; }
-      #rgbLightboxHint.is-visible .lb-hint-arrow { animation: none; opacity: 0.78; }
+      /* Keep this finite instructional cue legible with less travel and no rotation. */
+      #rgbLightboxHint.is-visible .lb-hint-card { animation: hueLbCardAlignReduced 3.6s ease-in-out infinite; }
+      #rgbLightboxHint.is-visible .lb-hint-lines { animation: hueLbLyricsReveal 3.6s ease-in-out infinite; }
+      #rgbLightboxHint.is-visible .lb-hint-screen-glow { animation: hueLbScreenGlow 3.6s ease-in-out infinite; }
+      #rgbLightboxHint.is-visible .lb-hint-arrow { animation: hueLbArrowReduced 3.6s ease-in-out infinite; }
+    }
+    @keyframes hueLbCardAlignReduced {
+      0%, 16%, 92%, 100% { transform: translate(6px, 0); }
+      42%, 74% { transform: translate(0, 0); }
+    }
+    @keyframes hueLbArrowReduced {
+      0%, 16%, 94%, 100% { opacity: 0.78; }
+      38%, 78% { opacity: 0.28; }
     }
 
     #mobileCoverTiltHint { display: none; }
