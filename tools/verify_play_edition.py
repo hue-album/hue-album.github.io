@@ -358,6 +358,24 @@ def measure_true_sleep(cdp, wait_sec=0.55):
     }
 
 
+def assert_cd_spinning(cdp, label):
+    """Observe actual CD motion without waking or manually pumping the renderer."""
+    expr = "({angle:window.hueViewer.getCDSpinAngle(), rotation:window.hueViewer.cdDiscGroup.rotation.z, frame:window.hueViewer.renderer.info.render.frame, paused:window.audioPlayer.paused})"
+    before = cdp.eval_js(expr)
+    deadline = time.monotonic() + 10
+    after = before
+    while time.monotonic() < deadline:
+        time.sleep(0.05)
+        after = cdp.eval_js(expr)
+        if after['frame'] - before['frame'] >= 3:
+            break
+    angle_delta = after['angle'] - before['angle']
+    rotation_delta = after['rotation'] - before['rotation']
+    print(f'[CD_SPIN_{label}] angleDelta={angle_delta:.6f} rotationDelta={rotation_delta:.6f} frames={after["frame"]-before["frame"]}', flush=True)
+    assert not after['paused'], f'{label}: expected real audio playback'
+    assert abs(angle_delta) > 0.02 and abs(rotation_delta) > 0.02, f'{label}: CD stopped while audio played: {before} -> {after}'
+
+
 def type_gate_chars(cdp, chars):
     for ch in chars:
         cdp.eval_js(
@@ -739,6 +757,7 @@ def main():
         assert unlocked_st["groundVisible"] is True and unlocked_st["cycloramaVisible"] is False and unlocked_st["shadowVisible"] is False
         assert unlocked_st["causticMix"] <= 0.001
         save_shot(cdp, out_dir, "play_desktop_home_tucked.png")
+        assert_cd_spinning(cdp, 'DESKTOP_HOME')
 
         # Round 2 核心驗證 5：等待 1.8s 驗證僅優先 01.mp3 + 有限預載下一首 02.mp3（絕非 9 首全量預載）
         time.sleep(1.8)
@@ -878,6 +897,7 @@ def main():
         assert cdp.eval_js("document.getElementById('rgbLightboxHint').classList.contains('is-visible')") is False
         cdp.eval_js("document.getElementById('rgbLightboxOverlay').click();")
         time.sleep(0.42)
+        assert_cd_spinning(cdp, 'DESKTOP_LIGHTBOX_RETURN')
 
         # Round 2 核心驗證 3B：背景分頁 hidden 時 GPU/CPU 真休眠，且音樂維持續播
         t_hid0 = float(cdp.eval_js("window.audioPlayer.currentTime"))
@@ -898,6 +918,7 @@ def main():
         print(f"[PERF_HIDDEN_TAB_TRUE_SLEEP] {json.dumps(hid_sleep)} audioPlaying={hid_playing} dt={t_hid1 - t_hid0:.3f}s", flush=True)
         assert hid_sleep["frameDelta"] == 0 and hid_sleep["rafDelta"] == 0, f"背景分頁時 GPU/CPU 應完全休眠: {hid_sleep}"
         assert hid_playing is True and (t_hid1 - t_hid0) > 0.25, f"背景分頁期間音樂應維持播放: {t_hid0} -> {t_hid1}"
+        assert_cd_spinning(cdp, 'DESKTOP_VISIBILITY_RETURN')
 
         # Round 2 核心驗證 3C：靜止場景（無自轉、音樂暫停）收斂後完全停止 GPU/CPU 迴圈
         cdp.eval_js("(() => { const hv=window.hueViewer; window.__huePlayControls.setPlayingState(false); hv.applyPresetMode('assembled', true); hv.state.autoRotate=false; hv.spinCD(-hv.getCDAngularVelocity()); window.__hueWakeUntil=0; })()")
@@ -1001,6 +1022,7 @@ def main():
         music_play_st = cdp.eval_js("(() => ({ isMusic: document.body.classList.contains('music-mode'), paused: Boolean(window.audioPlayer.paused), currentTime: Number(window.audioPlayer.currentTime), backVisible: getComputedStyle(document.getElementById('btnBackToAlbumHome')).display !== 'none', causticMix: Number(window.__causticFloorUniforms.uFloorCausticMix.value) }))()")
         assert music_play_st["isMusic"] is True and music_play_st["paused"] is False and music_play_st["backVisible"] is True and music_play_st["causticMix"] > 0.5
         save_shot(cdp, out_dir, "play_desktop_playing.png")
+        assert_cd_spinning(cdp, 'DESKTOP_MUSIC')
 
         # 焦散與 Gobo 暫停／續播連續性
         ph_play0 = cdp.eval_js("(() => ({ ct: window.__causticFloorUniforms.uCausticTime.value, gt: window.__studioGoboUniforms.uGoboTime.value }))()")
@@ -1011,6 +1033,7 @@ def main():
         pump_frames(cdp, 6)
         ph_resume = cdp.eval_js("(() => ({ paused: Boolean(window.audioPlayer.paused), ct: window.__causticFloorUniforms.uCausticTime.value, gt: window.__studioGoboUniforms.uGoboTime.value }))()")
         assert ph_pause["paused"] is True and ph_resume["paused"] is False
+        assert_cd_spinning(cdp, 'DESKTOP_RESUME')
         assert 0.0 <= (ph_pause["ct"] - ph_play0["ct"]) <= 0.6 and 0.0 <= (ph_resume["ct"] - ph_pause["ct"]) <= 0.6
         assert 0.0 <= (ph_pause["gt"] - ph_play0["gt"]) <= 0.6 and 0.0 <= (ph_resume["gt"] - ph_pause["gt"]) <= 0.6
 
@@ -1148,6 +1171,7 @@ def main():
         assert mob_tucked["isMusic"] is False and mob_tucked["paused"] is False
         assert mob_tucked["enterBelowHandle"] and mob_tucked["titleBelowHandle"] and mob_tucked["botHandleAboveMusicBar"]
         save_shot(cdp, out_dir, "play_mobile_home_tucked.png")
+        assert_cd_spinning(cdp, 'MOBILE_HOME')
 
         # 手機 hover raycast 跳過驗證
         cdp.call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": 195, "y": 420})
@@ -1189,6 +1213,7 @@ def main():
         mobile_controls = cdp.eval_js("(() => { const sw=document.getElementById('mobileViewSwitcher'), back=document.getElementById('btnBackToAlbumHome'), top=document.getElementById('btnTopShelfToggle').getBoundingClientRect(), title=document.getElementById('btnPlayerToggleTracks').getBoundingClientRect(); return {icons:sw.querySelectorAll('svg').length, text:sw.textContent.trim(), back:getComputedStyle(back).display!=='none', noOverlap:sw.getBoundingClientRect().top>=top.bottom+4 && title.top>=top.bottom+4}; })()")
         assert mobile_controls['icons'] == 2 and mobile_controls['text'] == '' and mobile_controls['back'] and mobile_controls['noOverlap'], mobile_controls
         save_shot(cdp, out_dir, "play_mobile_cd.png")
+        assert_cd_spinning(cdp, 'MOBILE_MUSIC')
 
         cdp.eval_js("window.loadTrack(1, true);")
         time.sleep(0.35)

@@ -4038,10 +4038,9 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         if (document.hidden || document.body.classList.contains('gate-locked') || document.body.classList.contains('rgb-lightbox-open')) {
           return false;
         }
-        const inMusicMode = document.body.classList.contains('music-mode');
-        if (inMusicMode && isPlaying) return true;
-        if (isPlaying && (!usingRealAudio || audioEl.paused)) return true;
-        return false;
+        // Both album home and the player show the physical CD. Its playback spin
+        // needs this driver even when native audio handles progress updates.
+        return isPlaying;
       }
 
       window.__syncMusicLoopState = function () {
@@ -4081,7 +4080,8 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         window.__syncMusicLoopState();
       });
 
-      // Animation loop: 僅在可見且需要 3D CD 旋轉／低頻韻律／空間歌詞時執行，否則完全休眠
+      // Animation loop: visible playback drives CD spin on home and music views;
+      // paused, locked, hidden and RGB-lightbox states retain the sleep guards.
       function tickMusicPlayer(now) {
         __musicRafId = null;
         window.__hueIsMusicPlaying = !!isPlaying;
