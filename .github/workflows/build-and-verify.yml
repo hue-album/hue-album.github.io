@@ -57,6 +57,9 @@ jobs:
       - name: Run reproducible performance benchmark
         run: python tools/benchmark_play_edition.py --label ci_round2 --out-json artifacts/ci/benchmark_round2.json
 
+      - name: Verify idle controls and music screensaver
+        run: python tools/verify_screensaver.py --out-dir artifacts/ci/screensaver
+
       - name: Upload verification & benchmark artifacts
         if: always()
         uses: actions/upload-artifact@v4

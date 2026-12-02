@@ -302,7 +302,9 @@ def wait_scene_settled(cdp, timeout=45):
 
 def pump_frames(cdp, frames=35):
     """主動喚醒並推進指定數量之 rAF 動畫影格，確保相機運鏡與光暈完全收斂。"""
-    cdp.eval_js("if (typeof window.__wakeHue3D === 'function') window.__wakeHue3D(2400);")
+    # These fixtures represent an actively interacting user. Idle/screensaver
+    # tests wait naturally and deliberately do not call this helper.
+    cdp.eval_js("if (window.__hueScreensaver) window.__hueScreensaver.activity(); if (typeof window.__wakeHue3D === 'function') window.__wakeHue3D(2400);")
     remaining = int(frames)
     for _ in range(10):
         if remaining <= 0:

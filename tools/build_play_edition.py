@@ -4425,6 +4425,10 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     assert html.count(viewer_anchor) == 1
     html = html.replace(viewer_anchor, "window.__hueTextTextures = { printTexture, lenticularBackTex };\n      " + viewer_anchor, 1)
 
+    saver_tick = "window.tickSpatialLyrics(nowSec, bassVal);\n        }\n      };"
+    assert html.count(saver_tick) == 1
+    html = html.replace(saver_tick, "window.tickSpatialLyrics(nowSec, bassVal);\n        }\n        if (window.__hueScreensaver) window.__hueScreensaver.tick(nowSec, playing, bassVal);\n      };", 1)
+
     # 非同步載入 <img> 貼圖完成後主動喚醒 3D 渲染
     draw_img_anchor = "ctx.drawImage(el, 0, 0, c.width, c.height);"
     assert html.count(draw_img_anchor) == 2, f"預期 drawImage 錨點出現 2 次，實際 {html.count(draw_img_anchor)}"
@@ -4447,7 +4451,10 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
 
     head_close = "</head>"
     assert head_close in html
-    html = html.replace(head_close, build_head_css() + "\n</head>", 1)
+    with open(os.path.join(os.path.dirname(__file__), "screensaver.css"), encoding="utf-8-sig") as f:
+        saver_css = f.read()
+    saver_key_guard = '<script>["keydown","keyup"].forEach(type=>window.addEventListener(type,e=>{if(window.__hueScreensaver)window.__hueScreensaver.wakeKey(e);},true));</script>'
+    html = html.replace(head_close, build_head_css() + '\n<style id="hueScreensaverStyles">' + saver_css + "</style>\n" + saver_key_guard + "\n</head>", 1)
 
     body_open = '<body class="h-[100dvh] w-screen overflow-hidden flex flex-col bg-slate-950 text-slate-100 select-none">'
     assert html.count(body_open) == 1
@@ -4456,7 +4463,9 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
 
     body_close = "</body>"
     assert body_close in html
-    html = html.replace(body_close, build_controls_html() + "\n" + build_play_runtime_js() + "\n</body>", 1)
+    with open(os.path.join(os.path.dirname(__file__), "screensaver_runtime.js"), encoding="utf-8-sig") as f:
+        saver_js = f.read()
+    html = html.replace(body_close, build_controls_html() + "\n" + build_play_runtime_js() + '\n<script id="hueScreensaverRuntime">' + saver_js + "</script>\n</body>", 1)
 
     # 掃描完整生成頁產出精簡靜態 Tailwind 3.4.17 CSS
     tw_static_css = build_static_tailwind_css(html)

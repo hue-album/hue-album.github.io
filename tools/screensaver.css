@@ -1,0 +1,11 @@
+/* Controls fade as one layer; lyrics remain visible. No overlay intercepts the scene. */
+body.hue-idle-ui .hue-saver-control {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  transition: opacity .65s ease, visibility 0s linear .65s !important;
+}
+body.hue-idle-ui #mobileCoverTiltHint { opacity: 0 !important; }
+@media (prefers-reduced-motion: reduce) {
+  body.hue-idle-ui .hue-saver-control { transition: opacity .2s ease, visibility 0s linear .2s !important; }
+}

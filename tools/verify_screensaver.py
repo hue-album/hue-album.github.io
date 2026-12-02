@@ -1,0 +1,154 @@
+"""Real 20-second idle / wake / audio-time choreography tests via Edge CDP."""
+import argparse, json, os, subprocess, time, shutil, tempfile
+from pathlib import Path
+import verify_play_edition as v
+from browser_test_support import render_scale_preload
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument('--site-dir', default=v.REPO_ROOT)
+    p.add_argument('--out-dir', default=str(Path(v.REPO_ROOT) / 'artifacts/screensaver'))
+    args = p.parse_args()
+    out = Path(args.out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    server, thread, port, stats, lock = v.start_local_http_server(args.site_dir)
+    cp = v.find_free_port()
+    profile = tempfile.mkdtemp(prefix='hue-saver-')
+    c = None
+    results = []
+    proc = subprocess.Popen([v.find_browser_binary(), f'--remote-debugging-port={cp}', '--remote-allow-origins=*', f'--user-data-dir={profile}', '--headless=new', '--guest', '--no-first-run', '--autoplay-policy=no-user-gesture-required', '--mute-audio', 'about:blank'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def state():
+        return c.eval_js('window.__hueScreensaver.getState()')
+
+    def wait_idle(label):
+        c.eval_js('window.__hueScreensaver.activity()')
+        time.sleep(19)
+        early = state()
+        assert not early['controlsHidden'] or early['idleFor'] >= 20000, (label, 'controls hid before 20s', early)
+        deadline = time.monotonic() + 6
+        while not state()['controlsHidden']:
+            assert time.monotonic() < deadline, (label, 'idle timeout', state())
+            time.sleep(0.2)
+        assert state()['idleFor'] >= 20000, (label, 'premature idle state', state())
+        time.sleep(0.9)
+
+    def click_play(mobile):
+        xy = c.eval_js("(() => {const r=document.getElementById('btnPlayerPlayPause').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()")
+        if mobile:
+            c.call('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'id': 1, **xy}]})
+            c.call('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+        else:
+            c.call('Input.dispatchMouseEvent', {'type': 'mousePressed', 'button': 'left', 'clickCount': 1, **xy})
+            c.call('Input.dispatchMouseEvent', {'type': 'mouseReleased', 'button': 'left', 'clickCount': 1, **xy})
+        time.sleep(0.4)
+    try:
+        c = v.CDPClient(v.wait_for_cdp(cp))
+        c.call('Page.enable')
+        c.call('Runtime.enable')
+        c.call('Page.addScriptToEvaluateOnNewDocument', {'source': render_scale_preload() + "\ntry{localStorage.removeItem('hue_play_unlocked_v1')}catch(e){}"})
+        for label, mobile, reduced in [('desktop', False, False), ('mobile', True, False), ('mobile-pet', True, False), ('reduced', False, True)]:
+            c.call('Emulation.setDeviceMetricsOverride', {'width': 390 if mobile else 1440, 'height': 844 if mobile else 900, 'deviceScaleFactor': 2 if mobile else 1, 'mobile': mobile})
+            c.call('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': 'reduce' if reduced else 'no-preference'}]})
+            c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html'})
+            v.wait_gate_interactive(c)
+            v.wait_ready(c)
+            v.type_gate_chars(c, 'RGB')
+            v.wait_gate_hidden(c)
+            c.eval_js("document.getElementById('btnEnterMusicPlayer').click();")
+            time.sleep(0.5)
+            if label == 'mobile-pet':
+                c.eval_js("window.setMobileMusicView('pet')")
+            wait_idle(label)
+            idle = state()
+            assert idle['controlsHidden'] and idle['active'], (label, idle)
+            visual = c.eval_js("(() => {const b=document.getElementById('btnPlayerPlayPause'),l=document.getElementById('playerLyricsScroll');return {opacity:getComputedStyle(b).opacity,visibility:getComputedStyle(b).visibility,inert:b.closest('[inert]')!==null,lyrics:getComputedStyle(l).visibility,pixelRatio:window.hueViewer.renderer.getPixelRatio()};})()")
+            assert visual['opacity'] == '0' and visual['visibility'] == 'hidden' and visual['inert'] and (visual['lyrics'] == 'visible'), (label, visual)
+            if mobile:
+                assert abs(visual['pixelRatio'] - 1.5) < 0.001, visual
+                shift = c.eval_js('window.__musicCamShiftTarget')
+                assert abs(shift - (-134 if label == 'mobile-pet' else 0)) < 0.001, (label, shift)
+            v.save_shot(c, str(out), label + '_idle.png')
+            if idle['active']:
+                c.eval_js('window.__huePlayControls.seekToTime(window.audioPlayer.duration*.70)')
+                time.sleep(3)
+                later = state()
+                assert later['active'] and later['progress'] > 0.69 and (later['stage'] == 2), (label, later)
+                assert abs(later['pose']['radius'] - idle['pose']['radius']) > (0.03 if reduced else 1), (label, idle, later)
+                if reduced:
+                    assert all(abs(later['pose'][k]-idle['pose'][k])<1e-6 for k in ['theta','phi','x','y']), (idle,later)
+                    assert abs(later['pose']['radius']-idle['pose']['radius'])<idle['pose']['radius']*.02, (idle,later)
+                v.save_shot(c, str(out), label + '_late.png')
+                if label == 'desktop':
+                    samples = []
+                    for track in range(9):
+                        c.eval_js(f'window.loadTrack({track},true)')
+                        deadline = time.monotonic() + 20
+                        while not c.eval_js(f"window.audioPlayer.readyState>=1 && window.audioPlayer.currentSrc.includes('{track + 1:02}.mp3')"):
+                            assert time.monotonic() < deadline, ('metadata', track)
+                            time.sleep(0.1)
+                        for fraction in [0.05, 0.3, 0.55, 0.8, 0.95]:
+                            c.eval_js(f'window.__huePlayControls.seekToTime(window.audioPlayer.duration*{fraction})')
+                            deadline = time.monotonic() + 8
+                            while abs(state()['progress'] - fraction) > 0.02:
+                                assert time.monotonic() < deadline, ('seek choreography', track, fraction, state())
+                                time.sleep(0.1)
+                            sample = state()
+                            assert sample['active'] and sample['controlsHidden'] and (sample['stage'] == min(3, int(fraction * 4))), (track, fraction, sample)
+                            samples.append({'track': track + 1, 'fraction': fraction, 'progress': sample['progress'], 'stage': sample['stage']})
+                    (out / 'all-track-stages.json').write_text(json.dumps(samples, indent=2), encoding='utf-8')
+                c.eval_js('window.__huePlayControls.setPlayingState(false)')
+                time.sleep(0.3)
+                paused = state()
+                assert not paused['active'] and paused['controlsHidden'], paused
+                t = c.eval_js('window.audioPlayer.currentTime')
+                time.sleep(0.4)
+                assert abs(c.eval_js('window.audioPlayer.currentTime') - t) < 0.05
+                c.eval_js('window.__huePlayControls.setPlayingState(true)')
+                time.sleep(0.4)
+                assert state()['active']
+            click_play(mobile)
+            awake = state()
+            assert not awake['controlsHidden'] and (not awake['active']) and c.eval_js('!window.audioPlayer.paused'), (label, awake, 'first wake toggled playback')
+            assert c.eval_js("getComputedStyle(document.getElementById('btnPlayerPlayPause')).visibility==='visible' && !document.getElementById('btnPlayerPlayPause').closest('[inert]')"), (label, 'controls did not become operable')
+            v.save_shot(c, str(out), label + '_awake.png')
+            click_play(mobile)
+            assert c.eval_js('window.audioPlayer.paused'), (label, 'second click did not reach button')
+            c.eval_js("document.getElementById('btnTopShelfToggle').click();document.querySelector('#rgbLightboxBar [data-rgb=r]').click();")
+            time.sleep(0.4)
+            sleep = v.measure_true_sleep(c, 0.6)
+            assert sleep['frameDelta'] == 0 and sleep['rafDelta'] == 0 and (not state()['controlsHidden']), (label, sleep, state())
+            c.eval_js("document.getElementById('rgbLightboxOverlay').click();")
+            time.sleep(0.4)
+            results.append({'profile': label, 'idle': idle, 'visual': visual, 'awake': awake, 'rgbSleep': sleep})
+            print('[SCREENSAVER_PROFILE_PASSED]', label, json.dumps(results[-1]), flush=True)
+        c.eval_js("document.getElementById('btnBackToAlbumHome').click();window.__huePlayControls.setPlayingState(false);")
+        wait_idle('home')
+        assert state()['controlsHidden'] and (not state()['active'])
+        v.save_shot(c, str(out), 'home_idle.png')
+        c.call('Input.dispatchKeyEvent', {'type': 'keyDown', 'key': ' ', 'code': 'Space'})
+        c.call('Input.dispatchKeyEvent', {'type': 'keyUp', 'key': ' ', 'code': 'Space'})
+        assert not state()['controlsHidden'] and c.eval_js('window.audioPlayer.paused')
+        c.eval_js("document.getElementById('btnPlayerToggleTracks').click();")
+        time.sleep(20.4)
+        assert not state()['controlsHidden']
+        c.eval_js("document.getElementById('btnPlayerToggleTracks').click();")
+        c.eval_js("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'hidden'});document.dispatchEvent(new Event('visibilitychange'));")
+        time.sleep(20.4)
+        sleep = v.measure_true_sleep(c, 0.6)
+        assert sleep['frameDelta'] == 0 and sleep['rafDelta'] == 0, sleep
+        errors = [e for e in c.events if e.get('method') == 'Runtime.exceptionThrown']
+        assert not errors, errors
+        (out / 'screensaver-results.json').write_text(json.dumps({'profiles': results, 'backgroundSleep': sleep, 'testRenderScale': os.environ.get('HUE_TEST_RENDER_SCALE', '1')}, ensure_ascii=False, indent=2), encoding='utf-8')
+        print('[SCREENSAVER_ALL_PASSED]', flush=True)
+    finally:
+        if c:
+            c.close()
+        proc.terminate()
+        proc.wait(timeout=10)
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+        shutil.rmtree(profile, ignore_errors=True)
+if __name__ == '__main__':
+    main()

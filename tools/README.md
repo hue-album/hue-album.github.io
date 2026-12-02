@@ -10,8 +10,13 @@ npm --prefix tools ci --no-audit --no-fund
 python tools/build_play_edition.py
 python tools/check_generated_js.py
 python tools/verify_play_edition.py
+python tools/verify_screensaver.py
 python tools/benchmark_play_edition.py --label current --out-json artifacts/current-perf.json
 ```
+
+`screensaver_runtime.js` 與 `screensaver.css` 是 Play 版建置來源，會內嵌至首頁，沒有新增外部執行期請求。解鎖後閒置 20 秒隱藏控制按鈕，首次觸碰／按鍵只喚醒，後續操作正常；歌詞保持可見。播放頁沿用既有動畫迴圈，以音檔播放進度插值五個緩慢構圖，曲目 BPM 與既有光影繼續作用；這些進度關鍵點不是人工標註的主副歌。手機保留 CD／PET 選擇與原 DPR；減少動態偏好採固定角度、無橫移與約1%的慢速縮放，控制列仍自動隱藏。歌單／控制面板開啟、RGB 燈箱、密碼門、背景分頁都不會進入此模式。
+
+`verify_screensaver.py` 使用真實 20 秒等待，驗證桌機、手機 CD／PET、減少動態、九首歌各五個進度位置、點按及鍵盤喚醒、暫停續播、選單與背景休眠。既有功能測試的 `pump_frames()` 代表持續操作的使用者，會重設閒置期限；螢幕保護測試刻意不呼叫它。
 
 `tools/package-lock.json` 固定 Tailwind CSS 3.4.17 與其依賴。Python 版本固定於 requirements.txt。建置預設直接重用已提交的 10 張 `assets/LYRIC_*.webp` 作為高解析歌詞來源，先讀取並驗證 VP8L 無損格式、1536px 尺寸及 64px 空白背面，再原樣寫回。不要刪除這些來源檔。若有新的原始 PNG，可透過 `--lyric-source-dir` 指定包含 `LYRIC_1_FRONT_1536.png` 等檔案的目錄。
 
