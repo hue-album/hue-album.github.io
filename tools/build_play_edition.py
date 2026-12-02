@@ -884,6 +884,30 @@ def build_head_css():
     #btnTopShelfToggle .shelf-dot-r { background: rgba(228, 0, 18, 0.85); }
     #btnTopShelfToggle .shelf-dot-g { background: rgba(0, 184, 76, 0.85); }
     #btnTopShelfToggle .shelf-dot-b { background: rgba(37, 99, 235, 0.85); }
+    #btnTopShelfToggle .rgb-discover-ring,
+    #btnTopShelfToggle .rgb-discover-hand {
+      position: absolute; pointer-events: none; opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+    #btnTopShelfToggle .rgb-discover-ring {
+      inset: -5px; border-radius: inherit;
+      box-shadow: -5px 0 10px rgba(228,0,18,0.18), 0 4px 10px rgba(0,184,76,0.16), 5px 0 10px rgba(37,99,235,0.18);
+    }
+    #btnTopShelfToggle .rgb-discover-hand {
+      width: 24px; height: 30px; top: 29px; left: 50%;
+      margin-left: -12px; color: rgba(71,85,105,0.64);
+    }
+    #btnTopShelfToggle.rgb-discover-visible .rgb-discover-hand { opacity: 1; animation: hueRgbDiscoverTap 2s ease-in-out 3; }
+    #btnTopShelfToggle.rgb-discover-visible .rgb-discover-ring { opacity: 0.65; animation: hueRgbDiscoverRing 2s ease-in-out 3; }
+    @keyframes hueRgbDiscoverTap { 0%,100% { transform: translateY(3px); } 45%,60% { transform: translateY(-3px); } }
+    @keyframes hueRgbDiscoverRing { 0%,100% { opacity: 0.25; } 45%,60% { opacity: 0.9; } }
+    body.gate-locked #btnTopShelfToggle .rgb-discover-hand,
+    body.gate-locked #btnTopShelfToggle .rgb-discover-ring,
+    body.top-bar-open #btnTopShelfToggle .rgb-discover-hand,
+    body.top-bar-open #btnTopShelfToggle .rgb-discover-ring { display: none; }
+    @media (prefers-reduced-motion: reduce) {
+      #btnTopShelfToggle .rgb-discover-hand, #btnTopShelfToggle .rgb-discover-ring { animation: none !important; transition: none; }
+    }
     body.top-bar-open #btnTopShelfToggle {
       opacity: 0;
       pointer-events: none;
@@ -1676,6 +1700,11 @@ def build_controls_html():
     <span class="shelf-dot shelf-dot-r" aria-hidden="true"></span>
     <span class="shelf-dot shelf-dot-g" aria-hidden="true"></span>
     <span class="shelf-dot shelf-dot-b" aria-hidden="true"></span>
+    <span class="rgb-discover-ring" aria-hidden="true"></span>
+    <svg class="rgb-discover-hand" aria-hidden="true" focusable="false" viewBox="0 0 24 30" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9 17V6a2 2 0 0 1 4 0v9l1-2a2 2 0 0 1 3 0l1 2a2 2 0 0 1 3 2v5c0 4-2 6-6 6h-2c-2 0-3-1-4-3l-5-7a2 2 0 0 1 3-2l2 2"/>
+      <path d="M9 1h4M4 5l-2-1M18 5l2-1" opacity=".55"/>
+    </svg>
   </button>
 
   <!-- 上方置中三原色純色燈箱切換按鈕列 -->
@@ -2088,7 +2117,31 @@ def build_play_runtime_js():
       }};
 
       function setTopBarOpen(open) {{
+        if (open) dismissRgbDiscoveryHint();
         document.body.classList.toggle("top-bar-open", !!open);
+      }}
+      let rgbHintStartTimer = null;
+      let rgbHintEndTimer = null;
+      let rgbHintSeen = false;
+      const RGB_HINT_KEY = "hue_rgb_hint_seen_v1";
+      try {{ rgbHintSeen = localStorage.getItem(RGB_HINT_KEY) === "1"; }} catch (e) {{}}
+      function dismissRgbDiscoveryHint() {{
+        clearTimeout(rgbHintStartTimer);
+        clearTimeout(rgbHintEndTimer);
+        if (btnTopShelfToggle) btnTopShelfToggle.classList.remove("rgb-discover-visible");
+        rgbHintSeen = true;
+        try {{ localStorage.setItem(RGB_HINT_KEY, "1"); }} catch (e) {{}}
+      }}
+      function scheduleRgbDiscoveryHint() {{
+        if (rgbHintSeen || !btnTopShelfToggle) return;
+        clearTimeout(rgbHintStartTimer);
+        rgbHintStartTimer = setTimeout(function () {{
+          if (rgbHintSeen || document.hidden || document.body.classList.contains("gate-locked") || document.body.classList.contains("top-bar-open") || document.body.classList.contains("rgb-lightbox-open")) return;
+          rgbHintSeen = true;
+          try {{ localStorage.setItem(RGB_HINT_KEY, "1"); }} catch (e) {{}}
+          btnTopShelfToggle.classList.add("rgb-discover-visible");
+          rgbHintEndTimer = setTimeout(dismissRgbDiscoveryHint, 8000);
+        }}, 2000);
       }}
       function setBottomBarOpen(open) {{
         document.body.classList.toggle("bottom-bar-open", !!open);
@@ -2909,6 +2962,7 @@ def build_play_runtime_js():
           attach3DRuntimeHooks();
           startHomeAutoRotate();
           document.body.classList.remove("gate-locked");
+          scheduleRgbDiscoveryHint();
           if (gateEl) gateEl.classList.add("is-unlocked");
           if (typeof window.__wakeHue3D === "function") window.__wakeHue3D(2500);
           if (typeof window.__updateCoverTiltHintVisibility === "function") {{
