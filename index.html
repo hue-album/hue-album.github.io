@@ -2326,11 +2326,11 @@ html body #gestureHint span.text-amber-300 { color: #b45309 !important; }
     body.music-mode #playBottomControls {
       display: none !important;
     }
-    body.mobile-touch-active #playBottomControls {
+    body.bottom-bar-open.mobile-touch-active #playBottomControls {
       opacity: 0.18 !important;
     }
-    body.mobile-touch-active #playBottomControls #btnMobileDockToggle {
-      opacity: 1 !important;
+    body.mobile-touch-active #btnBottomShelfToggle {
+      opacity: 0.28;
     }
 
     html body #playBottomControls #floatingDock {
@@ -2356,40 +2356,24 @@ html body #gestureHint span.text-amber-300 { color: #b45309 !important; }
       display: none !important;
     }
 
+    html body #btnMobileDockToggle,
     html body #playBottomControls #btnMobileDockToggle {
-      position: static !important;
-      left: auto !important;
-      right: auto !important;
-      bottom: auto !important;
-      transform: none !important;
-      -webkit-transform: none !important;
-      margin: 0 !important;
-      flex-shrink: 0;
-    }
-    html body #playBottomControls #btnMobileDockToggle:hover {
-      transform: none !important;
-      -webkit-transform: none !important;
-    }
-    html body #playBottomControls #btnMobileDockToggle:active,
-    html body #playBottomControls #btnMobileDockToggle:focus {
-      transform: scale(0.95) !important;
-      -webkit-transform: scale(0.95) !important;
+      display: none !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
     }
 
     @media (min-width: 768px) {
       #playBottomControls #floatingDock {
         display: flex !important;
       }
-      #playBottomControls #btnMobileDockToggle {
-        display: none !important;
-      }
     }
     @media (max-width: 767px) {
-      #playBottomControls #floatingDock {
+      #playBottomControls {
         display: none !important;
       }
-      #playBottomControls #btnMobileDockToggle {
-        display: flex !important;
+      #playBottomControls #floatingDock {
+        display: none !important;
       }
     }
 
@@ -48177,6 +48161,11 @@ if (uMusicOpticMix > 0.001) {
       if (btnBottomShelfToggle) {
         btnBottomShelfToggle.addEventListener("click", function (e) {
           e.stopPropagation();
+          if (window.innerWidth < 768) {
+            const mobDockBtn = document.getElementById("btnMobileDockToggle");
+            if (mobDockBtn) mobDockBtn.click();
+            return;
+          }
           setBottomBarOpen(true);
         });
       }
