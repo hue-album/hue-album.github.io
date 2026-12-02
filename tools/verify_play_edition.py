@@ -288,9 +288,12 @@ def wait_scene_settled(cdp, timeout=45):
     last_frame = None
     stable = 0
     while time.monotonic() < deadline:
-        frame = cdp.eval_js('window.hueViewer.renderer.info.render.frame')
+        sample = cdp.eval_js('({frame:window.hueViewer.renderer.info.render.frame,idleFrames:window.__hueIdleFrames||0})')
+        frame = sample['frame']
         stable = stable + 1 if frame == last_frame else 0
-        if stable >= 2:
+        # A slow software frame can take >400ms. Require the app's actual
+        # convergence threshold as well as unchanged rendered frames.
+        if stable >= 2 and sample['idleFrames'] >= 25:
             return
         last_frame = frame
         time.sleep(0.2)

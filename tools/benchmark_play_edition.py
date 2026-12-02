@@ -686,9 +686,10 @@ def run_profile(cdp, base_url, html_rel, http_stats, http_lock, profile_name, wi
     previous_frame = None
     stable_samples = 0
     while time.monotonic() - idle_started < 12:
-        frame = cdp.eval_js('window.hueViewer.renderer.info.render.frame')
+        idle_state = cdp.eval_js('({frame:window.hueViewer.renderer.info.render.frame,idleFrames:window.__hueIdleFrames||0})')
+        frame = idle_state['frame']
         stable_samples = stable_samples + 1 if frame == previous_frame else 0
-        if stable_samples >= 2:
+        if stable_samples >= 2 and idle_state['idleFrames'] >= 25:
             idle_settled = True
             break
         previous_frame = frame
