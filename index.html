@@ -35441,7 +35441,7 @@ addCdAnnulus(58, 59.5, cdMirrorMat, z);
 
         // Relative deviation from calibrated posture
         const deltaTilt = rawAngle - neutralTilt;
-        if (Math.abs(deltaTilt) >= 8) { window.__hueGyroHasTilted = true; }
+        if (window.__coverTiltHintShownAt && (performance.now() - window.__coverTiltHintShownAt) >= 8000 && Math.abs(deltaTilt) >= 18) { window.__hueGyroHasTilted = true; }
         const maxRange = 22.0; // ±22 degrees tilt yields full phase traverse
         const clampedDelta = THREE.MathUtils.clamp(deltaTilt, -maxRange, maxRange);
         rawTiltTarget = THREE.MathUtils.clamp(0.5 + (clampedDelta / maxRange) * 0.5, 0.0, 1.0);
@@ -48318,9 +48318,10 @@ if (uMusicOpticMix > 0.001) {
         if (sel && sel.value !== mode) sel.value = mode;
       };
 
-      // 2.56 手機封面傾斜提示圖示控制（看正面封面時顯示，轉至背面／進歌詞頁／橫放時自動隱藏）
+      // 2.56 手機封面傾斜提示圖示控制（看正面封面時顯示，至少停留 8 秒且轉至背面／進歌詞頁時自動隱藏）
       const coverTiltHintEl = document.getElementById("mobileCoverTiltHint");
       let coverTiltHintDismissed = false;
+      window.__coverTiltHintShownAt = 0;
       function updateCoverTiltHintVisibility() {
         if (!coverTiltHintEl) return;
         const hv = window.hueViewer;
@@ -48335,11 +48336,14 @@ if (uMusicOpticMix > 0.001) {
           coverTiltHintEl.classList.remove("is-visible");
           return;
         }
-        const lookingAtFrontCover = (Math.cos(hv.camSpherical.theta) > 0.35) &&
+        const lookingAtFrontCover = (Math.cos(hv.camSpherical.theta) > 0.15) &&
           (hv.camSpherical.phi > 0.45 && hv.camSpherical.phi < 2.65) &&
           ((hv.state.knolling || 0) < 35) &&
           ((hv.state.cdShowcase || 0) < 35) &&
           ((hv.state.opticStage || 0) < 35);
+        if (lookingAtFrontCover && !window.__coverTiltHintShownAt) {
+          window.__coverTiltHintShownAt = performance.now();
+        }
         coverTiltHintEl.classList.toggle("is-visible", lookingAtFrontCover);
       }
       if (coverTiltHintEl) {
