@@ -1,7 +1,7 @@
 # hue 概念專輯 · 3D 結構打樣互動模組 (3D Album Interactive Mockup)
 
-> **Play 正式播放版網址 (Play Edition)**: [https://hue-album.github.io/play/](https://hue-album.github.io/play/)  
-> **專案線上展示網址 (Live Demo)**: [https://hue-album.github.io/](https://hue-album.github.io/)  
+> **正式播放版網址 (Live Player)**: [https://hue-album.github.io/](https://hue-album.github.io/)  
+> **完整工程檢視版 (Studio Edition)**: [https://hue-album.github.io/studio.html](https://hue-album.github.io/studio.html)  
 > **專案原始碼倉庫 (GitHub Repository)**: [https://github.com/hue-album/hue-album.github.io](https://github.com/hue-album/hue-album.github.io)
 
 ---
