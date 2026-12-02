@@ -31,4 +31,6 @@ python tools/run_round2_suite.py
 
 拖曳量測預設1300ms；CI以 `HUE_BENCH_DRAG_MS=8000` 延長持續拖曳取樣，適應軟體渲染環境，仍要求至少20個有效樣本與實際3D繪製，不因低FPS跳過驗證。不同硬體與取樣窗口的結果不可直接當成同條件比較。
 
+CI另設 `HUE_TEST_RENDER_SCALE=0.125`，由CDP的測試前置腳本縮小WebGL繪圖緩衝區，保留CSS視窗尺寸、相機比例、全部模型/材質與互動。這是軟體渲染功能驗證，3D截圖不是全解析度品質證據；DPR檢查代表應用程式設定值。正式畫質、歌詞可讀性與實際完整DPR，使用未設定該環境變數的本機完整解析度測試及截圖驗收。CI效能JSON會標示test_render_scale，不能與全解析度結果比較，也不會將測試鉤子寫入index.html。
+
 GitHub Actions 在 push / pull request 時使用 Ubuntu 24.04 映像預裝的 Edge/Chromium、唯讀權限執行建置、語法檢查、桌機與手機驗證及當前版本效能量測，並保存測試產物。它不修改或推送生成檔。靜止測試先透過公開控制 API 設定組裝完成、無自轉及無 CD 慣性的靜止情境，再等待動畫排程自然停止；不直接取消待測 rAF。

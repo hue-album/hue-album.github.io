@@ -29,6 +29,7 @@ import time
 import urllib.parse
 import urllib.request
 import websocket
+from browser_test_support import render_scale_preload
 
 mimetypes.add_type("image/webp", ".webp")
 mimetypes.add_type("audio/mpeg", ".mp3")
@@ -855,6 +856,7 @@ def main():
         cdp.call("Page.enable")
         cdp.call("Runtime.enable")
         cdp.call("Network.enable")
+        cdp.call('Page.addScriptToEvaluateOnNewDocument', {'source': render_scale_preload()})
         cdp.call("Page.addScriptToEvaluateOnNewDocument", {"source": OBSERVER_PRELOAD_SCRIPT})
 
         desktop = run_profile(cdp, base_url, 'index.html', http_stats, http_lock, "desktop_1440x900", 1440, 900, 1, False)
@@ -895,6 +897,7 @@ def main():
             for view, info in profile_result['renderer_info'].items():
                 assert (info.get('render_calls') or 0) > 0, f'Invalid renderer data: {view}: {info}'
         report = {
+            'test_render_scale': float(os.environ.get('HUE_TEST_RENDER_SCALE', '1')),
             'visibility_test': 'synthetic visibilitychange; not OS background throttling',
             "label": args.label,
             "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"),

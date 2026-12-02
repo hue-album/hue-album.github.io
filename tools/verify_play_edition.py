@@ -31,6 +31,7 @@ import urllib.parse
 import urllib.request
 from PIL import Image
 import websocket
+from browser_test_support import render_scale_preload
 
 TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(TOOLS_DIR)
@@ -481,6 +482,8 @@ def main():
         cdp.call("Page.enable")
         cdp.call("Log.enable")
         cdp.call("Network.enable")
+        cdp.call('Page.addScriptToEvaluateOnNewDocument', {'source': render_scale_preload()})
+        print('[TEST_RENDER_SCALE]', os.environ.get('HUE_TEST_RENDER_SCALE', '1'), flush=True)
 
         # === PART 1: 桌機 1440x900 實測 ===
         cdp.call("Emulation.setDeviceMetricsOverride", {"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": False})
