@@ -1,7 +1,8 @@
 # hue 概念專輯 · 3D 結構打樣互動模組 (3D Album Interactive Mockup)
 
-> **專案線上展示網址 (Live Demo)**: [https://capelee.github.io/hue-3d/](https://capelee.github.io/hue-3d/)  
-> **專案原始碼倉庫 (GitHub Repository)**: [https://github.com/capelee/hue-3d](https://github.com/capelee/hue-3d)
+> **Play 正式播放版網址 (Play Edition)**: [https://hue-album.github.io/play/](https://hue-album.github.io/play/)  
+> **專案線上展示網址 (Live Demo)**: [https://hue-album.github.io/](https://hue-album.github.io/)  
+> **專案原始碼倉庫 (GitHub Repository)**: [https://github.com/hue-album/hue-album.github.io](https://github.com/hue-album/hue-album.github.io)
 
 ---
 
@@ -11,7 +12,7 @@
 
 <div align="center">
   <img src="./qrcode_hue_3d.png" width="280" alt="hue 3D Mobile Live Preview QR Code" />
-  <p><b>掃描上方 QR Code 或直接訪問：<a href="https://capelee.github.io/hue-3d/">https://capelee.github.io/hue-3d/</a></b></p>
+  <p><b>掃描上方 QR Code 或直接訪問：<a href="https://hue-album.github.io/">https://hue-album.github.io/</a></b></p>
 </div>
 
 ---
@@ -20,12 +21,12 @@
 
 若要在您的 GitHub 倉庫正式發佈線上網站，只需依照以下步驟開啟：
 
-1. 前往倉庫設定頁面：[https://github.com/capelee/hue-3d/settings/pages](https://github.com/capelee/hue-3d/settings/pages)
+1. 前往倉庫設定頁面：[https://github.com/hue-album/hue-album.github.io/settings/pages](https://github.com/hue-album/hue-album.github.io/settings/pages)
 2. 在 **Build and deployment** 區塊：
    - **Source**: 選擇 `Deploy from a branch`
    - **Branch**: 選擇 `main` 分支，資料夾選擇 `/ (root)`
 3. 點選 **Save** 儲存。
-4. 約等待 1~2 分鐘建置完成，即可在 [https://capelee.github.io/hue-3d/](https://capelee.github.io/hue-3d/) 瀏覽完整 3D 互動網站！
+4. 約等待 1~2 分鐘建置完成，即可在 [https://hue-album.github.io/](https://hue-album.github.io/) 瀏覽完整 3D 互動網站！
 
 ---
 
@@ -62,8 +63,8 @@
 
 ```bash
 # 複製倉庫
-git clone https://github.com/capelee/hue-3d.git
-cd hue-3d
+git clone https://github.com/hue-album/hue-album.github.io.git
+cd hue-album.github.io
 
 # 使用任意靜態伺服器開啟
 npx serve .
