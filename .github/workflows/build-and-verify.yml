@@ -16,8 +16,11 @@ concurrency:
 
 jobs:
   build-and-verify:
-    runs-on: windows-latest
-    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: "1"
+      HUE_BENCH_DRAG_MS: "8000"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

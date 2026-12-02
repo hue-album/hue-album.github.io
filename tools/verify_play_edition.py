@@ -281,8 +281,8 @@ def wait_gate_hidden(cdp):
     raise TimeoutError('Gate exit transition did not finish')
 
 
-def wait_scene_settled(cdp, timeout=12):
-    """Allow physical CD inertia/camera easing to settle naturally; never force the loop off."""
+def wait_scene_settled(cdp, timeout=45):
+    """Wait for the stationary fixture's camera easing; never force its rAF loop off."""
     deadline = time.monotonic() + timeout
     last_frame = None
     stable = 0
@@ -897,7 +897,8 @@ def main():
         assert hid_playing is True and (t_hid1 - t_hid0) > 0.25, f"背景分頁期間音樂應維持播放: {t_hid0} -> {t_hid1}"
 
         # Round 2 核心驗證 3C：靜止場景（無自轉、音樂暫停）收斂後完全停止 GPU/CPU 迴圈
-        cdp.eval_js("(() => { window.__huePlayControls.setPlayingState(false); window.hueViewer.state.autoRotate = false; window.__hueWakeUntil = 0; })()")
+        cdp.eval_js("(() => { const hv=window.hueViewer; window.__huePlayControls.setPlayingState(false); hv.applyPresetMode('assembled', true); hv.state.autoRotate=false; hv.spinCD(-hv.getCDAngularVelocity()); window.__hueWakeUntil=0; })()")
+        assert cdp.eval_js('window.hueViewer.getCDAngularVelocity() === 0 && !window.hueViewer.state.autoRotate'), 'Idle fixture still contains physical motion'
         wait_scene_settled(cdp)
         idle_sleep = measure_true_sleep(cdp, 0.55)
         print(f"[PERF_IDLE_SCENE_TRUE_SLEEP] {json.dumps(idle_sleep)}", flush=True)

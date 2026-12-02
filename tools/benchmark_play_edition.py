@@ -662,7 +662,10 @@ def run_profile(cdp, base_url, html_rel, http_stats, http_lock, profile_name, wi
     time.sleep(0.25)
 
     # 5. 拖曳 FPS 與掉幀/長幀量測
-    drag_metrics = measure_drag_fps(cdp, width, height, mobile=mobile, duration_ms=1300)
+    drag_duration_ms = int(os.environ.get('HUE_BENCH_DRAG_MS', '1300'))
+    assert drag_duration_ms >= 1300, 'Drag measurement window must be at least 1300ms'
+    drag_metrics = measure_drag_fps(cdp, width, height, mobile=mobile, duration_ms=drag_duration_ms)
+    drag_metrics['requested_duration_ms'] = drag_duration_ms
     assert drag_metrics.get('samples', 0) >= 20, f'Invalid drag samples: {drag_metrics}'
     assert drag_metrics.get('renderFrames', 0) > 0, f'3D did not render during drag: {drag_metrics}'
     assert cdp.eval_js('document.hidden') is False, 'Drag benchmark ran in background'
