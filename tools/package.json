@@ -1,0 +1,9 @@
+{
+  "name": "hue-v2-play-build-tools",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Portable Tailwind CSS 3.4.17 build dependency for hue_v2 Play Edition",
+  "devDependencies": {
+    "tailwindcss": "3.4.17"
+  }
+}

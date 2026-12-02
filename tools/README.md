@@ -1,0 +1,32 @@
+# Play 版建置與驗證
+
+母版為根目錄 `studio.html`；請修改建置腳本中的 Play 版轉換，不要手改生成的 `index.html`。需要 Python 3.13、Node.js 22、Edge 或 Chromium，以及可存取字型與 Three.js CDN 的網路。
+
+在專案根目錄執行（PowerShell 5.1 可用，逐行執行並確認成功）：
+
+```powershell
+python -m pip install -r tools/requirements.txt
+npm --prefix tools ci --no-audit --no-fund
+python tools/build_play_edition.py
+python tools/check_generated_js.py
+python tools/verify_play_edition.py
+python tools/benchmark_play_edition.py --label current --out-json artifacts/current-perf.json
+```
+
+`tools/package-lock.json` 固定 Tailwind CSS 3.4.17 與其依賴。Python 版本固定於 requirements.txt。建置預設直接重用已提交的 10 張 `assets/LYRIC_*.webp` 作為高解析歌詞來源，先讀取並驗證 VP8L 無損格式、1536px 尺寸及 64px 空白背面，再原樣寫回。不要刪除這些來源檔。若有新的原始 PNG，可透過 `--lyric-source-dir` 指定包含 `LYRIC_1_FRONT_1536.png` 等檔案的目錄。
+
+驗證工具自動啟動隨機埠本機 HTTP server 與獨立訪客瀏覽器，結束時釋放。截圖預設存於 `artifacts/round2/screenshots/`；可使用 `--out-dir` 指定。`HUE_BROWSER_BIN` 可指定瀏覽器執行檔。正式驗證不要使用開發用 `--skip-20s-idle`。
+
+若有 `artifacts/round2/baseline_6f958a0.html` 舊版快照，以下命令會保存建置、JS 檢查、前後效能量測與完整功能驗證的 stdout、stderr、exit code：
+
+```powershell
+python tools/run_round2_suite.py
+```
+
+舊版快照不在時仍會建置與驗證當前版本，但不會產生前後比較。量測工具在伺服器根路徑提供受測快照，確保貼圖、音訊、歌詞相對路徑一致。
+
+效能報告包含密碼門可操作、3D 就緒、解鎖等待、拖曳 rAF 影格、實際 WebGL 繪製影格、長幀、draw calls、幾何與貼圖數。拖曳採本機 headless 實驗室環境，手機為裝置模擬，不能當成真機 FPS 或真實使用者百分位。無效場景、無實際繪製或不足影格樣本會失敗。GPU 記憶體按可存取的紋理及 buffer 尺寸估算，不是驅動程式測得的 VRAM。LCP 不等於 3D 就緒時間；本地觀測也不是完整的正式 INP/RUM 收集。
+
+背景休眠測試使用合成 `visibilitychange` 驗證應用程式處理邏輯，並檢查恢復後狀態；不宣稱量到作業系統背景分頁節流。靜止測試允許 CD 慣性與相機緩動自然收斂，再量測是否仍有繪製或 rAF 回呼。
+
+GitHub Actions 在 push / pull request 時使用唯讀權限執行建置、語法檢查、桌機與手機驗證及當前版本效能量測，並保存測試產物。它不修改或推送生成檔。

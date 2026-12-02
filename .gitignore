@@ -1,0 +1,11 @@
+# 本機建置相依、測試產物與暫存檔
+node_modules/
+tools/node_modules/
+artifacts/
+work/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.DS_Store
+Thumbs.db
