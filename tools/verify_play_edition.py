@@ -1061,11 +1061,18 @@ def main():
         assert 0.0 <= (ph_pause["gt"] - ph_play0["gt"]) <= 0.6 and 0.0 <= (ph_resume["gt"] - ph_pause["gt"]) <= 0.6
 
         # 長歌詞不切字（07 與 09）
-        cdp.eval_js("(() => { window.loadTrack(6, true); const t = Array.from(document.querySelectorAll('#playerLyricsScroll .ig-lyric-line')).find(el => el.textContent.includes('Hey Yo')); if (t) t.click(); })()")
+        cdp.eval_js("window.loadTrack(6, false);")
+        deadline = time.monotonic() + 15
+        while not cdp.eval_js("window.audioPlayer.readyState >= 1 && window.audioPlayer.currentSrc.includes('07.mp3')"):
+            assert time.monotonic() < deadline, 'Track 07 metadata not ready'
+            time.sleep(0.1)
+        # Seek after metadata is ready, then freeze this layout fixture. Slow
+        # software frames must not let playback advance to a different line.
+        cdp.eval_js("(() => { const t = Array.from(document.querySelectorAll('#playerLyricsScroll .ig-lyric-line')).find(el => el.textContent.includes('Hey Yo')); if (t) t.click(); window.__huePlayControls.setPlayingState(false); })()")
         time.sleep(0.55)
         pump_frames(cdp, 15)
         t07_clip = cdp.eval_js("(() => { const sb = document.getElementById('playerLyricsScroll'); const act = sb.querySelector('.ig-lyric-line.active'); const sbr = sb.getBoundingClientRect(); const ar = act.getBoundingClientRect(); return { text: act.textContent.trim(), scrollW: sb.scrollWidth, clientW: sb.clientWidth, leftOk: ar.left >= sbr.left - 0.5, rightOk: ar.right <= sbr.right + 0.5 }; })()")
-        assert t07_clip["text"] == "Hey Yo 吼一吼 面對人生的狗窩" and t07_clip["scrollW"] <= t07_clip["clientW"] and t07_clip["leftOk"] and t07_clip["rightOk"]
+        assert t07_clip["text"] == "Hey Yo 吼一吼 面對人生的狗窩" and t07_clip["scrollW"] <= t07_clip["clientW"] and t07_clip["leftOk"] and t07_clip["rightOk"], t07_clip
         save_shot(cdp, out_dir, "play_desktop_t07_long_lyric.png")
 
         cdp.eval_js('window.loadTrack(8, true);')
