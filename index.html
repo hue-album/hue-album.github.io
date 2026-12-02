@@ -3976,19 +3976,19 @@ html body #gestureHint span.text-amber-300 { color: #b45309 !important; }
       const __sharedPetHaloGeo = new THREE.PlaneGeometry(95.89, 95.86);
       const petRedPrintMesh = new THREE.Mesh(__sharedPetHaloGeo, petRedPrintMat);
       petRedPrintMesh.position.set(0.21, 52.87, petThickness / 2 + 0.02);
-      petRedPrintMesh.renderOrder = 80;
+      petRedPrintMesh.renderOrder = 300;
       registerPickable(petRedPrintMesh, 'petFolder');
       topWingHinge.add(petRedPrintMesh);
 
       const petGreenPrintMesh = new THREE.Mesh(__sharedPetHaloGeo, petGreenPrintMat);
       petGreenPrintMesh.position.set(-76.57, -12.65, petThickness / 2 + 0.02);
-      petGreenPrintMesh.renderOrder = 80;
+      petGreenPrintMesh.renderOrder = 301;
       registerPickable(petGreenPrintMesh, 'petFolder');
       leftHinge2.add(petGreenPrintMesh);
 
       const petBluePrintMesh = new THREE.Mesh(__sharedPetHaloGeo, petBluePrintMat);
       petBluePrintMesh.position.set(76.94, -12.65, petThickness / 2 + 0.02);
-      petBluePrintMesh.renderOrder = 80;
+      petBluePrintMesh.renderOrder = 302;
       registerPickable(petBluePrintMesh, 'petFolder');
       rightHinge2.add(petBluePrintMesh);
 
@@ -5360,8 +5360,8 @@ html body #gestureHint span.text-amber-300 { color: #b45309 !important; }
         });
 
         if (typeof petRedPrintMesh !== "undefined" && petRedPrintMesh) petRedPrintMesh.renderOrder = 300;
-        if (typeof petGreenPrintMesh !== "undefined" && petGreenPrintMesh) petGreenPrintMesh.renderOrder = 300;
-        if (typeof petBluePrintMesh !== "undefined" && petBluePrintMesh) petBluePrintMesh.renderOrder = 300;
+        if (typeof petGreenPrintMesh !== "undefined" && petGreenPrintMesh) petGreenPrintMesh.renderOrder = 301;
+        if (typeof petBluePrintMesh !== "undefined" && petBluePrintMesh) petBluePrintMesh.renderOrder = 302;
         let petDist = Infinity;
         if (typeof petFolderRoot !== "undefined" && petFolderRoot) {
           petFolderRoot.getWorldPosition(tempWp);

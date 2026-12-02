@@ -4411,6 +4411,15 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         assert cnt == 1, f"預期輕量化錨點出現 1 次，實際 {cnt}: {old_s[:80]!r}"
         html = html.replace(old_s, new_s, 1)
 
+    # Stable PET decal order: never let camera-distance sorting swap RGB overlap.
+    # Apply both at creation and in the existing per-frame ordering function.
+    for halo_idx, halo_name in enumerate(("petRedPrintMesh", "petGreenPrintMesh", "petBluePrintMesh")):
+        initial = f"{halo_name}.renderOrder = 80;"
+        ongoing = f'if (typeof {halo_name} !== "undefined" && {halo_name}) {halo_name}.renderOrder = 300;'
+        assert html.count(initial) == 1 and html.count(ongoing) == 1, halo_name
+        html = html.replace(initial, f"{halo_name}.renderOrder = {300 + halo_idx};", 1)
+        html = html.replace(ongoing, ongoing.replace("= 300;", f"= {300 + halo_idx};"), 1)
+
     # Read-only diagnostic handles: assert decoded sizes, not only file dimensions.
     viewer_anchor = "window.hueViewer = {"
     assert html.count(viewer_anchor) == 1

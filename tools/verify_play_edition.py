@@ -426,6 +426,11 @@ def assert_reading_halo(cdp, label):
 
 
 def assert_text_textures(cdp, label, mobile=False):
+    pet = cdp.eval_js("""(() => {const v=window.hueViewer;
+        return [v.petRedPrintMesh,v.petGreenPrintMesh,v.petBluePrintMesh].map(x=>({order:x.renderOrder,opacity:x.material.opacity,depthWrite:x.material.depthWrite}));})()""")
+    assert [x['order'] for x in pet] == [300, 301, 302], (label, pet)
+    assert all(x['opacity'] == 0.92 and x['depthWrite'] is False for x in pet), (label, pet)
+    print(f'[PET_HALO_ORDER] {label}: {pet}', flush=True)
     st = cdp.eval_js("""(() => {
         const t = window.__hueTextTextures;
         const info = x => ({width:x.image.naturalWidth || x.image.width,
