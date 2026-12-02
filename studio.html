@@ -25114,7 +25114,10 @@ addCdAnnulus(58, 59.5, cdMirrorMat, z);
 
         if (isPanDrag) {
           const panScale = targetSpherical.radius * 0.0014;
-          targetSpherical.target.x -= dx * panScale;
+          const panRightX = Math.cos(camSpherical.theta);
+          const panRightZ = -Math.sin(camSpherical.theta);
+          targetSpherical.target.x -= dx * panScale * panRightX;
+          targetSpherical.target.z -= dx * panScale * panRightZ;
           targetSpherical.target.y += dy * panScale;
         } else {
           if (window.__petStandaloneActive && window.__petStandaloneOrthoActive) {
@@ -25122,7 +25125,7 @@ addCdAnnulus(58, 59.5, cdMirrorMat, z);
           }
           targetSpherical.theta -= dx * 0.0065;
           const maxPhiLimit = window.__petStandaloneActive ? (Math.PI * 0.88) : (Math.PI * 0.495);
-          targetSpherical.phi = Math.max(0.05, Math.min(maxPhiLimit, targetSpherical.phi + dy * 0.006));
+          targetSpherical.phi = Math.max(0.05, Math.min(maxPhiLimit, targetSpherical.phi - dy * 0.006));
         }
       });
 
@@ -25950,7 +25953,7 @@ addCdAnnulus(58, 59.5, cdMirrorMat, z);
           }
           targetSpherical.theta -= dx * 0.0058;
           const maxTouchPhiLimit = window.__petStandaloneActive ? (Math.PI * 0.88) : (Math.PI * 0.485);
-          targetSpherical.phi = Math.max(0.08, Math.min(maxTouchPhiLimit, targetSpherical.phi + dy * 0.0052));
+          targetSpherical.phi = Math.max(0.08, Math.min(maxTouchPhiLimit, targetSpherical.phi - dy * 0.0052));
 
 
 
