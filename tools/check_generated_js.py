@@ -115,7 +115,14 @@ def check_html(index_path, assets_dir, baseline_path=None):
             with Image.open(io.BytesIO(raw)) as im:
                 assert im.size == (exp_dim, exp_dim), f"{fname} 尺寸異常: {im.size}"
 
+    for fname, dim in [('printTexture.webp', 1418), ('lenticularBackTex.webp', 1536)]:
+        raw = open(os.path.join(assets_dir, fname), 'rb').read()
+        assert raw[:4] == b'RIFF' and raw[8:16] == b'WEBPVP8L', f'{fname} must remain lossless'
+        with Image.open(io.BytesIO(raw)) as im:
+            assert im.size == (dim, dim), f'{fname}: {im.size}'
+
     report = {
+        "text_maps_lossless": {"printTexture": 1418, "lenticularBackTex": 1536},
         "index_path": os.path.abspath(index_path),
         "index_bytes": size_bytes,
         "index_kb": round(size_bytes / 1024.0, 2),

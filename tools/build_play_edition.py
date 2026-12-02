@@ -218,18 +218,20 @@ def optimize_embedded_textures(html, assets_dir, lyric_source_dir=None):
             quality=85,
         )
 
-    # 5. 光柵卡背面 (2048 -> 1024 WebP) & CD 白墨印刷 (1418 -> 1024 WebP)
+    # 5. Text-bearing maps: credits 2048 -> 1536, CD native 1418; lossless WebP.
     replace_match(
         r"(const\s+lenticularBackTex\s*=\s*new\s+THREE\.TextureLoader\(\)\.load\(')data:image/png;base64,([A-Za-z0-9+/=]+)('\);)",
         "lenticularBackTex",
-        max_dim=1024,
-        quality=88,
+        max_dim=1536,
+        quality=100,
+        lossless=True,
     )
     replace_match(
         r"(const\s+printTexture\s*=\s*new\s+THREE\.TextureLoader\(\)\.load\(')data:image/png;base64,([A-Za-z0-9+/=]+)('\);)",
         "printTexture",
-        max_dim=1024,
-        quality=90,
+        max_dim=1418,
+        quality=100,
+        lossless=True,
     )
 
     # 6. 歌詞本 1~5 正反面 -> 9 張 1536x1536 無損 WebP + LYRIC_5_BACK 64x64 透明無損 WebP
@@ -3304,11 +3306,19 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         if (!__isMobileDevice) return new THREE.MeshPhysicalMaterial(p);
         return new THREE.MeshStandardMaterial(__stripPhysProps(p));
       }
+      function __loadTextTexture(url) {
+        const loader = new THREE.TextureLoader();
+        loader.__isTextHiRes = true;
+        const texture = loader.load(url);
+        const maxAniso = renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4;
+        texture.anisotropy = Math.min(__isMobileDevice ? 4 : 8, maxAniso);
+        return texture;
+      }
       if (typeof THREE !== 'undefined' && THREE.TextureLoader && !THREE.TextureLoader.prototype.__hueWrappedLoad) {
         const __origTexLoad = THREE.TextureLoader.prototype.load;
         THREE.TextureLoader.prototype.__hueWrappedLoad = true;
         THREE.TextureLoader.prototype.load = function(url, onLoad, onProgress, onError) {
-          const skipDownsample = !!(this && this.__isLyricHiRes);
+          const skipDownsample = !!(this && (this.__isLyricHiRes || this.__isTextHiRes));
           const tex = __origTexLoad.call(this, url, function(loadedTex) {
             try {
               const img = loadedTex && loadedTex.image;
@@ -4187,8 +4197,16 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
             "float crispBeamAlpha = smoothstep(0.14, 0.60, rawInkAlpha);",
         ),
         (
+            "const lenticularBackTex = new THREE.TextureLoader().load(",
+            "const lenticularBackTex = __loadTextTexture(",
+        ),
+        (
+            "const printTexture = new THREE.TextureLoader().load(",
+            "const printTexture = __loadTextTexture(",
+        ),
+        (
             "lenticularBackTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);",
-            "lenticularBackTex.anisotropy = __isMobileDevice ? 1 : Math.min(8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);",
+            "lenticularBackTex.anisotropy = Math.min(__isMobileDevice ? 4 : 8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);",
         ),
         (
             "cdSymbolTex.anisotropy = 8;",
@@ -4323,6 +4341,11 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         cnt = html.count(old_s)
         assert cnt == 1, f"預期輕量化錨點出現 1 次，實際 {cnt}: {old_s[:80]!r}"
         html = html.replace(old_s, new_s, 1)
+
+    # Read-only diagnostic handles: assert decoded sizes, not only file dimensions.
+    viewer_anchor = "window.hueViewer = {"
+    assert html.count(viewer_anchor) == 1
+    html = html.replace(viewer_anchor, "window.__hueTextTextures = { printTexture, lenticularBackTex };\n      " + viewer_anchor, 1)
 
     # 非同步載入 <img> 貼圖完成後主動喚醒 3D 渲染
     draw_img_anchor = "ctx.drawImage(el, 0, 0, c.width, c.height);"

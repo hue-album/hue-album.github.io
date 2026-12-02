@@ -394,6 +394,20 @@ def type_gate_chars(cdp, chars):
         time.sleep(0.08)
 
 
+def assert_text_textures(cdp, label, mobile=False):
+    st = cdp.eval_js("""(() => {
+        const t = window.__hueTextTextures;
+        const info = x => ({width:x.image.naturalWidth || x.image.width,
+            height:x.image.naturalHeight || x.image.height, anisotropy:x.anisotropy});
+        return {cd:info(t.printTexture), credits:info(t.lenticularBackTex),
+            maxAniso:window.hueViewer.renderer.capabilities.getMaxAnisotropy()};
+    })()""")
+    for key, dim in (("cd", 1418), ("credits", 1536)):
+        assert st[key]["width"] == dim and st[key]["height"] == dim, (label, st)
+        assert st[key]["anisotropy"] == min(4 if mobile else 8, st["maxAniso"]), (label, st)
+    print(f"[TEXT_TEXTURES] {label}: {st}", flush=True)
+
+
 def save_shot(cdp, out_dir, filename):
     res, _ = cdp.call("Page.captureScreenshot", {"format": "png"})
     path = os.path.join(out_dir, filename)
@@ -470,7 +484,12 @@ def main():
                 exp_dim = 64 if fn == "LYRIC_5_BACK.webp" else 1536
                 with Image.open(io.BytesIO(raw)) as im:
                     assert im.size == (exp_dim, exp_dim), f"{fn} 尺寸異常: {im.size}"
-        print(f"[STATIC_CHECK] fileMB={file_mb:.3f}MB tailwindCDN=False syncThree=False assetsOnDisk={len(disk_assets)} losslessLyrics=OK", flush=True)
+        for fn, dim in (("printTexture.webp", 1418), ("lenticularBackTex.webp", 1536)):
+            raw = open(os.path.join(assets_dir, fn), "rb").read()
+            assert raw[:4] == b"RIFF" and raw[8:16] == b"WEBPVP8L", fn
+            with Image.open(io.BytesIO(raw)) as im:
+                assert im.size == (dim, dim), (fn, im.size)
+        print(f"[STATIC_CHECK] fileMB={file_mb:.3f}MB tailwindCDN=False syncThree=False assetsOnDisk={len(disk_assets)} losslessLyrics=OK losslessTextMaps=OK", flush=True)
 
         browser_args = [
             browser_bin,
@@ -759,6 +778,7 @@ def main():
         assert unlocked_st["removedOk"] is True
         assert unlocked_st["groundVisible"] is True and unlocked_st["cycloramaVisible"] is False and unlocked_st["shadowVisible"] is False
         assert unlocked_st["causticMix"] <= 0.001
+        assert_text_textures(cdp, "desktop")
         save_shot(cdp, out_dir, "play_desktop_home_tucked.png")
         assert_cd_spinning(cdp, 'DESKTOP_HOME')
 
@@ -1173,6 +1193,7 @@ def main():
         assert mob_tucked["lyricTexWidth"] == 1536 and mob_tucked["drawCalls"] <= 60
         assert mob_tucked["isMusic"] is False and mob_tucked["paused"] is False
         assert mob_tucked["enterBelowHandle"] and mob_tucked["titleBelowHandle"] and mob_tucked["botHandleAboveMusicBar"]
+        assert_text_textures(cdp, "mobile", mobile=True)
         save_shot(cdp, out_dir, "play_mobile_home_tucked.png")
         assert_cd_spinning(cdp, 'MOBILE_HOME')
 

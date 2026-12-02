@@ -2517,11 +2517,19 @@ html body #gestureHint span.text-amber-300 { color: #b45309 !important; }
         if (!__isMobileDevice) return new THREE.MeshPhysicalMaterial(p);
         return new THREE.MeshStandardMaterial(__stripPhysProps(p));
       }
+      function __loadTextTexture(url) {
+        const loader = new THREE.TextureLoader();
+        loader.__isTextHiRes = true;
+        const texture = loader.load(url);
+        const maxAniso = renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4;
+        texture.anisotropy = Math.min(__isMobileDevice ? 4 : 8, maxAniso);
+        return texture;
+      }
       if (typeof THREE !== 'undefined' && THREE.TextureLoader && !THREE.TextureLoader.prototype.__hueWrappedLoad) {
         const __origTexLoad = THREE.TextureLoader.prototype.load;
         THREE.TextureLoader.prototype.__hueWrappedLoad = true;
         THREE.TextureLoader.prototype.load = function(url, onLoad, onProgress, onError) {
-          const skipDownsample = !!(this && this.__isLyricHiRes);
+          const skipDownsample = !!(this && (this.__isLyricHiRes || this.__isTextHiRes));
           const tex = __origTexLoad.call(this, url, function(loadedTex) {
             try {
               const img = loadedTex && loadedTex.image;
@@ -4272,12 +4280,12 @@ html body #gestureHint span.text-amber-300 { color: #b45309 !important; }
         envMapIntensity: 0.8
       });
       // White backing is the adhesive face touching the PET; only +Z carries the lenticular artwork.
-      const lenticularBackTex = new THREE.TextureLoader().load('assets/lenticularBackTex.webp');
+      const lenticularBackTex = __loadTextTexture('assets/lenticularBackTex.webp');
       lenticularBackTex.encoding = THREE.sRGBEncoding;
       lenticularBackTex.generateMipmaps = true;
       lenticularBackTex.minFilter = THREE.LinearMipmapLinearFilter;
       lenticularBackTex.magFilter = THREE.LinearFilter;
-      lenticularBackTex.anisotropy = __isMobileDevice ? 1 : Math.min(8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);
+      lenticularBackTex.anisotropy = Math.min(__isMobileDevice ? 4 : 8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);
 
       const lenticularBackMat = new THREE.MeshStandardMaterial({
         map: lenticularBackTex,
@@ -5839,7 +5847,7 @@ addCdAnnulus(58, 59.5, cdMirrorMat, z);
           depthWrite: false, side: THREE.DoubleSide }));
       outerEdge.rotation.x = Math.PI / 2; cdDiscGroup.add(outerEdge);
       // Full white artwork extracted from the supplied Illustrator vector paths.
-      const printTexture = new THREE.TextureLoader().load('assets/printTexture.webp');
+      const printTexture = __loadTextTexture('assets/printTexture.webp');
       const printMesh = new THREE.Mesh(new THREE.RingGeometry(7.5, 60, 72),
         __mkMobStd({ map: printTexture, color: 0xffffff, roughness: 0.52,
           metalness: 0, clearcoat: 0.08, transparent: true,
@@ -11988,6 +11996,7 @@ if (uMusicOpticMix > 0.001) {
       });
       window.updateContentOrientUI();
 
+      window.__hueTextTextures = { printTexture, lenticularBackTex };
       window.hueViewer = {
         // Direction 3 Physics & Interaction APIs
         __isMobileDevice,
