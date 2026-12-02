@@ -127,6 +127,8 @@ def main():
         assert state()['controlsHidden'] and (not state()['active'])
         v.save_shot(c, str(out), 'home_idle.png')
         c.call('Input.dispatchKeyEvent', {'type': 'keyDown', 'key': ' ', 'code': 'Space'})
+        c.call('Input.dispatchKeyEvent', {'type': 'keyDown', 'key': ' ', 'code': 'Space', 'autoRepeat': True})
+        assert c.eval_js('window.audioPlayer.paused'), 'Holding wake key toggled playback'
         c.call('Input.dispatchKeyEvent', {'type': 'keyUp', 'key': ' ', 'code': 'Space'})
         assert not state()['controlsHidden'] and c.eval_js('window.audioPlayer.paused')
         c.eval_js("document.getElementById('btnPlayerToggleTracks').click();")

@@ -14672,10 +14672,11 @@ if (uMusicOpticMix > 0.001) {
   }
   function consume(e) { if (e.cancelable) e.preventDefault(); e.stopImmediatePropagation(); }
   function input(e) {
-    const type=e.type, trusted=e.isTrusted;
+    const type=e.type, trusted=e.isTrusted, key=e.code||e.key;
+    if (trusted && type==='keydown' && eatKey===key) { activity(); consume(e); return; }
     if (trusted && eating && /^(pointermove|touchmove|mousemove)$/.test(type)) { consume(e); return; }
     if (trusted && type==='click' && performance.now()<skipClickUntil) { consume(e); return; }
-    if (trusted && type==='keyup' && eatKey===e.key) { eatKey=null; consume(e); return; }
+    if (trusted && type==='keyup' && eatKey===key) { eatKey=null; activity(); consume(e); return; }
     if (/^(pointerup|pointercancel|touchend|touchcancel)$/.test(type)) {
       down=false;
       if (eating && trusted) { eating=false; skipClickUntil=performance.now()+500; consume(e); activity(); return; }
@@ -14689,15 +14690,15 @@ if (uMusicOpticMix > 0.001) {
     if (wasHidden && trusted) {
       if (/^(pointerdown|touchstart)$/.test(type)) { eating=true; consume(e); }
       else if (type==='wheel') { wheelUntil=performance.now()+200; consume(e); }
-      else if (type==='keydown' && !e.ctrlKey && !e.metaKey && !e.altKey) { eatKey=e.key; consume(e); }
+      else if (type==='keydown' && !e.ctrlKey && !e.metaKey && !e.altKey) { eatKey=key; consume(e); }
     }
   }
   ['pointerdown','pointermove','pointerup','pointercancel','touchstart','touchmove','touchend','touchcancel','click','keydown','keyup','wheel','focusin'].forEach(type =>
     window.addEventListener(type,input,{capture:true,passive:false}));
   // Mouse movement restores controls; touch movement is covered by the pointer events above.
   window.addEventListener('mousemove',input,{capture:true,passive:false});
-  document.addEventListener('visibilitychange', () => { down=false; eating=false; activity(); });
-  window.addEventListener('blur', () => { down=false; eating=false; activity(); });
+  document.addEventListener('visibilitychange', () => { down=false; eating=false; eatKey=null; activity(); });
+  window.addEventListener('blur', () => { down=false; eating=false; eatKey=null; activity(); });
   window.addEventListener('resize', () => { base=null; pose=null; lastTick=null; activity(); });
   reduce.addEventListener('change', () => { stop(true); reconcile(); });
   const contextClass = () => ['gate-locked','music-mode','rgb-lightbox-open','top-bar-open','bottom-bar-open'].filter(x=>body.classList.contains(x)).join(' ');
