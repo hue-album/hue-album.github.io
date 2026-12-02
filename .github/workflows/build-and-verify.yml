@@ -1,0 +1,62 @@
+name: Build and Verify Play Edition
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hue-play-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-verify:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Python verification & build dependencies
+        run: python -m pip install -r tools/requirements.txt
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "tools/package-lock.json"
+
+      - name: Install locked Tailwind CSS 3.4.17
+        working-directory: tools
+        run: npm ci --no-audit --no-fund
+
+      - name: Build Play Edition (index.html + 24 WebP assets)
+        run: python tools/build_play_edition.py --stats-out artifacts/ci/build_stats.json
+
+      - name: Validate generated inline JavaScript syntax
+        run: python tools/check_generated_js.py
+
+      - name: Verify Play Edition (Desktop + Mobile via Headless Edge CDP)
+        run: python tools/verify_play_edition.py --out-dir artifacts/ci/screenshots
+
+      - name: Run reproducible performance benchmark
+        run: python tools/benchmark_play_edition.py --label ci_round2 --out-json artifacts/ci/benchmark_round2.json
+
+      - name: Upload verification & benchmark artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hue-play-ci-artifacts
+          path: artifacts/ci
+          retention-days: 14
