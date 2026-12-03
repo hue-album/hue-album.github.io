@@ -38,7 +38,7 @@ def main():
             time.sleep(0.1)
 
     def layout():
-        return c.eval_js("(() => {const r=id=>{let e=document.getElementById(id),x=e.getBoundingClientRect();return {x:x.x,y:x.y,right:x.right,bottom:x.bottom,w:x.width,h:x.height};};const h=r('albumTrackHeader'),sw=r('mobileViewSwitcher'),title=r('btnPlayerToggleTracks'),play=r('btnPlayerPlayPause'),right=r('musicTopRightControls'),rgb=r('btnTopShelfToggle');const buttons=[...document.querySelectorAll('#mobileViewSwitcher button,#musicTopRightControls button')].filter(x=>getComputedStyle(x).display!=='none');return {h,sw,title,play,right,rgb,homeIconSize:['width','height'].map(key=>getComputedStyle(document.querySelector('#floatingDock .mode-btn svg'))[key]),viewIconSizes:[...document.querySelectorAll('#mobileViewSwitcher svg')].map(svg=>[getComputedStyle(svg).width,getComputedStyle(svg).height]),parent:document.getElementById('mobileViewSwitcher').parentElement.id,buttons:buttons.map(x=>({id:x.id||x.dataset.view,w:x.getBoundingClientRect().width,h:x.getBoundingClientRect().height})),scrollW:document.documentElement.scrollWidth,windowW:innerWidth};})()")
+        return c.eval_js("(() => {const r=id=>{let e=document.getElementById(id),x=e.getBoundingClientRect();return {x:x.x,y:x.y,right:x.right,bottom:x.bottom,w:x.width,h:x.height};};const h=r('albumTrackHeader'),sw=r('mobileViewSwitcher'),handle=r('btnMusicViewHandle'),title=r('btnPlayerToggleTracks'),play=r('btnPlayerPlayPause'),right=r('musicTopRightControls'),rgb=r('btnTopShelfToggle');const buttons=[...document.querySelectorAll('#mobileViewSwitcher button,#musicTopRightControls button')].filter(x=>getComputedStyle(x).display!=='none');const homeButtonSize=parseFloat(getComputedStyle(document.querySelector('#floatingDock .mode-btn')).width),active=document.querySelector('.mobile-view-btn.is-active'),activeInset=parseFloat(getComputedStyle(active,'::before').left);return {h,sw,handle,title,play,right,rgb,homeButtonSize,activeDiscSize:active.getBoundingClientRect().width-2*activeInset,homeIconSize:['width','height'].map(key=>getComputedStyle(document.querySelector('#floatingDock .mode-btn svg'))[key]),viewIconSizes:[...document.querySelectorAll('#mobileViewSwitcher svg')].map(svg=>[getComputedStyle(svg).width,getComputedStyle(svg).height]),parent:document.getElementById('mobileViewSwitcher').parentElement.id,buttons:buttons.map(x=>({id:x.id||x.dataset.view,w:x.getBoundingClientRect().width,h:x.getBoundingClientRect().height})),scrollW:document.documentElement.scrollWidth,windowW:innerWidth};})()")
     try:
         c = v.CDPClient(v.wait_for_cdp(cp))
         c.call('Page.enable')
@@ -54,6 +54,12 @@ def main():
             v.wait_ready(c)
             v.type_gate_chars(c, 'RGB')
             v.wait_gate_hidden(c)
+            home_shelf_center = c.eval_js("(() => { const r=document.getElementById('btnBottomShelfToggle').getBoundingClientRect(); return r.top+r.height/2; })()")
+            if not mob:
+                click('#btnBottomShelfToggle')
+                wait_expr("document.body.classList.contains('bottom-bar-open') && !document.getElementById('playBottomControls').getAnimations().some(a=>a.pending || a.playState==='running')")
+                home_shelf = c.eval_js("(() => { const r=document.getElementById('floatingDock').getBoundingClientRect(); return {center:r.top+r.height/2,height:r.height}; })()")
+                assert abs(home_shelf['center'] - home_shelf_center) < 1, home_shelf
             v.save_shot(c, str(out), label + '_home.png')
             wait_expr('!audioPlayer.paused && audioPlayer.readyState >= 1')
             click('#btnEnterMusicPlayer')
@@ -96,7 +102,11 @@ def main():
             for track in range(9):
                 c.eval_js(f'window.loadTrack({track},false);window.__hueScreensaver.activity();window.applyResponsiveMusicCamera(true)')
                 st = layout()
-                assert st['parent'] == 'musicModeBottomBar' and 0 <= st['play']['y'] - st['sw']['bottom'] < 2, st
+                assert st['parent'] == 'musicModeBottomBar' and st['sw']['bottom'] <= st['play']['y'] - 2, st
+                assert abs(st['sw']['y'] + st['sw']['h']/2 - home_shelf_center) < 1 and abs(st['sw']['y'] - st['handle']['y']) < 1, st
+                assert st['activeDiscSize'] == st['homeButtonSize'], st
+                if not mob:
+                    assert abs(st['sw']['h'] - home_shelf['height']) < 1, st
                 assert abs((st['sw']['x'] + st['sw']['right']) - (st['play']['x'] + st['play']['right'])) < 2, st
                 assert st['homeIconSize'] == ['16px', '16px'] and st['viewIconSizes'] == [st['homeIconSize']] * 2, st
                 assert st['h']['right'] < st['right']['x'] - 3 and st['title']['y'] >= st['rgb']['bottom'] + 3 if mob else st['h']['right'] < st['right']['x'] - 3, st
