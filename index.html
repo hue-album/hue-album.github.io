@@ -10066,6 +10066,7 @@ addCdAnnulus(58, 59.5, cdMirrorMat, z);
         }
 
         if (e.key === ' ' || e.code === 'Space') {
+          if (e.target && e.target.closest && e.target.closest('#mobileViewSwitcher')) return;
           e.preventDefault();
           const _bAR = document.getElementById('btnAutoRotate'); if (_bAR) _bAR.click();
         } else if (false) { } else if (false) { } else if (e.key.toLowerCase() === 'l') {
@@ -13336,6 +13337,7 @@ if (uMusicOpticMix > 0.001) {
           e.preventDefault();
           setMusicMode();
         } else if (e.key === ' ' && document.body.classList.contains('music-mode')) {
+          if (e.target && e.target.closest && e.target.closest('#mobileViewSwitcher')) return;
           e.preventDefault();
           setPlayingState(!isPlaying);
         }
@@ -13574,6 +13576,10 @@ if (uMusicOpticMix > 0.001) {
       };
 
       window.setMobileMusicView = function (viewMode) {
+        // 視角操作不代表播放意圖；也同步原生媒體控制造成的暫停。
+        if (window.audioPlayer && window.audioPlayer.paused && window.__huePlayControls) {
+          window.__huePlayControls.setPlayingState(false);
+        }
         const nextView = (viewMode === "pet") ? "pet" : "cd";
         window.__mobileMusicView = nextView;
         const btns = document.querySelectorAll("#mobileViewSwitcher .mobile-view-btn");
@@ -13798,7 +13804,12 @@ if (uMusicOpticMix > 0.001) {
       if (switcherEl) {
         switcherEl.addEventListener("click", function (e) {
           const btn = e.target.closest(".mobile-view-btn");
-          if (btn) window.setMobileMusicView(btn.getAttribute("data-view"));
+          if (btn) {
+            e.stopPropagation();
+            const drawer = document.getElementById("playerTrackListDrawer");
+            if (drawer) drawer.classList.add("hidden");
+            window.setMobileMusicView(btn.getAttribute("data-view"));
+          }
         });
       }
       window.addEventListener("resize", function () {

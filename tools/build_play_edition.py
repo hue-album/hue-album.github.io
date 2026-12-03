@@ -2065,6 +2065,10 @@ def build_play_runtime_js():
       }};
 
       window.setMobileMusicView = function (viewMode) {{
+        // 視角操作不代表播放意圖；也同步原生媒體控制造成的暫停。
+        if (window.audioPlayer && window.audioPlayer.paused && window.__huePlayControls) {{
+          window.__huePlayControls.setPlayingState(false);
+        }}
         const nextView = (viewMode === "pet") ? "pet" : "cd";
         window.__mobileMusicView = nextView;
         const btns = document.querySelectorAll("#mobileViewSwitcher .mobile-view-btn");
@@ -2289,7 +2293,12 @@ def build_play_runtime_js():
       if (switcherEl) {{
         switcherEl.addEventListener("click", function (e) {{
           const btn = e.target.closest(".mobile-view-btn");
-          if (btn) window.setMobileMusicView(btn.getAttribute("data-view"));
+          if (btn) {{
+            e.stopPropagation();
+            const drawer = document.getElementById("playerTrackListDrawer");
+            if (drawer) drawer.classList.add("hidden");
+            window.setMobileMusicView(btn.getAttribute("data-view"));
+          }}
         }});
       }}
       window.addEventListener("resize", function () {{
@@ -4423,6 +4432,8 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         (tick_music_boot_old, tick_music_boot_new),
         ("function applyPresetMode(mode, instant = false) {", "function applyPresetMode(mode, instant = false) {\n        if (typeof window.__wakeHue3D === 'function') window.__wakeHue3D(2000);"),
         ("function setMusicMode(enable) {", "function setMusicMode(enable) {\n        if (typeof window.__wakeHue3D === 'function') window.__wakeHue3D(2200);"),
+        ("} else if (e.key === ' ' && document.body.classList.contains('music-mode')) {", "} else if (e.key === ' ' && document.body.classList.contains('music-mode')) {\n          if (e.target && e.target.closest && e.target.closest('#mobileViewSwitcher')) return;"),
+        ("if (e.key === ' ' || e.code === 'Space') {", "if (e.key === ' ' || e.code === 'Space') {\n          if (e.target && e.target.closest && e.target.closest('#mobileViewSwitcher')) return;"),
         ("function applyMasterProgress(val, instant = false) {", "function applyMasterProgress(val, instant = false) {\n        if (typeof window.__wakeHue3D === 'function') window.__wakeHue3D(1500);"),
         (
             "spinCD: function(impulse) {\n          cdAngularVelocity += (typeof impulse === 'number') ? impulse : 0.08;\n        },",

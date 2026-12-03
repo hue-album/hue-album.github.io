@@ -77,6 +77,47 @@ def main():
                 if mob:
                     box = c.eval_js("(() => {let v=window.hueViewer;window.applyResponsiveMusicCamera(true);v.updateCameraFromSpherical();v.scene.updateMatrixWorld(true);v.camera.updateMatrixWorld(true);let m=window.__mobileMusicView==='cd'?v.cdDiscGroup:v.lyricMeshes[window.__bookletOpticState.activeSheetIdx];let b=new THREE.Box3().setFromObject(m),top=Infinity;if(window.__mobileMusicView==='cd'){for(let i=0;i<64;i++){let a=i*Math.PI/32,p=new THREE.Vector3(63*Math.cos(a),63*Math.sin(a),0).applyMatrix4(m.matrixWorld).project(v.camera);top=Math.min(top,(1-p.y)*innerHeight/2);}}else{for(let x of [b.min.x,b.max.x])for(let y of [b.min.y,b.max.y])for(let z of [b.min.z,b.max.z]){let p=new THREE.Vector3(x,y,z).project(v.camera);top=Math.min(top,(1-p.y)*innerHeight/2);}}return {top,header:document.getElementById('albumTrackHeader').getBoundingClientRect().bottom,dpr:v.renderer.getPixelRatio(),y:window.__musicCamShiftYTarget,fov:v.camera.fov,radius:v.targetSpherical.radius,phi:v.camSpherical.phi,camera:v.camera.position.toArray(),min:b.min.toArray(),max:b.max.toArray()};})()")
                     assert box['top'] >= box['header'] - 3 and abs(box['dpr'] - 1.5) < 0.001, (label, view, box)
+            # 視角按鈕不得改變播放意圖、曲目或進度；使用原生輸入事件。
+            audio_checks = []
+            c.eval_js("window.__viewPlayCalls=0;window.__viewOrigPlay=audioPlayer.play;audioPlayer.play=function(){window.__viewPlayCalls++;return window.__viewOrigPlay.apply(this,arguments)}")
+            for method in (['mouse', 'touch', 'space', 'enter'] if mob else ['mouse', 'space', 'enter']):
+                for playing in [False, True]:
+                    c.eval_js('window.__hueScreensaver.activity();window.__huePlayControls.setPlayingState(true)')
+                    time.sleep(0.2)
+                    if not playing:
+                        click('#btnPlayerPlayPause')
+                    assert c.eval_js('!audioPlayer.paused') == playing
+                    for view in ['cd', 'pet', 'cd']:
+                        sel = f'#mobileViewSwitcher [data-view={view}]'
+                        before = c.eval_js('({time:audioPlayer.currentTime,track:window.__hueCurrentTrackIdx,calls:window.__viewPlayCalls})')
+                        if method == 'mouse':
+                            click(sel)
+                        elif method == 'touch':
+                            xy = c.eval_js(f'(()=>{{let r=document.querySelector({json.dumps(sel)}).getBoundingClientRect();return {{x:r.x+r.width/2,y:r.y+r.height/2}}}})()')
+                            c.call('Input.dispatchTouchEvent', {'type':'touchStart','touchPoints':[{'id':1,**xy}]})
+                            c.call('Input.dispatchTouchEvent', {'type':'touchEnd','touchPoints':[]})
+                        else:
+                            c.eval_js(f'document.querySelector({json.dumps(sel)}).focus()')
+                            key, code, vk = (' ', 'Space', 32) if method == 'space' else ('Enter', 'Enter', 13)
+                            for kind in ['keyDown', 'keyUp']:
+                                ev = {'type':kind,'key':key,'code':code,'windowsVirtualKeyCode':vk}
+                                if kind == 'keyDown':
+                                    ev['text'] = ' ' if method == 'space' else '\r'
+                                c.call('Input.dispatchKeyEvent', ev)
+                        time.sleep(0.15)
+                        after = c.eval_js('({paused:audioPlayer.paused,playing:window.__hueIsMusicPlaying,time:audioPlayer.currentTime,track:window.__hueCurrentTrackIdx,calls:window.__viewPlayCalls,view:window.__mobileMusicView})')
+                        assert after['paused'] == (not playing) and after['playing'] == playing and after['view'] == view, (label,method,after)
+                        assert after['track'] == before['track'] and after['calls'] == before['calls'], (label,method,before,after)
+                        assert abs(after['time']-before['time']) < (2 if playing else 0.05), (label,method,before,after)
+                        audio_checks.append({'method':method,**after})
+            c.eval_js('audioPlayer.pause()')
+            calls = c.eval_js('window.__viewPlayCalls')
+            click('#mobileViewSwitcher [data-view=pet]')
+            time.sleep(0.2)
+            assert c.eval_js('audioPlayer.paused && !window.__hueIsMusicPlaying')
+            assert c.eval_js('window.__viewPlayCalls') == calls
+            c.eval_js('audioPlayer.play=window.__viewOrigPlay;delete window.__viewOrigPlay;window.__huePlayControls.setPlayingState(true)')
+            print('[VIEW_AUDIO_STATE_PASSED]', label, len(audio_checks), flush=True)
             click('#btnPlayerToggleTracks')
             assert c.eval_js("!document.getElementById('playerTrackListDrawer').classList.contains('hidden')")
             assert c.eval_js("document.getElementById('playerTrackListDrawer').getBoundingClientRect().top>=document.getElementById('mobileViewSwitcher').getBoundingClientRect().bottom+7")
@@ -100,7 +141,7 @@ def main():
                 wait_expr('!!document.fullscreenElement')
                 click('#btnHueFullscreen')
                 wait_expr('!document.fullscreenElement')
-            results.append({'profile': label, 'fullscreenSupported': supported, 'samples': samples})
+            results.append({'profile': label, 'fullscreenSupported': supported, 'samples': samples, 'viewAudioChecks': audio_checks})
             print('[HEADER_PROFILE_PASSED]', label, flush=True)
         c.call('Page.addScriptToEvaluateOnNewDocument', {'source': "Object.defineProperty(document,'fullscreenEnabled',{configurable:true,value:false});"})
         c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html'})
