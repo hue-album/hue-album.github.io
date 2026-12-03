@@ -1127,6 +1127,10 @@ body {
 --hue-shelf-line-height: 3.5px;
 --hue-shelf-button-inset: 2px;
 --hue-shelf-button-motion: 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+--hue-shelf-handle-motion: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+--hue-shelf-panel-motion: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.26s ease;
+--hue-shelf-handle-fold: translateY(10px) scale(0.86);
+--hue-shelf-panel-fold: translateY(16px) scale(0.92);
 --hue-player-bottom: max(14px, env(safe-area-inset-bottom));
 }
 #btnBottomShelfToggle {
@@ -1148,7 +1152,7 @@ backdrop-filter: blur(16px);
 border: 1px solid rgba(15, 23, 42, 0.08);
 box-shadow: 0 4px 14px -4px rgba(15, 23, 42, 0.14);
 cursor: pointer;
-transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease, background-color 0.2s ease;
+transition: var(--hue-shelf-handle-motion), background-color 0.2s ease;
 }
 #btnBottomShelfToggle::after {
 content: "";
@@ -1172,7 +1176,7 @@ display: block;
 body.bottom-bar-open #btnBottomShelfToggle {
 opacity: 0;
 pointer-events: none;
-transform: translateX(-50%) translateY(10px) scale(0.86);
+transform: translateX(-50%) var(--hue-shelf-handle-fold);
 }
 body.music-mode #btnBottomShelfToggle,
 body.rgb-lightbox-open #btnBottomShelfToggle {
@@ -1183,7 +1187,7 @@ display: none !important;
 position: fixed;
 bottom: calc(var(--hue-shelf-center) - var(--hue-shelf-height) / 2);
 left: 50%;
-transform: translateX(-50%) translateY(16px) scale(0.92);
+transform: translateX(-50%) var(--hue-shelf-panel-fold);
 z-index: 55;
 display: flex;
 align-items: center;
@@ -1191,7 +1195,7 @@ justify-content: center;
 gap: 10px;
 opacity: 0;
 pointer-events: none;
-transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.26s ease;
+transition: var(--hue-shelf-panel-motion);
 }
 body.bottom-bar-open #playBottomControls {
 transform: translateX(-50%) translateY(0) scale(1);
@@ -1672,7 +1676,10 @@ height: var(--hue-shelf-height);
 }
 #mobileViewSwitcher {
 left: 50%;
-transform: translateX(-50%);
+transform: translateX(-50%) var(--hue-shelf-panel-fold);
+opacity: 0;
+pointer-events: none;
+transition: var(--hue-shelf-panel-motion);
 align-items: center;
 padding: 0 3px;
 gap: 2px;
@@ -1690,6 +1697,7 @@ border: 0;
 border-radius: 9999px;
 background: transparent;
 cursor: pointer;
+transition: var(--hue-shelf-handle-motion);
 }
 #btnMusicViewHandle .shelf-bar-pill {
 display: grid;
@@ -1709,17 +1717,16 @@ height: var(--hue-shelf-line-height);
 border-radius: 9999px;
 background: rgba(15, 23, 42, 0.42);
 }
-#btnMusicViewHandle[aria-expanded="true"] { visibility: hidden; }
+#btnMusicViewHandle[aria-expanded="true"] {
+transform: var(--hue-shelf-handle-fold);
+opacity: 0;
+pointer-events: none;
+}
+body.music-mode #mobileViewSwitcher { display: inline-flex; }
 body.music-mode #btnMusicViewHandle[aria-expanded="true"] + #mobileViewSwitcher {
-display: inline-flex;
-animation: hueMusicShelfIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-@keyframes hueMusicShelfIn {
-from { opacity: 0; transform: translateX(-50%) translateY(16px) scale(0.92); }
-to { opacity: 1; transform: translateX(-50%); }
-}
-@media (prefers-reduced-motion: reduce) {
-body.music-mode #btnMusicViewHandle[aria-expanded="true"] + #mobileViewSwitcher { animation: none; }
+transform: translateX(-50%);
+opacity: 1;
+pointer-events: auto;
 }
 .mobile-view-btn {
 position: relative;
@@ -13459,7 +13466,7 @@ if (uMusicOpticMix > 0.001) {
             e.stopImmediatePropagation();
             const viewHandle = document.getElementById('btnMusicViewHandle');
             if (viewHandle && viewHandle.getAttribute('aria-expanded') === 'true' && viewHandle.getClientRects().length) {
-              viewHandle.setAttribute('aria-expanded', 'false');
+              window.__setMusicViewShelfOpen(false);
               viewHandle.focus();
               return;
             }
@@ -13553,21 +13560,12 @@ if (uMusicOpticMix > 0.001) {
     <button type="button" id="btnMusicViewHandle" aria-label="CD／歌詞視角" aria-controls="mobileViewSwitcher" aria-expanded="false">
       <span class="shelf-bar-pill" aria-hidden="true"></span>
     </button>
-    <div id="mobileViewSwitcher" role="group" aria-label="3D 視角切換">
+    <div id="mobileViewSwitcher" role="group" aria-label="3D 視角切換" inert>
       <button type="button" class="mobile-view-btn is-active" data-view="cd" aria-pressed="true" aria-label="切換至 CD 視角">
-        <svg class="w-4 h-4 block" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="12" r="8.8"/>
-          <circle cx="12" cy="12" r="2.6"/>
-          <path d="M8.3 8.3a5.25 5.25 0 0 1 7.4 0"/>
-        </svg>
+        <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></svg>
       </button>
       <button type="button" class="mobile-view-btn" data-view="pet" aria-pressed="false" aria-label="切換至 PET 歌詞卡視角">
-        <svg class="w-4 h-4 block" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="4.5" y="4.5" width="15" height="15" rx="3.2"/>
-          <line x1="8" y1="9.2" x2="16" y2="9.2"/>
-          <line x1="8" y1="12.2" x2="16" y2="12.2"/>
-          <line x1="8" y1="15.2" x2="13.2" y2="15.2"/>
-        </svg>
+        <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
       </button>
     </div>
     <button type="button" id="btnBackToAlbumHome" aria-label="返回專輯首頁">
@@ -13917,8 +13915,14 @@ if (uMusicOpticMix > 0.001) {
 
       const switcherEl = document.getElementById("mobileViewSwitcher");
       const viewHandle = document.getElementById("btnMusicViewHandle");
+      function setMusicViewShelfOpen(open) {
+        viewHandle.setAttribute("aria-expanded", String(open));
+        viewHandle.inert = open;
+        switcherEl.inert = !open;
+      }
+      window.__setMusicViewShelfOpen = setMusicViewShelfOpen;
       viewHandle.addEventListener("click", function (e) {
-        viewHandle.setAttribute("aria-expanded", "true");
+        setMusicViewShelfOpen(true);
         if (e.detail === 0) {
           switcherEl.querySelector(".mobile-view-btn.is-active").focus({ preventScroll: true });
         }
@@ -13941,7 +13945,7 @@ if (uMusicOpticMix > 0.001) {
         if (document.body.classList.contains("music-mode")) {
           window.applyResponsiveMusicCamera(false);
         } else {
-          viewHandle.setAttribute("aria-expanded", "false");
+          setMusicViewShelfOpen(false);
         }
       });
 
@@ -13965,7 +13969,7 @@ if (uMusicOpticMix > 0.001) {
       document.addEventListener("pointerdown", function (e) {
         if (!unlockedDone) return;
         if (document.body.classList.contains("rgb-lightbox-open")) return;
-        if (!viewHandle.contains(e.target) && !switcherEl.contains(e.target)) viewHandle.setAttribute("aria-expanded", "false");
+        if (!viewHandle.contains(e.target) && !switcherEl.contains(e.target)) setMusicViewShelfOpen(false);
         if (!document.body.classList.contains("top-bar-open") && !document.body.classList.contains("bottom-bar-open")) return;
         const tgt = e.target;
         if (tgt && tgt.closest && tgt.closest("#rgbLightboxBar, #playBottomControls, #btnTopShelfToggle, #btnBottomShelfToggle, #hueRgbGate")) {

@@ -27,7 +27,7 @@ def main():
     def open_view_switcher():
         if c.eval_js("(() => { const h=document.getElementById('btnMusicViewHandle'); return h.getClientRects().length && h.getAttribute('aria-expanded')==='false'; })()"):
             click('#btnMusicViewHandle')
-            wait_expr("document.getElementById('btnMusicViewHandle').getAttribute('aria-expanded')==='true' && document.getElementById('mobileViewSwitcher').getClientRects().length && !document.getElementById('mobileViewSwitcher').getAnimations().some(a=>a.pending || a.playState==='running')")
+            wait_expr("!document.getElementById('mobileViewSwitcher').inert && getComputedStyle(document.getElementById('mobileViewSwitcher')).opacity==='1' && !document.getElementById('mobileViewSwitcher').getAnimations().some(a=>a.pending || a.playState==='running')")
 
     def wait_expr(expr):
         deadline = time.monotonic() + 5
@@ -38,7 +38,7 @@ def main():
             time.sleep(0.1)
 
     def layout():
-        return c.eval_js("(() => {const r=id=>{let e=document.getElementById(id),x=e.getBoundingClientRect();return {x:x.x,y:x.y,right:x.right,bottom:x.bottom,w:x.width,h:x.height};};const h=r('albumTrackHeader'),sw=r('mobileViewSwitcher'),handle=r('btnMusicViewHandle'),title=r('btnPlayerToggleTracks'),play=r('btnPlayerPlayPause'),right=r('musicTopRightControls'),rgb=r('btnTopShelfToggle');const buttons=[...document.querySelectorAll('#mobileViewSwitcher button,#musicTopRightControls button')].filter(x=>getComputedStyle(x).display!=='none');const homeButtonSize=parseFloat(getComputedStyle(document.querySelector('#floatingDock .mode-btn')).width),active=document.querySelector('.mobile-view-btn.is-active'),activeInset=parseFloat(getComputedStyle(active,'::before').left);return {h,sw,handle,title,play,right,rgb,homeButtonSize,activeDiscSize:active.getBoundingClientRect().width-2*activeInset,homeIconSize:['width','height'].map(key=>getComputedStyle(document.querySelector('#floatingDock .mode-btn svg'))[key]),viewIconSizes:[...document.querySelectorAll('#mobileViewSwitcher svg')].map(svg=>[getComputedStyle(svg).width,getComputedStyle(svg).height]),parent:document.getElementById('mobileViewSwitcher').parentElement.id,buttons:buttons.map(x=>({id:x.id||x.dataset.view,w:x.getBoundingClientRect().width,h:x.getBoundingClientRect().height})),scrollW:document.documentElement.scrollWidth,windowW:innerWidth};})()")
+        return c.eval_js("(() => {const r=id=>{let e=document.getElementById(id),x=e.getBoundingClientRect();return {x:x.x,y:x.y,right:x.right,bottom:x.bottom,w:x.width,h:x.height};};const h=r('albumTrackHeader'),sw=r('mobileViewSwitcher'),title=r('btnPlayerToggleTracks'),play=r('btnPlayerPlayPause'),right=r('musicTopRightControls'),rgb=r('btnTopShelfToggle');const buttons=[...document.querySelectorAll('#mobileViewSwitcher button,#musicTopRightControls button')].filter(x=>getComputedStyle(x).display!=='none');const homeButtonSize=parseFloat(getComputedStyle(document.querySelector('#floatingDock .mode-btn')).width),active=document.querySelector('.mobile-view-btn.is-active'),activeInset=parseFloat(getComputedStyle(active,'::before').left);return {h,sw,title,play,right,rgb,homeButtonSize,activeDiscSize:active.getBoundingClientRect().width-2*activeInset,homeIconSize:['width','height'].map(key=>getComputedStyle(document.querySelector('#floatingDock .mode-btn svg'))[key]),viewIconSizes:[...document.querySelectorAll('#mobileViewSwitcher svg')].map(svg=>[getComputedStyle(svg).width,getComputedStyle(svg).height]),parent:document.getElementById('mobileViewSwitcher').parentElement.id,buttons:buttons.map(x=>({id:x.id||x.dataset.view,w:x.getBoundingClientRect().width,h:x.getBoundingClientRect().height})),scrollW:document.documentElement.scrollWidth,windowW:innerWidth};})()")
     try:
         c = v.CDPClient(v.wait_for_cdp(cp))
         c.call('Page.enable')
@@ -80,11 +80,21 @@ def main():
             print('[MUSIC_ENTRY_PRESERVES_PLAYBACK]', label, flush=True)
             time.sleep(0.4)
             v.pump_frames(c, 20)
-            handle = c.eval_js("(() => { const h=document.getElementById('btnMusicViewHandle'), b=h.getBoundingClientRect(), p=document.getElementById('btnPlayerPlayPause').getBoundingClientRect(); return {width:b.width,height:b.height,bottom:b.bottom,playTop:p.top,centerDelta:(b.left+b.right-p.left-p.right)/2,expanded:h.getAttribute('aria-expanded'),visible:!!document.getElementById('mobileViewSwitcher').getClientRects().length}; })()")
+            handle = c.eval_js("(() => { const h=document.getElementById('btnMusicViewHandle'), b=h.getBoundingClientRect(), p=document.getElementById('btnPlayerPlayPause').getBoundingClientRect(); return {width:b.width,height:b.height,bottom:b.bottom,playTop:p.top,centerDelta:(b.left+b.right-p.left-p.right)/2,expanded:h.getAttribute('aria-expanded'),visible:getComputedStyle(document.getElementById('mobileViewSwitcher')).opacity!=='0'}; })()")
             assert handle['width'] >= 44 and handle['height'] >= 44 and abs(handle['centerDelta']) < 1 and handle['bottom'] <= handle['playTop'] + 1, handle
             assert handle['expanded'] == 'false' and not handle['visible'], handle
             v.save_shot(c, str(out), label + '_view_handle.png')
+            c.eval_js("""window.__viewShelfMotion = [];
+                for (const id of ['btnMusicViewHandle', 'mobileViewSwitcher']) {
+                    const el = document.getElementById(id);
+                    el.addEventListener('transitionrun', event => {
+                        if (event.target === el) window.__viewShelfMotion.push([id, event.propertyName]);
+                    });
+                }
+            """)
             open_view_switcher()
+            shelf_motion = {(target, prop) for target in ['btnMusicViewHandle', 'mobileViewSwitcher'] for prop in ['opacity', 'transform']}
+            assert shelf_motion <= {tuple(event) for event in c.eval_js('window.__viewShelfMotion')}
             motion = c.eval_js("""(() => {
                 const home = getComputedStyle(document.querySelector('#floatingDock .mode-btn'));
                 const view = document.querySelector('.mobile-view-btn');
@@ -92,9 +102,29 @@ def main():
                     .map(style => [style.transitionDuration.split(',')[0], style.transitionTimingFunction]);
             })()""")
             assert motion[0] == motion[1] and motion[2][0] == motion[0][0] and motion[2][1] == ', '.join([motion[0][1]] * 2), motion
-            assert c.eval_js("getComputedStyle(document.getElementById('btnMusicViewHandle')).visibility==='hidden'")
+            wait_expr("document.getElementById('btnMusicViewHandle').inert && getComputedStyle(document.getElementById('btnMusicViewHandle')).opacity==='0'")
+            shelf_comparison = c.eval_js("""(() => {
+                const transitions = [['btnBottomShelfToggle','btnMusicViewHandle'], ['playBottomControls','mobileViewSwitcher']].map(ids =>
+                    ids.map(id => {
+                        const style=getComputedStyle(document.getElementById(id));
+                        return ['transitionProperty','transitionDuration','transitionTimingFunction'].map(key=>style[key]);
+                    })
+                );
+                const icons = [['back_cd', 'cd'], ['unfold', 'pet']].map(([mode, view]) => {
+                    const source=document.querySelector('#floatingDock [data-mode='+mode+'] svg');
+                    const icon=document.querySelector('#mobileViewSwitcher [data-view='+view+'] svg');
+                    return source.innerHTML===icon.innerHTML &&
+                        ['viewBox','stroke','stroke-width','fill'].every(key=>source.getAttribute(key)===icon.getAttribute(key));
+                });
+                return {transitions, icons};
+            })()""")
+            for home, player in shelf_comparison['transitions']:
+                assert all(a == b or a.startswith(b + ',') for a, b in zip(home, player)), shelf_comparison
+            assert all(shelf_comparison['icons']), shelf_comparison
+            c.eval_js('window.__viewShelfMotion = []')
             click('#btnPlayerPlayPause')
-            wait_expr("audioPlayer.paused && !document.getElementById('mobileViewSwitcher').getClientRects().length")
+            wait_expr("audioPlayer.paused && document.getElementById('mobileViewSwitcher').inert && getComputedStyle(document.getElementById('mobileViewSwitcher')).opacity==='0'")
+            assert shelf_motion <= {tuple(event) for event in c.eval_js('window.__viewShelfMotion')}
             click('#btnPlayerPlayPause')
             wait_expr('!audioPlayer.paused')
             c.eval_js("document.getElementById('btnMusicViewHandle').focus()")
@@ -110,7 +140,7 @@ def main():
                 c.eval_js(f'window.loadTrack({track},false);window.__hueScreensaver.activity();window.applyResponsiveMusicCamera(true)')
                 st = layout()
                 assert st['parent'] == 'musicModeBottomBar' and st['sw']['bottom'] <= st['play']['y'] - 2, st
-                assert abs(st['sw']['y'] + st['sw']['h']/2 - home_shelf_center) < 1 and abs(st['sw']['y'] - st['handle']['y']) < 1, st
+                assert abs(st['sw']['y'] + st['sw']['h']/2 - home_shelf_center) < 1 and abs(st['sw']['y'] - (handle['bottom'] - handle['height'])) < 1, st
                 assert st['activeDiscSize'] == st['homeButtonSize'], st
                 if not mob:
                     assert abs(st['sw']['h'] - home_shelf['height']) < 1, st

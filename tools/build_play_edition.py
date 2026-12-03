@@ -641,6 +641,10 @@ def build_head_css():
       --hue-shelf-line-height: 3.5px;
       --hue-shelf-button-inset: 2px;
       --hue-shelf-button-motion: 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      --hue-shelf-handle-motion: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+      --hue-shelf-panel-motion: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.26s ease;
+      --hue-shelf-handle-fold: translateY(10px) scale(0.86);
+      --hue-shelf-panel-fold: translateY(16px) scale(0.92);
       --hue-player-bottom: max(14px, env(safe-area-inset-bottom));
     }
     #btnBottomShelfToggle {
@@ -662,7 +666,7 @@ def build_head_css():
       border: 1px solid rgba(15, 23, 42, 0.08);
       box-shadow: 0 4px 14px -4px rgba(15, 23, 42, 0.14);
       cursor: pointer;
-      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease, background-color 0.2s ease;
+      transition: var(--hue-shelf-handle-motion), background-color 0.2s ease;
     }
     #btnBottomShelfToggle::after {
       content: "";
@@ -686,7 +690,7 @@ def build_head_css():
     body.bottom-bar-open #btnBottomShelfToggle {
       opacity: 0;
       pointer-events: none;
-      transform: translateX(-50%) translateY(10px) scale(0.86);
+      transform: translateX(-50%) var(--hue-shelf-handle-fold);
     }
     body.music-mode #btnBottomShelfToggle,
     body.rgb-lightbox-open #btnBottomShelfToggle {
@@ -697,7 +701,7 @@ def build_head_css():
       position: fixed;
       bottom: calc(var(--hue-shelf-center) - var(--hue-shelf-height) / 2);
       left: 50%;
-      transform: translateX(-50%) translateY(16px) scale(0.92);
+      transform: translateX(-50%) var(--hue-shelf-panel-fold);
       z-index: 55;
       display: flex;
       align-items: center;
@@ -705,7 +709,7 @@ def build_head_css():
       gap: 10px;
       opacity: 0;
       pointer-events: none;
-      transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.26s ease;
+      transition: var(--hue-shelf-panel-motion);
     }
     body.bottom-bar-open #playBottomControls {
       transform: translateX(-50%) translateY(0) scale(1);
@@ -1186,7 +1190,10 @@ def build_head_css():
     }
     #mobileViewSwitcher {
       left: 50%;
-      transform: translateX(-50%);
+      transform: translateX(-50%) var(--hue-shelf-panel-fold);
+      opacity: 0;
+      pointer-events: none;
+      transition: var(--hue-shelf-panel-motion);
       align-items: center;
       padding: 0 3px;
       gap: 2px;
@@ -1204,6 +1211,7 @@ def build_head_css():
       border-radius: 9999px;
       background: transparent;
       cursor: pointer;
+      transition: var(--hue-shelf-handle-motion);
     }
     #btnMusicViewHandle .shelf-bar-pill {
       display: grid;
@@ -1223,17 +1231,16 @@ def build_head_css():
       border-radius: 9999px;
       background: rgba(15, 23, 42, 0.42);
     }
-    #btnMusicViewHandle[aria-expanded="true"] { visibility: hidden; }
+    #btnMusicViewHandle[aria-expanded="true"] {
+      transform: var(--hue-shelf-handle-fold);
+      opacity: 0;
+      pointer-events: none;
+    }
+    body.music-mode #mobileViewSwitcher { display: inline-flex; }
     body.music-mode #btnMusicViewHandle[aria-expanded="true"] + #mobileViewSwitcher {
-      display: inline-flex;
-      animation: hueMusicShelfIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
-    }
-    @keyframes hueMusicShelfIn {
-      from { opacity: 0; transform: translateX(-50%) translateY(16px) scale(0.92); }
-      to { opacity: 1; transform: translateX(-50%); }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      body.music-mode #btnMusicViewHandle[aria-expanded="true"] + #mobileViewSwitcher { animation: none; }
+      transform: translateX(-50%);
+      opacity: 1;
+      pointer-events: auto;
     }
     .mobile-view-btn {
       position: relative;
@@ -1790,9 +1797,15 @@ def build_gate_html(logo_svg):
 """
 
 
-def build_controls_html():
+def build_controls_html(html):
     """回傳上方 RGB 純色光學燈箱列與滿版層、首頁底部控制列與音樂頁右上角控制群組 HTML。"""
-    return """
+    dock_icons = {}
+    for mode in ("back_cd", "unfold"):
+        pattern = rf'<button[^>]*\bdata-mode="{mode}"[^>]*>\s*(<svg\b[^>]*>.*?</svg>)\s*</button>'
+        matches = re.findall(pattern, html, flags=re.DOTALL)
+        assert len(matches) == 1, f"找不到唯一的主頁 {mode} 圖示"
+        dock_icons[mode] = matches[0].replace("<svg ", '<svg aria-hidden="true" ', 1)
+    controls = """
   <!-- 全螢幕純色 RGB 光學燈箱覆蓋層 -->
   <div id="rgbLightboxOverlay" aria-hidden="true">
     <button type="button" class="rgb-lb-switch-dot is-slot-a" data-rgb="" aria-label="切換背光顏色"></button>
@@ -1865,21 +1878,12 @@ def build_controls_html():
     <button type="button" id="btnMusicViewHandle" aria-label="CD／歌詞視角" aria-controls="mobileViewSwitcher" aria-expanded="false">
       <span class="shelf-bar-pill" aria-hidden="true"></span>
     </button>
-    <div id="mobileViewSwitcher" role="group" aria-label="3D 視角切換">
+    <div id="mobileViewSwitcher" role="group" aria-label="3D 視角切換" inert>
       <button type="button" class="mobile-view-btn is-active" data-view="cd" aria-pressed="true" aria-label="切換至 CD 視角">
-        <svg class="w-4 h-4 block" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="12" r="8.8"/>
-          <circle cx="12" cy="12" r="2.6"/>
-          <path d="M8.3 8.3a5.25 5.25 0 0 1 7.4 0"/>
-        </svg>
+        <!--HUE_MUSIC_CD_ICON-->
       </button>
       <button type="button" class="mobile-view-btn" data-view="pet" aria-pressed="false" aria-label="切換至 PET 歌詞卡視角">
-        <svg class="w-4 h-4 block" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="4.5" y="4.5" width="15" height="15" rx="3.2"/>
-          <line x1="8" y1="9.2" x2="16" y2="9.2"/>
-          <line x1="8" y1="12.2" x2="16" y2="12.2"/>
-          <line x1="8" y1="15.2" x2="13.2" y2="15.2"/>
-        </svg>
+        <!--HUE_MUSIC_LYRIC_ICON-->
       </button>
     </div>
     <button type="button" id="btnBackToAlbumHome" aria-label="返回專輯首頁">
@@ -1904,6 +1908,9 @@ def build_controls_html():
   <!-- 行動端音訊解鎖備援提示 -->
   <button type="button" id="btnUnlockAudioPill">輕點開啟專輯聲音</button>
 """
+    return controls.replace("<!--HUE_MUSIC_CD_ICON-->", dock_icons["back_cd"]).replace(
+        "<!--HUE_MUSIC_LYRIC_ICON-->", dock_icons["unfold"]
+    )
 
 
 def build_geometry_merge_helper_js():
@@ -2369,8 +2376,14 @@ def build_play_runtime_js():
 
       const switcherEl = document.getElementById("mobileViewSwitcher");
       const viewHandle = document.getElementById("btnMusicViewHandle");
+      function setMusicViewShelfOpen(open) {{
+        viewHandle.setAttribute("aria-expanded", String(open));
+        viewHandle.inert = open;
+        switcherEl.inert = !open;
+      }}
+      window.__setMusicViewShelfOpen = setMusicViewShelfOpen;
       viewHandle.addEventListener("click", function (e) {{
-        viewHandle.setAttribute("aria-expanded", "true");
+        setMusicViewShelfOpen(true);
         if (e.detail === 0) {{
           switcherEl.querySelector(".mobile-view-btn.is-active").focus({{ preventScroll: true }});
         }}
@@ -2393,7 +2406,7 @@ def build_play_runtime_js():
         if (document.body.classList.contains("music-mode")) {{
           window.applyResponsiveMusicCamera(false);
         }} else {{
-          viewHandle.setAttribute("aria-expanded", "false");
+          setMusicViewShelfOpen(false);
         }}
       }});
 
@@ -2417,7 +2430,7 @@ def build_play_runtime_js():
       document.addEventListener("pointerdown", function (e) {{
         if (!unlockedDone) return;
         if (document.body.classList.contains("rgb-lightbox-open")) return;
-        if (!viewHandle.contains(e.target) && !switcherEl.contains(e.target)) viewHandle.setAttribute("aria-expanded", "false");
+        if (!viewHandle.contains(e.target) && !switcherEl.contains(e.target)) setMusicViewShelfOpen(false);
         if (!document.body.classList.contains("top-bar-open") && !document.body.classList.contains("bottom-bar-open")) return;
         const tgt = e.target;
         if (tgt && tgt.closest && tgt.closest("#rgbLightboxBar, #playBottomControls, #btnTopShelfToggle, #btnBottomShelfToggle, #hueRgbGate")) {{
@@ -3328,7 +3341,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     assert html.count(music_escape) == 1
     html = html.replace(music_escape, """            const viewHandle = document.getElementById('btnMusicViewHandle');
             if (viewHandle && viewHandle.getAttribute('aria-expanded') === 'true' && viewHandle.getClientRects().length) {
-              viewHandle.setAttribute('aria-expanded', 'false');
+              window.__setMusicViewShelfOpen(false);
               viewHandle.focus();
               return;
             }
@@ -4641,7 +4654,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     html = html.replace(header_anchor, header_anchor.replace('<div ', '<div id="albumTrackHeader" '), 1)
     with open(os.path.join(os.path.dirname(__file__), "screensaver_runtime.js"), encoding="utf-8-sig") as f:
         saver_js = f.read()
-    html = html.replace(body_close, build_controls_html() + "\n" + build_play_runtime_js() + '\n<script id="hueScreensaverRuntime">' + saver_js + "</script>\n</body>", 1)
+    html = html.replace(body_close, build_controls_html(html) + "\n" + build_play_runtime_js() + '\n<script id="hueScreensaverRuntime">' + saver_js + "</script>\n</body>", 1)
 
     # Noncritical guide module is deferred and content-addressed; the gate stays immediately interactive.
     guide_js = open(os.path.join(TOOLS_DIR, "onboarding.js"), encoding="utf-8").read()
