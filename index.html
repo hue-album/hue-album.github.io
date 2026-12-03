@@ -13284,7 +13284,6 @@ if (uMusicOpticMix > 0.001) {
           window.enterMusicShowcase3D(nextState);
         }
         if (nextState) {
-          setPlayingState(true);
           updateActiveLyricHighlight(true);
           setTimeout(function () { updateActiveLyricHighlight(true); }, 80);
         } else {
@@ -14412,10 +14411,6 @@ if (uMusicOpticMix > 0.001) {
         btnEnterMusic.addEventListener("click", function () {
           if (typeof window.setMusicMode === "function") {
             window.setMusicMode(true);
-          }
-          const a = window.audioPlayer;
-          if (a && a.paused && (a.currentTime || 0) < 0.05) {
-            startRealPlayback();
           }
         });
       }

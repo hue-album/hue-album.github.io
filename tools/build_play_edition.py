@@ -2872,10 +2872,6 @@ def build_play_runtime_js():
           if (typeof window.setMusicMode === "function") {{
             window.setMusicMode(true);
           }}
-          const a = window.audioPlayer;
-          if (a && a.paused && (a.currentTime || 0) < 0.05) {{
-            startRealPlayback();
-          }}
         }});
       }}
       if (btnBackHome) {{
@@ -4387,6 +4383,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         ("function updateShuffleRepeatColors() {", "function updateShuffleRepeatColors() {\n        if (btnShuffle) btnShuffle.setAttribute('aria-pressed', String(isShuffle));\n        if (btnRepeat) btnRepeat.setAttribute('aria-pressed', String(isRepeat));"),
         ("function updateProgressUI() {", "function updateProgressUI() {\n        const accessibleTime = formatTime(currentTimeSec) + ' / ' + formatTime(durationSec);\n        if (sliderEl && sliderEl.getAttribute('aria-valuetext') !== accessibleTime) sliderEl.setAttribute('aria-valuetext', accessibleTime);"),
         ("function setMusicMode(enable) {", "function setMusicMode(enable) {\n        if (typeof window.__wakeHue3D === 'function') window.__wakeHue3D(2200);"),
+        ("if (nextState) {\n          setPlayingState(true);\n          updateActiveLyricHighlight(true);", "if (nextState) {\n          updateActiveLyricHighlight(true);"),
         ("} else if (e.key === ' ' && document.body.classList.contains('music-mode')) {", "} else if (e.key === ' ' && document.body.classList.contains('music-mode')) {\n          if (e.target && e.target.closest && e.target.closest('button,input')) return;"),
         ("if (!isPlaying) setPlayingState(true);", "/* Clicking a lyric seeks only; retain the current playback intent. */"),
         ("if (e.key === ' ' || e.code === 'Space') {", "if (e.key === ' ' || e.code === 'Space') {\n          if (e.target && e.target.closest && e.target.closest('button,input')) return;"),
