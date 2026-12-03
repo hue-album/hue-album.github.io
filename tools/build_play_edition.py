@@ -1383,17 +1383,17 @@ def build_head_css():
     #rgbGateAura::before {
       content: "";
       position: absolute;
-      inset: -10%;
+      inset: -16%;
       background:
-        radial-gradient(ellipse at 50% 49%, #fff 4%, transparent 56%),
-        radial-gradient(ellipse 48% 58% at 12% 23%, rgba(240,107,137,.43), transparent 100%),
-        radial-gradient(ellipse 57% 51% at 39% 97%, rgba(96,200,157,.40), transparent 100%),
-        radial-gradient(ellipse 49% 63% at 90% 54%, rgba(99,139,244,.44), transparent 100%);
-      animation: hueGateDrift 9s cubic-bezier(.28,.25,.72,.86) 4 alternate both;
+        radial-gradient(ellipse at 50% 49%, #fff 8%, transparent 60%),
+        radial-gradient(ellipse 48% 58% at 12% 23%, rgba(255,65,121,.57), transparent 100%),
+        radial-gradient(ellipse 57% 51% at 39% 97%, rgba(38,232,158,.55), transparent 100%),
+        radial-gradient(ellipse 49% 63% at 90% 54%, rgba(57,120,255,.59), transparent 100%);
+      animation: hueGateDrift 5.5s cubic-bezier(.28,.25,.72,.86) 6 alternate both;
     }
     @keyframes hueGateDrift {
-      from { transform: translate(-7%, -5%); }
-      to { transform: translate(7%, 5%); }
+      from { transform: translate(-11%, -8%); }
+      to { transform: translate(11%, 8%); }
     }
     #hueRgbGate.is-unlocked #rgbGateAura::before { animation-play-state: paused; }
     @media (prefers-reduced-motion: reduce) {
