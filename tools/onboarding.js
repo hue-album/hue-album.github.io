@@ -47,7 +47,7 @@
     plan(400);
   }
   function isHome() {
-    return !heldPointers.size && document.hasFocus() && !document.hidden && !body.classList.contains('gate-locked') &&
+    return document.hasFocus() && !document.hidden && !body.classList.contains('gate-locked') &&
       !body.classList.contains('music-mode') && !body.classList.contains('rgb-lightbox-open') &&
       !body.classList.contains('top-bar-open') && !body.classList.contains('bottom-bar-open') &&
       !body.classList.contains('hue-idle-ui') && !window.__petStandaloneActive &&
@@ -91,7 +91,7 @@
     if (active && (active.name === 'align' ? !lightbox : !isHome())) stop();
     if (active) return;
     if (lightbox) { if (!offered.align) start('align'); return; }
-    if (!isHome() || unlockAt === null) return;
+    if (!isHome() || heldPointers.size || unlockAt === null) return;
     const delay = Math.max(unlockAt+2000,quietUntil)-performance.now();
     if (delay > 0) { plan(delay); return; }
     if (!offered.rgb && !records.rgb.done && records.rgb.shown < LIMIT) { start('rgb'); return; }
@@ -100,8 +100,10 @@
   function activity(e) {
     if (e.type === 'keydown' && ['Shift','Control','Alt','Meta'].includes(e.key)) return;
     quietUntil = performance.now()+1200;
-    // A deliberate operation dismisses the guide, but is not proof of a successful tilt.
-    if (active && active.name !== 'align') stop();
+    // Keep the tilt button hit-testable through pointer/key release; the click
+    // dismisses it after the browser has chosen the action target.
+    const tiltAction = active && active.name==='tilt' && e.type!=='click' && e.target.closest && e.target.closest('#mobileCoverTiltHint');
+    if (active && active.name !== 'align' && !tiltAction) stop();
     plan(1200);
   }
   window.__hueGuides = {refresh,complete,getState:() => ({active:active&&active.name,startedAt:active&&active.start,records:JSON.parse(JSON.stringify(records)),offered:{...offered},storageKey:KEY,durationMs:MS})};

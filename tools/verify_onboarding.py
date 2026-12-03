@@ -28,7 +28,7 @@ def main():
     def wait(expr, seconds=8):
         deadline = time.monotonic()+seconds
         while not c.eval_js(expr):
-            assert time.monotonic()<deadline, (expr,state())
+            assert time.monotonic()<deadline, (expr,state(),c.eval_js("({focus:document.hasFocus(),hidden:document.hidden,body:document.body.className,theta:window.hueViewer?.camSpherical.theta,auto:window.hueViewer?.state.autoRotate,input:window.__guideInput})"))
             time.sleep(.1)
     def click(sel):
         deadline = time.monotonic()+12
@@ -83,6 +83,8 @@ def main():
           let interrupt=sessionStorage.getItem('hue_test_interrupt_guide')==='1';
           sessionStorage.removeItem('hue_test_interrupt_guide');
           window.__guideObserved={rgb:[],tilt:[],align:[],maxVisible:0};
+          window.__guideInput=[];
+          for(const type of ['pointerdown','pointerup','pointercancel'])addEventListener(type,e=>{window.__guideInput.push({type,id:e.pointerId});window.__guideInput=window.__guideInput.slice(-8)},true);
           for(const [name,id,cls] of defs){
             const el=document.getElementById(id);let started=null;
             new MutationObserver(()=>{
@@ -92,6 +94,10 @@ def main():
                 if(interrupt&&name==='rgb'){
                   interrupt=false;
                   setTimeout(()=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))},50);
+                }
+                if(name==='tilt'&&window.__guideRotateOnTilt){
+                  window.__guideRotateOnTilt=false;
+                  setTimeout(()=>{const v=window.hueViewer;v.camSpherical.theta=Math.PI;v.targetSpherical.theta=Math.PI;window.__hueGuides.refresh();window.__guideObserved.rotatedDuringTilt=window.__hueGuides.getState().active==='tilt'},2000);
                 }
               }
               if(!visible&&started!==null){window.__guideObserved[name].push({started,ended:now,duration:now-started});started=null;}
@@ -144,19 +150,33 @@ def main():
         assert state()['active'] is None and state()['records']['rgb']=={'done':False,'shown':0},state()
         report['background_interruption']=state()
         navigate(mobile=True,record={'rgb':{'shown':1,'done':True}},hold=True)
+        # A stationary front-cover fixture isolates gesture suppression from the
+        # independently tested automatic rotation, which may already face away in CI.
+        c.eval_js('window.hueViewer.state.autoRotate=false;window.hueViewer.camSpherical.theta=.6;window.hueViewer.targetSpherical.theta=.6;window.__hueGuides.refresh()')
         time.sleep(2.3)
         assert state()['active'] is None and not c.eval_js('window.__guideObserved.tilt.length')
+        c.eval_js('window.hueViewer.camSpherical.theta=Math.PI;window.hueViewer.targetSpherical.theta=Math.PI')
         c.call('Input.dispatchMouseEvent',{'type':'mouseReleased','button':'left','clickCount':1,'x':2,'y':2})
-        c.eval_js('window.__hueGuides.refresh()')
+        time.sleep(1.5)
+        assert state()['active'] is None and not state()['offered']['tilt']
+        c.eval_js('window.__guideRotateOnTilt=true;window.hueViewer.camSpherical.theta=.6;window.hueViewer.targetSpherical.theta=.6;window.__hueGuides.refresh()')
         wait("window.__hueGuides.getState().active==='tilt'||window.__guideObserved.tilt.length>0")
         v.save_shot(c,str(out),'mobile_tilt.png')
         wait("window.__guideObserved.tilt.length>0",15)
         observed=c.eval_js('window.__guideObserved')
         assert observed['tilt'][0]['duration']>=7970 and observed['maxVisible']==1,observed
+        assert observed['rotatedDuringTilt'], observed
         assert not state()['records']['tilt']['done']
         c.eval_js('window.__hueGyroHasTilted=true;window.__hueGuides.refresh()')
         assert state()['records']['tilt']['done']
         report['tilt']={**state(),'observed':observed}
+        navigate(mobile=True,record={'rgb':{'done':True}})
+        c.eval_js('window.hueViewer.state.autoRotate=false;window.hueViewer.camSpherical.theta=.6;window.hueViewer.targetSpherical.theta=.6;window.toggleHueGyro=()=>{window.__tiltTapCalls=(window.__tiltTapCalls||0)+1};window.__hueGuides.refresh()')
+        wait("window.__hueGuides.getState().active==='tilt'")
+        click('#mobileCoverTiltHint')
+        assert c.eval_js('window.__tiltTapCalls')==1
+        assert state()['active'] is None and not state()['records']['tilt']['done']
+        report['tilt_button_action']=state()
         click('#btnEnterMusicPlayer')
         wait("document.body.classList.contains('music-mode')")
         assert state()['active'] is None
