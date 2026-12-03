@@ -3003,6 +3003,7 @@ def build_play_runtime_js():
           attach3DRuntimeHooks();
           startHomeAutoRotate();
           document.body.classList.remove("gate-locked");
+          window.__huePlayControls.scheduleNextPreload();
           scheduleRgbDiscoveryHint();
           if (gateEl) gateEl.classList.add("is-unlocked");
           if (typeof window.__wakeHue3D === "function") window.__wakeHue3D(2500);
@@ -3163,7 +3164,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     assert ctrl_anchor in html, "找不到 window.setMusicMode 控制錨點"
     html = html.replace(
         ctrl_anchor,
-        ctrl_anchor + "\n      window.__huePlayControls = { setPlayingState: setPlayingState, seekToTime: seekToTime };",
+        ctrl_anchor + "\n      window.__huePlayControls = { setPlayingState, seekToTime, scheduleNextPreload: __scheduleNextTrackPreload };",
         1,
     )
 
@@ -4015,6 +4016,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
       let __loadedAudioUrl = '';
       let __pendingAudioUrl = '';
       let __nextPreloadTimer = null;
+      let __nextPreloadArmed = false;
       const __nextPreloadEl = new Audio();
       __nextPreloadEl.preload = 'metadata';
       const __preloadedAudioSet = new Set();
@@ -4048,7 +4050,31 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         audioEl.load();
       }
 
+      function __tryNextTrackPreload() {
+        if (!__nextPreloadArmed || !isPlaying || isShuffle || audioEl.paused || audioEl.seeking || audioEl.readyState < 3 || audioEl.error) return;
+        if (document.body.classList.contains('gate-locked')) return;
+        const nextTrack = ALBUM_TRACKS[(currentTrackIdx + 1) % ALBUM_TRACKS.length];
+        if ((!isRepeat && currentTrackIdx === ALBUM_TRACKS.length - 1) || !nextTrack || !nextTrack.audio || __preloadedAudioSet.has(nextTrack.audio) || nextTrack.audio === __loadedAudioUrl) {
+          __nextPreloadArmed = false;
+          return;
+        }
+        const position = audioEl.currentTime;
+        const minimumAhead = Number.isFinite(audioEl.duration)
+          ? Math.min(15, Math.max(0, audioEl.duration - position - 0.05)) : 15;
+        const ranges = audioEl.buffered;
+        for (let i = 0; i < ranges.length; i++) {
+          if (ranges.start(i) > position || ranges.end(i) - position < minimumAhead) continue;
+          __nextPreloadArmed = false;
+          __preloadedAudioSet.add(nextTrack.audio);
+          __nextPreloadEl.setAttribute('data-url', nextTrack.audio);
+          __nextPreloadEl.src = nextTrack.audio;
+          return;
+        }
+      }
+      audioEl.addEventListener('progress', __tryNextTrackPreload);
+
       function __scheduleNextTrackPreload() {
+        __nextPreloadArmed = false;
         if (__nextPreloadTimer !== null) {
           clearTimeout(__nextPreloadTimer);
           __nextPreloadTimer = null;
@@ -4057,16 +4083,8 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         if (!isPlaying || isShuffle) return; // Random automatic next track is not known yet.
         __nextPreloadTimer = setTimeout(function () {
           __nextPreloadTimer = null;
-          if (!isPlaying || isShuffle || document.body.classList.contains('gate-locked')) return;
-          if (!isRepeat && currentTrackIdx === ALBUM_TRACKS.length - 1) return;
-          const nextIdx = (currentTrackIdx + 1) % ALBUM_TRACKS.length;
-          const nextTrack = ALBUM_TRACKS[nextIdx];
-          if (!nextTrack || !nextTrack.audio) return;
-          if (__preloadedAudioSet.has(nextTrack.audio) || nextTrack.audio === __loadedAudioUrl) return;
-          __preloadedAudioSet.add(nextTrack.audio);
-          __nextPreloadEl.setAttribute('data-url', nextTrack.audio);
-          __nextPreloadEl.preload = 'metadata';
-          __nextPreloadEl.src = nextTrack.audio;
+          __nextPreloadArmed = true;
+          __tryNextTrackPreload();
         }, 1500);
       }"""
 
@@ -4079,7 +4097,8 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
           audioEl.removeAttribute('src');
         }"""
 
-    load_track_audio_new = """        if (__nextPreloadTimer !== null) {
+    load_track_audio_new = """        __nextPreloadArmed = false;
+        if (__nextPreloadTimer !== null) {
           clearTimeout(__nextPreloadTimer);
           __nextPreloadTimer = null;
         }
@@ -4131,10 +4150,10 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
             }
             tryPlayRealAudio(audioLoadToken);
           }
-          __scheduleNextTrackPreload();
         } else {
           try { audioEl.pause(); } catch (e) {}
         }
+        __scheduleNextTrackPreload();
         if (typeof window.__syncMusicLoopState === 'function') window.__syncMusicLoopState();
         if (typeof window.__wakeHue3D === 'function') window.__wakeHue3D(1400);"""
 
