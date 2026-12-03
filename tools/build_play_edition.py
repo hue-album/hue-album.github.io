@@ -1158,7 +1158,7 @@ def build_head_css():
 
     /* 2. 音樂播放頁右上角統一控制群組 */
     #musicTopRightControls {
-      display: none;
+      display: inline-flex;
       position: fixed;
       top: max(14px, env(safe-area-inset-top));
       right: 16px;
@@ -1185,8 +1185,8 @@ def build_head_css():
       border: none;
       background: transparent;
       color: #475569;
-      width: 34px;
-      height: 28px;
+      width: 44px;
+      height: 44px;
       padding: 0;
       display: inline-flex;
       align-items: center;
@@ -1203,9 +1203,9 @@ def build_head_css():
       box-shadow: 0 4px 12px rgba(15, 23, 42, 0.2);
     }
 
-    #btnBackToAlbumHome {
-      width: 38px;
-      height: 38px;
+    #btnBackToAlbumHome, #btnHueFullscreen {
+      width: 44px;
+      height: 44px;
       padding: 0;
       border-radius: 9999px;
       background: rgba(255, 255, 255, 0.86);
@@ -1220,9 +1220,27 @@ def build_head_css():
       cursor: pointer;
       transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
     }
-    #btnBackToAlbumHome svg { width: 16px; height: 16px; display: block; }
-    #btnBackToAlbumHome:hover { background: rgba(255, 255, 255, 0.96); color: #0f172a; transform: translateY(-1px); }
-    #btnBackToAlbumHome:active { transform: scale(0.96); }
+    #btnBackToAlbumHome svg, #btnHueFullscreen svg { width: 16px; height: 16px; display: block; }
+    #btnBackToAlbumHome:hover, #btnHueFullscreen:hover { background: rgba(255, 255, 255, 0.96); color: #0f172a; transform: translateY(-1px); }
+    #btnBackToAlbumHome:active, #btnHueFullscreen:active { transform: scale(0.96); }
+    #btnHueFullscreen[hidden], body:not(.music-mode) #btnBackToAlbumHome { display: none !important; }
+    #btnHueFullscreen .fs-exit, #btnHueFullscreen[aria-pressed="true"] .fs-enter { display: none; }
+    #btnHueFullscreen[aria-pressed="true"] .fs-exit { display: block; }
+    #musicTopRightControls #btnEnterMusicPlayer { position: relative; top: auto; right: auto; width: 44px; height: 44px; }
+    html body #musicModeLyricsFloat #albumTrackHeader {
+      position: fixed !important; top: max(14px, env(safe-area-inset-top)) !important;
+      left: 32px !important; display: flex; flex-direction: column; align-items: flex-start;
+      gap: 8px; width: max-content; max-width: calc(100vw - 160px); z-index: 62;
+    }
+    #btnPlayerToggleTracks { min-height: 44px; }
+    body.music-mode #mobileViewSwitcher { display: inline-flex; margin-left: var(--track-indent, 30px); }
+    #playerTrackListDrawer { top: calc(100% + 8px) !important; }
+    @media (max-width: 767px) {
+      html body #musicModeLyricsFloat #albumTrackHeader {
+        top: calc(max(10px, env(safe-area-inset-top)) + 28px) !important;
+        left: 14px !important; max-width: calc(100vw - 132px);
+      }
+    }
 
     #btnUnlockAudioPill {
       display: none;
@@ -1251,11 +1269,11 @@ def build_head_css():
     /* 3. 手機直向專屬排版 */
     @media (max-width: 767px) {
       body.music-mode #mobileViewSwitcher { display: inline-flex; }
-      body.music-mode #musicTopRightControls { top: calc(max(10px, env(safe-area-inset-top)) + 28px) !important; }
+      #musicTopRightControls { top: calc(max(10px, env(safe-area-inset-top)) + 28px) !important; }
       #btnEnterMusicPlayer { top: calc(max(10px, env(safe-area-inset-top)) + 28px); right: 16px; width: 34px; height: 34px; }
       #btnBottomShelfToggle, #playBottomControls { bottom: calc(90px + env(safe-area-inset-bottom)); }
       body:not(.music-mode) #musicModeLyricsFloat { top: 0 !important; bottom: auto !important; height: auto !important; }
-      #btnBackToAlbumHome { width: 34px; height: 34px; }
+      #btnBackToAlbumHome, #btnHueFullscreen { width: 44px; height: 44px; }
 
       #musicModeLyricsFloat {
         position: fixed !important;
@@ -1741,15 +1759,21 @@ def build_controls_html():
 
   <!-- 音樂播放頁右上角統一控制群組 -->
   <div id="musicTopRightControls">
-    <div id="mobileViewSwitcher" aria-label="3D 視角切換">
-      <button type="button" class="mobile-view-btn is-active" data-view="cd" aria-label="切換至 CD 視角">
+    <button type="button" id="btnHueFullscreen" aria-label="進入全螢幕" aria-pressed="false" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path class="fs-enter" d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/>
+        <path class="fs-exit" d="M3 8h5V3m13 5h-5V3M8 21v-5H3m13 5v-5h5"/>
+      </svg>
+    </button>
+    <div id="mobileViewSwitcher" role="group" aria-label="3D 視角切換">
+      <button type="button" class="mobile-view-btn is-active" data-view="cd" aria-pressed="true" aria-label="切換至 CD 視角">
         <svg fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="12" cy="12" r="8.8"/>
           <circle cx="12" cy="12" r="2.6"/>
           <path d="M8.3 8.3a5.25 5.25 0 0 1 7.4 0"/>
         </svg>
       </button>
-      <button type="button" class="mobile-view-btn" data-view="pet" aria-label="切換至 PET 歌詞卡視角">
+      <button type="button" class="mobile-view-btn" data-view="pet" aria-pressed="false" aria-label="切換至 PET 歌詞卡視角">
         <svg fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true">
           <rect x="4.5" y="4.5" width="15" height="15" rx="3.2"/>
           <line x1="8" y1="9.2" x2="16" y2="9.2"/>
@@ -1993,7 +2017,7 @@ def build_play_runtime_js():
         if (window.innerWidth < 768) {{
           if (window.__mobileMusicView === "pet") {{
             window.__musicCamShiftTarget = -134;
-            window.__musicCamShiftYTarget = -52;
+          window.__musicCamShiftYTarget = -52;
             if (targetSph) {{
               targetSph.theta = Math.PI - 0.22;
               targetSph.phi = Math.PI * 0.45;
@@ -2008,8 +2032,17 @@ def build_play_runtime_js():
               targetSph.radius = 475;
             }}
           }}
+          if (targetSph && hv && hv.camera) {{
+            const header = document.getElementById("albumTrackHeader");
+            const safeTop = (header ? header.getBoundingClientRect().bottom : 140) + 12;
+            const tanHalf = Math.tan(hv.camera.fov * Math.PI / 360);
+            const room = Math.max(175, window.innerHeight * 0.875 - 140 - safeTop);
+            targetSph.radius = Math.max(targetSph.radius, 125 * window.innerHeight / (2 * tanHalf * room));
+            const scale = window.innerHeight / (2 * targetSph.radius * tanHalf);
+            window.__musicCamShiftYTarget = Math.max(-54, Math.min(16, 66 - (window.innerHeight / 2 - safeTop) / scale));
+          }}
         }} else {{
-          window.__musicCamShiftTarget = (ch.camShiftX !== undefined) ? ch.camShiftX : -45;
+          window.__musicCamShiftTarget = window.__mobileMusicView === "pet" ? -134 : ((ch.camShiftX !== undefined) ? ch.camShiftX : -45);
           window.__musicCamShiftYTarget = (ch.camShiftY !== undefined) ? ch.camShiftY : 4;
           if (targetSph) {{
             targetSph.theta = (typeof ch.theta === "number") ? ch.theta : Math.PI * 0.98;
@@ -2037,6 +2070,7 @@ def build_play_runtime_js():
         const btns = document.querySelectorAll("#mobileViewSwitcher .mobile-view-btn");
         btns.forEach(function (b) {{
           b.classList.toggle("is-active", b.getAttribute("data-view") === nextView);
+          b.setAttribute("aria-pressed", String(b.getAttribute("data-view") === nextView));
         }});
         window.applyResponsiveMusicCamera(false);
       }};
@@ -2399,6 +2433,49 @@ def build_play_runtime_js():
       const bottomControls = document.getElementById("playBottomControls");
       const btnEnterMusic = document.getElementById("btnEnterMusicPlayer");
       const btnBackHome = document.getElementById("btnBackToAlbumHome");
+      const header = document.getElementById("albumTrackHeader");
+      const viewSwitcher = document.getElementById("mobileViewSwitcher");
+      if (header && viewSwitcher) header.appendChild(viewSwitcher);
+      const alignViews = function () {{
+        const name = document.getElementById("playerTrackTitleZh");
+        if (header && name) header.style.setProperty("--track-indent", (name.getBoundingClientRect().left - header.getBoundingClientRect().left) + "px");
+      }};
+      alignViews();
+      if (window.ResizeObserver && header) new ResizeObserver(alignViews).observe(document.getElementById("playerTrackBadge"));
+      if (document.fonts) document.fonts.ready.then(alignViews);
+      const rightControls = document.getElementById("musicTopRightControls");
+      if (rightControls && btnEnterMusic) rightControls.insertBefore(btnEnterMusic, btnBackHome);
+      const fsBtn = document.getElementById("btnHueFullscreen");
+      if (fsBtn) {{
+        fsBtn.hidden = !(document.fullscreenEnabled && typeof document.documentElement.requestFullscreen === "function" && typeof document.exitFullscreen === "function");
+        const syncFs = function () {{
+          const on = !!document.fullscreenElement;
+          fsBtn.setAttribute("aria-pressed", String(on));
+          fsBtn.setAttribute("aria-label", on ? "離開全螢幕" : "進入全螢幕");
+        }};
+        fsBtn.addEventListener("click", function () {{
+          if (fsBtn.hidden) return;
+          const action = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+          Promise.resolve(action).catch(function (error) {{
+            window.__hueFullscreenLastError = error.name; syncFs();
+            fsBtn.setAttribute("aria-label", "此瀏覽器暫時無法全螢幕");
+          }});
+        }});
+        document.addEventListener("fullscreenchange", function () {{
+          syncFs();
+          if (window.__hueScreensaver) window.__hueScreensaver.activity();
+        }});
+        let escapeHeld = false;
+        window.__hueFullscreenKeyGuard = function (e) {{
+          if ((e.key !== "Escape" && e.key !== "Esc") || (!document.fullscreenElement && !escapeHeld)) return false;
+          e.preventDefault(); e.stopImmediatePropagation();
+          if (e.type === "keyup") escapeHeld = false;
+          else {{ escapeHeld = true; if (document.fullscreenElement) document.exitFullscreen().catch(function () {{}}); }}
+          return true;
+        }};
+        window.addEventListener("blur", function () {{ escapeHeld = false; }});
+        syncFs();
+      }}
       const homePlayingDot = document.getElementById("playHomePlayingDot");
       const origFloatingDock = document.getElementById("floatingDock");
       const origMobileDockBtn = document.getElementById("btnMobileDockToggle");
@@ -4453,7 +4530,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     assert head_close in html
     with open(os.path.join(os.path.dirname(__file__), "screensaver.css"), encoding="utf-8-sig") as f:
         saver_css = f.read()
-    saver_key_guard = '<script>["keydown","keyup"].forEach(type=>window.addEventListener(type,e=>{if(window.__hueScreensaver)window.__hueScreensaver.wakeKey(e);},true));</script>'
+    saver_key_guard = '<script>["keydown","keyup"].forEach(type=>window.addEventListener(type,e=>{if(window.__hueFullscreenKeyGuard&&window.__hueFullscreenKeyGuard(e))return;if(window.__hueScreensaver)window.__hueScreensaver.wakeKey(e);},true));</script>'
     html = html.replace(head_close, build_head_css() + '\n<style id="hueScreensaverStyles">' + saver_css + "</style>\n" + saver_key_guard + "\n</head>", 1)
 
     body_open = '<body class="h-[100dvh] w-screen overflow-hidden flex flex-col bg-slate-950 text-slate-100 select-none">'
@@ -4463,6 +4540,9 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
 
     body_close = "</body>"
     assert body_close in html
+    header_anchor = '<div class="relative z-10 mb-2 flex items-center">'
+    assert html.count(header_anchor) == 1
+    html = html.replace(header_anchor, header_anchor.replace('<div ', '<div id="albumTrackHeader" '), 1)
     with open(os.path.join(os.path.dirname(__file__), "screensaver_runtime.js"), encoding="utf-8-sig") as f:
         saver_js = f.read()
     html = html.replace(body_close, build_controls_html() + "\n" + build_play_runtime_js() + '\n<script id="hueScreensaverRuntime">' + saver_js + "</script>\n</body>", 1)

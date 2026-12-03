@@ -1,0 +1,126 @@
+"""Header grouping, touch targets, native fullscreen and idle wake checks."""
+import argparse, json, os, subprocess, time, tempfile, shutil
+from pathlib import Path
+import verify_play_edition as v
+from browser_test_support import render_scale_preload
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--site-dir', default=v.REPO_ROOT)
+    ap.add_argument('--out-dir', default=str(Path(v.REPO_ROOT) / 'artifacts/header-ui'))
+    ap.add_argument('--profile')
+    args = ap.parse_args()
+    out = Path(args.out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    s, thread, port, stats, lock = v.start_local_http_server(args.site_dir)
+    cp = v.find_free_port()
+    profile = Path(tempfile.mkdtemp(prefix='hue-header-')).resolve()
+    c = None
+    results = []
+    p = subprocess.Popen([v.find_browser_binary(), f'--remote-debugging-port={cp}', '--remote-allow-origins=*', f'--user-data-dir={profile}', '--headless=new', '--guest', '--no-first-run', '--autoplay-policy=no-user-gesture-required', '--mute-audio', 'about:blank'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def click(sel):
+        xy = c.eval_js(f'(() => {{const r=document.querySelector({json.dumps(sel)}).getBoundingClientRect();return {{x:r.x+r.width/2,y:r.y+r.height/2}};}})()')
+        c.call('Input.dispatchMouseEvent', {'type': 'mousePressed', 'button': 'left', 'clickCount': 1, **xy})
+        c.call('Input.dispatchMouseEvent', {'type': 'mouseReleased', 'button': 'left', 'clickCount': 1, **xy})
+
+    def wait_expr(expr):
+        deadline = time.monotonic() + 5
+        while not c.eval_js(expr):
+            if time.monotonic() >= deadline:
+                diagnostic = c.eval_js('({capable:document.fullscreenEnabled,focus:document.hasFocus(),activation:navigator.userActivation.isActive,error:window.__hueFullscreenLastError,full:!!document.fullscreenElement,hidden:window.__hueScreensaver.getState().controlsHidden})')
+                raise AssertionError((expr, diagnostic))
+            time.sleep(0.1)
+
+    def layout():
+        return c.eval_js("(() => {const r=id=>{let e=document.getElementById(id),x=e.getBoundingClientRect();return {x:x.x,y:x.y,right:x.right,bottom:x.bottom,w:x.width,h:x.height};};const h=r('albumTrackHeader'),sw=r('mobileViewSwitcher'),title=r('btnPlayerToggleTracks'),name=r('playerTrackTitleZh'),right=r('musicTopRightControls'),rgb=r('btnTopShelfToggle');const buttons=[...document.querySelectorAll('#mobileViewSwitcher button,#musicTopRightControls button')].filter(x=>getComputedStyle(x).display!=='none');return {h,sw,title,name,right,rgb,parent:document.getElementById('mobileViewSwitcher').parentElement.id,buttons:buttons.map(x=>({id:x.id||x.dataset.view,w:x.getBoundingClientRect().width,h:x.getBoundingClientRect().height})),scrollW:document.documentElement.scrollWidth,windowW:innerWidth};})()")
+    try:
+        c = v.CDPClient(v.wait_for_cdp(cp))
+        c.call('Page.enable')
+        c.call('Runtime.enable')
+        c.call('Page.addScriptToEvaluateOnNewDocument', {'source': render_scale_preload() + "\ntry{localStorage.removeItem('hue_play_unlocked_v1')}catch(e){}"})
+        for label, width, height, mob in [('desktop', 1440, 900, False), ('tablet', 768, 1024, False), ('mobile', 390, 844, True), ('small', 320, 568, True)]:
+            if args.profile and args.profile != label:
+                continue
+            c.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': height, 'deviceScaleFactor': 2 if mob else 1, 'mobile': mob})
+            c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html'})
+            c.call('Page.bringToFront')
+            v.wait_gate_interactive(c)
+            v.wait_ready(c)
+            v.type_gate_chars(c, 'RGB')
+            v.wait_gate_hidden(c)
+            v.save_shot(c, str(out), label + '_home.png')
+            click('#btnEnterMusicPlayer')
+            time.sleep(0.4)
+            v.pump_frames(c, 20)
+            samples = []
+            for track in range(9):
+                c.eval_js(f'window.loadTrack({track},false);window.__hueScreensaver.activity();window.applyResponsiveMusicCamera(true)')
+                st = layout()
+                assert st['parent'] == 'albumTrackHeader' and st['sw']['y'] >= st['title']['bottom'] + 7, st
+                assert abs(st['sw']['x'] - st['name']['x']) < 2, st
+                assert st['h']['right'] < st['right']['x'] - 3 and st['title']['y'] >= st['rgb']['bottom'] + 3 if mob else st['h']['right'] < st['right']['x'] - 3, st
+                assert st['scrollW'] <= width and all((x['w'] >= 44 and x['h'] >= 44 for x in st['buttons'])), st
+                samples.append({'track': track + 1, **st})
+            c.eval_js('window.loadTrack(0,true);window.__hueScreensaver.activity()')
+            time.sleep(0.25)
+            v.pump_frames(c, 20)
+            for view in ['cd', 'pet']:
+                click(f'#mobileViewSwitcher [data-view={view}]')
+                time.sleep(0.25)
+                v.pump_frames(c, 20)
+                assert c.eval_js('window.__mobileMusicView') == view
+                assert c.eval_js(f"document.querySelector('#mobileViewSwitcher [data-view={view}]').getAttribute('aria-pressed')==='true'")
+                if view == 'pet':
+                    assert abs(c.eval_js('window.__musicCamShiftTarget') + 134) < 0.001
+                v.save_shot(c, str(out), label + '_' + view + '.png')
+                if mob:
+                    box = c.eval_js("(() => {let v=window.hueViewer;window.applyResponsiveMusicCamera(true);v.updateCameraFromSpherical();v.scene.updateMatrixWorld(true);v.camera.updateMatrixWorld(true);let m=window.__mobileMusicView==='cd'?v.cdDiscGroup:v.lyricMeshes[window.__bookletOpticState.activeSheetIdx];let b=new THREE.Box3().setFromObject(m),top=Infinity;if(window.__mobileMusicView==='cd'){for(let i=0;i<64;i++){let a=i*Math.PI/32,p=new THREE.Vector3(63*Math.cos(a),63*Math.sin(a),0).applyMatrix4(m.matrixWorld).project(v.camera);top=Math.min(top,(1-p.y)*innerHeight/2);}}else{for(let x of [b.min.x,b.max.x])for(let y of [b.min.y,b.max.y])for(let z of [b.min.z,b.max.z]){let p=new THREE.Vector3(x,y,z).project(v.camera);top=Math.min(top,(1-p.y)*innerHeight/2);}}return {top,header:document.getElementById('albumTrackHeader').getBoundingClientRect().bottom,dpr:v.renderer.getPixelRatio(),y:window.__musicCamShiftYTarget,fov:v.camera.fov,radius:v.targetSpherical.radius,phi:v.camSpherical.phi,camera:v.camera.position.toArray(),min:b.min.toArray(),max:b.max.toArray()};})()")
+                    assert box['top'] >= box['header'] - 3 and abs(box['dpr'] - 1.5) < 0.001, (label, view, box)
+            click('#btnPlayerToggleTracks')
+            assert c.eval_js("!document.getElementById('playerTrackListDrawer').classList.contains('hidden')")
+            assert c.eval_js("document.getElementById('playerTrackListDrawer').getBoundingClientRect().top>=document.getElementById('mobileViewSwitcher').getBoundingClientRect().bottom+7")
+            click('#btnPlayerToggleTracks')
+            supported = c.eval_js("!document.getElementById('btnHueFullscreen').hidden")
+            if label == 'desktop' and supported:
+                click('#btnHueFullscreen')
+                wait_expr('!!document.fullscreenElement')
+                assert c.eval_js("document.getElementById('btnHueFullscreen').getAttribute('aria-pressed')==='true'")
+                c.call('Input.dispatchKeyEvent', {'type': 'keyDown', 'key': 'Escape', 'code': 'Escape'})
+                c.call('Input.dispatchKeyEvent', {'type': 'keyUp', 'key': 'Escape', 'code': 'Escape'})
+                wait_expr('!document.fullscreenElement')
+                assert c.eval_js("document.body.classList.contains('music-mode') && !window.audioPlayer.paused")
+                c.eval_js('window.__hueScreensaver.activity()')
+                time.sleep(21)
+                assert c.eval_js('window.__hueScreensaver.getState().controlsHidden')
+                click('#btnHueFullscreen')
+                time.sleep(0.4)
+                assert c.eval_js('!document.fullscreenElement && !window.audioPlayer.paused && !window.__hueScreensaver.getState().controlsHidden')
+                click('#btnHueFullscreen')
+                wait_expr('!!document.fullscreenElement')
+                click('#btnHueFullscreen')
+                wait_expr('!document.fullscreenElement')
+            results.append({'profile': label, 'fullscreenSupported': supported, 'samples': samples})
+            print('[HEADER_PROFILE_PASSED]', label, flush=True)
+        c.call('Page.addScriptToEvaluateOnNewDocument', {'source': "Object.defineProperty(document,'fullscreenEnabled',{configurable:true,value:false});"})
+        c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html'})
+        v.wait_gate_interactive(c)
+        v.wait_ready(c)
+        assert c.eval_js("document.getElementById('btnHueFullscreen').hidden")
+        c.eval_js("document.getElementById('btnHueFullscreen').click()")
+        assert c.eval_js('!document.fullscreenElement && !window.__hueFullscreenLastError')
+        assert not [e for e in c.events if e.get('method') == 'Runtime.exceptionThrown']
+        (out / 'header-results.json').write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding='utf-8')
+        print('[HEADER_ALL_PASSED]', flush=True)
+    finally:
+        if c:
+            c.close()
+        p.terminate()
+        p.wait(timeout=10)
+        s.shutdown()
+        s.server_close()
+        thread.join(timeout=5)
+        assert profile.parent == Path(tempfile.gettempdir()).resolve() and profile.name.startswith('hue-header-'), profile
+        shutil.rmtree(profile, ignore_errors=True)
+if __name__ == '__main__':
+    main()

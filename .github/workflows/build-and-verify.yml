@@ -60,6 +60,9 @@ jobs:
       - name: Verify idle controls and music screensaver
         run: python tools/verify_screensaver.py --out-dir artifacts/ci/screensaver
 
+      - name: Verify header layout and native fullscreen
+        run: python tools/verify_header_ui.py --out-dir artifacts/ci/header-ui
+
       - name: Upload verification & benchmark artifacts
         if: always()
         uses: actions/upload-artifact@v4

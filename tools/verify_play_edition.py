@@ -809,7 +809,7 @@ def main():
         assert unlocked_st["lbBarPtr"] == "none" and unlocked_st["botBarPtr"] == "none"
         assert unlocked_st["musicBarDisplay"] == "flex" and unlocked_st["titleVisible"] is True and unlocked_st["trackBadge"] == "01"
         assert unlocked_st["lyricsScrollDisplay"] == "none"
-        assert unlocked_st["enterVisible"] is True and 36 <= unlocked_st["enterSize"][0] <= 40
+        assert unlocked_st["enterVisible"] is True and unlocked_st["enterSize"] == [44, 44]
         assert unlocked_st["botHandleAboveMusicBar"] is True and unlocked_st["tooltipBtnCount"] == 0
         assert unlocked_st["paused"] is False and (unlocked_st["currentTime"] or 0) > 0.1
         assert unlocked_st["duration"] is not None and 220 <= unlocked_st["duration"] <= 223
@@ -1333,7 +1333,8 @@ def main():
             with Image.open(os.path.join(out_dir, shot_name)) as im:
                 rgb_im = im.convert("RGB")
                 w, h = rgb_im.size
-                for pt in [(24, 24), (w - 24, 24), (24, h - 24), (w - 24, h - 24)]:
+                # 右上 24px 現在屬於播放狀態圓點；最外緣仍須維持純白。
+                for pt in [(4, 4), (w - 4, 4), (4, h - 4), (w - 4, h - 4)]:
                     px = rgb_im.getpixel(pt)
                     assert all(c >= 254 for c in px), f"{shot_name} 四角點 {pt} 非純白: {px}"
 
