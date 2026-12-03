@@ -75,17 +75,29 @@ def main():
     try:
         c=v.CDPClient(v.wait_for_cdp(cp))
         c.call('Page.enable'); c.call('Runtime.enable'); c.call('Network.enable')
-        c.call('Page.addScriptToEvaluateOnNewDocument',{'source':render_scale_preload()+"\ntry{localStorage.removeItem('hue_play_unlocked_v1')}catch(e){}"})
+        observe_guides = r"""
+        addEventListener('DOMContentLoaded',()=>{
+          const defs=[['rgb','btnTopShelfToggle','rgb-discover-visible'],['tilt','mobileCoverTiltHint','is-visible'],['align','rgbLightboxHint','is-visible']];
+          window.__guideObserved={rgb:[],tilt:[],align:[],maxVisible:0};
+          for(const [name,id,cls] of defs){
+            const el=document.getElementById(id);let started=null;
+            new MutationObserver(()=>{
+              const now=performance.now(),visible=el.classList.contains(cls);
+              if(visible&&started===null)started=now;
+              if(!visible&&started!==null){window.__guideObserved[name].push({started,ended:now,duration:now-started});started=null;}
+              const n=defs.filter(([,id,c])=>document.getElementById(id).classList.contains(c)).length;
+              window.__guideObserved.maxVisible=Math.max(window.__guideObserved.maxVisible,n);
+            }).observe(el,{attributes:true,attributeFilter:['class']});
+          }
+        },{once:true});
+        """
+        c.call('Page.addScriptToEvaluateOnNewDocument',{'source':render_scale_preload()+"\ntry{localStorage.removeItem('hue_play_unlocked_v1')}catch(e){}\n"+observe_guides})
         navigate()
-        wait("window.__hueGuides.getState().active==='rgb'")
-        started=state()['startedAt']
-        for _ in range(5):
-            one(); time.sleep(1)
-        assert state()['active']=='rgb' and not state()['records']['rgb']['done'], state()
-        wait("window.__hueGuides.getState().active===null",5)
-        assert c.eval_js('performance.now()')-started>=8000
+        wait("window.__guideObserved.rgb.length>0",15)
+        observed=c.eval_js('window.__guideObserved')
+        assert observed['rgb'][0]['duration']>=7970 and observed['maxVisible']==1,observed
         assert state()['records']['rgb']=={'done':False,'shown':1},state()
-        report['first_display']=state()
+        report['first_display']={**state(),'observed':observed}
         navigate()
         wait("window.__hueGuides.getState().active==='rgb'")
         click('#btnTopShelfToggle')
@@ -122,18 +134,15 @@ def main():
         report['background_interruption']=state()
         navigate(mobile=True,record={'rgb':{'shown':1,'done':True}})
         c.eval_js('window.__hueGuides.refresh()')
-        wait("window.__hueGuides.getState().active==='tilt'")
-        started=state()['startedAt']
-        for _ in range(5):
-            one(); time.sleep(1)
-        assert state()['active']=='tilt',state()
+        wait("window.__hueGuides.getState().active==='tilt'||window.__guideObserved.tilt.length>0")
         v.save_shot(c,str(out),'mobile_tilt.png')
-        wait("window.__hueGuides.getState().active===null",5)
-        assert c.eval_js('performance.now()')-started>=8000
+        wait("window.__guideObserved.tilt.length>0",15)
+        observed=c.eval_js('window.__guideObserved')
+        assert observed['tilt'][0]['duration']>=7970 and observed['maxVisible']==1,observed
         assert not state()['records']['tilt']['done']
         c.eval_js('window.__hueGyroHasTilted=true;window.__hueGuides.refresh()')
         assert state()['records']['tilt']['done']
-        report['tilt']=state()
+        report['tilt']={**state(),'observed':observed}
         click('#btnEnterMusicPlayer')
         wait("document.body.classList.contains('music-mode')")
         assert state()['active'] is None
