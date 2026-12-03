@@ -38,7 +38,7 @@ def main():
             time.sleep(0.1)
 
     def layout():
-        return c.eval_js("(() => {const r=id=>{let e=document.getElementById(id),x=e.getBoundingClientRect();return {x:x.x,y:x.y,right:x.right,bottom:x.bottom,w:x.width,h:x.height};};const h=r('albumTrackHeader'),sw=r('mobileViewSwitcher'),title=r('btnPlayerToggleTracks'),play=r('btnPlayerPlayPause'),right=r('musicTopRightControls'),rgb=r('btnTopShelfToggle');const buttons=[...document.querySelectorAll('#mobileViewSwitcher button,#musicTopRightControls button')].filter(x=>getComputedStyle(x).display!=='none');return {h,sw,title,play,right,rgb,iconWidths:[...document.querySelectorAll('#mobileViewSwitcher svg')].map(x=>x.getBoundingClientRect().width),parent:document.getElementById('mobileViewSwitcher').parentElement.id,buttons:buttons.map(x=>({id:x.id||x.dataset.view,w:x.getBoundingClientRect().width,h:x.getBoundingClientRect().height})),scrollW:document.documentElement.scrollWidth,windowW:innerWidth};})()")
+        return c.eval_js("(() => {const r=id=>{let e=document.getElementById(id),x=e.getBoundingClientRect();return {x:x.x,y:x.y,right:x.right,bottom:x.bottom,w:x.width,h:x.height};};const h=r('albumTrackHeader'),sw=r('mobileViewSwitcher'),title=r('btnPlayerToggleTracks'),play=r('btnPlayerPlayPause'),right=r('musicTopRightControls'),rgb=r('btnTopShelfToggle');const buttons=[...document.querySelectorAll('#mobileViewSwitcher button,#musicTopRightControls button')].filter(x=>getComputedStyle(x).display!=='none');return {h,sw,title,play,right,rgb,homeIconSize:['width','height'].map(key=>getComputedStyle(document.querySelector('#floatingDock .mode-btn svg'))[key]),viewIconSizes:[...document.querySelectorAll('#mobileViewSwitcher svg')].map(svg=>[getComputedStyle(svg).width,getComputedStyle(svg).height]),parent:document.getElementById('mobileViewSwitcher').parentElement.id,buttons:buttons.map(x=>({id:x.id||x.dataset.view,w:x.getBoundingClientRect().width,h:x.getBoundingClientRect().height})),scrollW:document.documentElement.scrollWidth,windowW:innerWidth};})()")
     try:
         c = v.CDPClient(v.wait_for_cdp(cp))
         c.call('Page.enable')
@@ -98,7 +98,7 @@ def main():
                 st = layout()
                 assert st['parent'] == 'musicModeBottomBar' and 0 <= st['play']['y'] - st['sw']['bottom'] < 2, st
                 assert abs((st['sw']['x'] + st['sw']['right']) - (st['play']['x'] + st['play']['right'])) < 2, st
-                assert st['iconWidths'] == [14, 14], st
+                assert st['homeIconSize'] == ['16px', '16px'] and st['viewIconSizes'] == [st['homeIconSize']] * 2, st
                 assert st['h']['right'] < st['right']['x'] - 3 and st['title']['y'] >= st['rgb']['bottom'] + 3 if mob else st['h']['right'] < st['right']['x'] - 3, st
                 assert st['scrollW'] <= width and all((x['w'] >= 44 and x['h'] >= 44 for x in st['buttons'])), st
                 samples.append({'track': track + 1, **st})

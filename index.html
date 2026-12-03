@@ -1726,7 +1726,6 @@ border-radius: 9999px;
 cursor: pointer;
 transition: color 0.25s ease;
 }
-.mobile-view-btn svg { width: 14px; height: 14px; display: block; }
 .mobile-view-btn.is-active {
 background: radial-gradient(circle, #0f172a 12px, transparent 12.5px);
 color: #ffffff;
@@ -13520,14 +13519,14 @@ if (uMusicOpticMix > 0.001) {
     </button>
     <div id="mobileViewSwitcher" role="group" aria-label="3D 視角切換">
       <button type="button" class="mobile-view-btn is-active" data-view="cd" aria-pressed="true" aria-label="切換至 CD 視角">
-        <svg fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true">
+        <svg class="w-4 h-4 block" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="12" cy="12" r="8.8"/>
           <circle cx="12" cy="12" r="2.6"/>
           <path d="M8.3 8.3a5.25 5.25 0 0 1 7.4 0"/>
         </svg>
       </button>
       <button type="button" class="mobile-view-btn" data-view="pet" aria-pressed="false" aria-label="切換至 PET 歌詞卡視角">
-        <svg fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true">
+        <svg class="w-4 h-4 block" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true">
           <rect x="4.5" y="4.5" width="15" height="15" rx="3.2"/>
           <line x1="8" y1="9.2" x2="16" y2="9.2"/>
           <line x1="8" y1="12.2" x2="16" y2="12.2"/>
