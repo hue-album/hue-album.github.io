@@ -274,12 +274,14 @@ def wait_ready(cdp, require_all_lyrics=True):
 
 
 def wait_gate_hidden(cdp):
-    deadline = time.monotonic() + 5
+    # 正式流程含最長6秒的3D就緒保護，再加CSS退場；CI不可只等5秒。
+    deadline = time.monotonic() + 12
     while time.monotonic() < deadline:
         if cdp.eval_js("getComputedStyle(document.getElementById('hueRgbGate')).visibility === 'hidden'"):
             return
         time.sleep(0.05)
-    raise TimeoutError('Gate exit transition did not finish')
+    diagnostic = cdp.eval_js("({gate:document.getElementById('hueRgbGate').className,input:document.getElementById('rgbPassInput').value,stage:window.__hue3DInitStage,focus:document.hasFocus()})")
+    raise TimeoutError(f'Gate exit transition did not finish: {diagnostic}')
 
 
 def wait_scene_settled(cdp, timeout=45):
