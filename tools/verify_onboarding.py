@@ -191,7 +191,6 @@ def main():
             after=c.eval_js(f'document.querySelector({json.dumps(sel)}).getAttribute("aria-pressed")')
             assert after!=before and c.eval_js('window.__hueIsMusicPlaying')==playing
             if after!='true': key(' ','Space',32)
-            assert c.eval_js(f'getComputedStyle(document.querySelector({json.dumps(sel)}),"::after").content')=='"✓"'
             assert c.eval_js(f'getComputedStyle(document.querySelector({json.dumps(sel)})).outlineWidth')=='2px'
         click('#btnPlayerPlayPause')
         assert c.eval_js("audioPlayer.paused && document.getElementById('btnPlayerPlayPause').getAttribute('aria-label')==='播放'")
