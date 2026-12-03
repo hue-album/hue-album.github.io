@@ -27,7 +27,7 @@ def main():
     def open_view_switcher():
         if c.eval_js("(() => { const h=document.getElementById('btnMusicViewHandle'); return h.getClientRects().length && h.getAttribute('aria-expanded')==='false'; })()"):
             click('#btnMusicViewHandle')
-            wait_expr("document.getElementById('btnMusicViewHandle').getAttribute('aria-expanded')==='true' && document.getElementById('mobileViewSwitcher').getClientRects().length")
+            wait_expr("document.getElementById('btnMusicViewHandle').getAttribute('aria-expanded')==='true' && document.getElementById('mobileViewSwitcher').getClientRects().length && !document.getElementById('mobileViewSwitcher').getAnimations().some(a=>a.pending || a.playState==='running')")
 
     def wait_expr(expr):
         deadline = time.monotonic() + 5
@@ -79,9 +79,15 @@ def main():
             assert handle['expanded'] == 'false' and not handle['visible'], handle
             v.save_shot(c, str(out), label + '_view_handle.png')
             open_view_switcher()
-            click('#btnMusicViewHandle')
-            wait_expr("!document.getElementById('mobileViewSwitcher').getClientRects().length")
-            open_view_switcher()
+            assert c.eval_js("getComputedStyle(document.getElementById('btnMusicViewHandle')).visibility==='hidden'")
+            click('#btnPlayerPlayPause')
+            wait_expr("audioPlayer.paused && !document.getElementById('mobileViewSwitcher').getClientRects().length")
+            click('#btnPlayerPlayPause')
+            wait_expr('!audioPlayer.paused')
+            c.eval_js("document.getElementById('btnMusicViewHandle').focus()")
+            c.call('Input.dispatchKeyEvent', {'type': 'keyDown', 'key': 'Enter', 'code': 'Enter', 'windowsVirtualKeyCode': 13, 'text': '\r'})
+            c.call('Input.dispatchKeyEvent', {'type': 'keyUp', 'key': 'Enter', 'code': 'Enter', 'windowsVirtualKeyCode': 13})
+            wait_expr("document.activeElement.classList.contains('mobile-view-btn')")
             c.call('Input.dispatchKeyEvent', {'type': 'keyDown', 'key': 'Escape', 'code': 'Escape'})
             c.call('Input.dispatchKeyEvent', {'type': 'keyUp', 'key': 'Escape', 'code': 'Escape'})
             assert c.eval_js("document.activeElement.id==='btnMusicViewHandle' && document.activeElement.getAttribute('aria-expanded')==='false'")
