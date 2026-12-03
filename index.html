@@ -12793,7 +12793,7 @@ if (uMusicOpticMix > 0.001) {
               const ratio = (lIdx + 0.1) / Math.max(1, track.lyrics.length);
               seekToRatio(ratio);
             }
-            if (!isPlaying) setPlayingState(true);
+            /* Clicking a lyric seeks only; retain the current playback intent. */
           });
           lyricsScroll.appendChild(div);
         });

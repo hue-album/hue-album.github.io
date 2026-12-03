@@ -4433,6 +4433,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         ("function applyPresetMode(mode, instant = false) {", "function applyPresetMode(mode, instant = false) {\n        if (typeof window.__wakeHue3D === 'function') window.__wakeHue3D(2000);"),
         ("function setMusicMode(enable) {", "function setMusicMode(enable) {\n        if (typeof window.__wakeHue3D === 'function') window.__wakeHue3D(2200);"),
         ("} else if (e.key === ' ' && document.body.classList.contains('music-mode')) {", "} else if (e.key === ' ' && document.body.classList.contains('music-mode')) {\n          if (e.target && e.target.closest && e.target.closest('#mobileViewSwitcher')) return;"),
+        ("if (!isPlaying) setPlayingState(true);", "/* Clicking a lyric seeks only; retain the current playback intent. */"),
         ("if (e.key === ' ' || e.code === 'Space') {", "if (e.key === ' ' || e.code === 'Space') {\n          if (e.target && e.target.closest && e.target.closest('#mobileViewSwitcher')) return;"),
         ("function applyMasterProgress(val, instant = false) {", "function applyMasterProgress(val, instant = false) {\n        if (typeof window.__wakeHue3D === 'function') window.__wakeHue3D(1500);"),
         (
