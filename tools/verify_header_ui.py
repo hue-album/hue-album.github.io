@@ -85,6 +85,13 @@ def main():
             assert handle['expanded'] == 'false' and not handle['visible'], handle
             v.save_shot(c, str(out), label + '_view_handle.png')
             open_view_switcher()
+            motion = c.eval_js("""(() => {
+                const home = getComputedStyle(document.querySelector('#floatingDock .mode-btn'));
+                const view = document.querySelector('.mobile-view-btn');
+                return [home, getComputedStyle(view), getComputedStyle(view, '::before')]
+                    .map(style => [style.transitionDuration.split(',')[0], style.transitionTimingFunction]);
+            })()""")
+            assert motion[0] == motion[1] and motion[2][0] == motion[0][0] and motion[2][1] == ', '.join([motion[0][1]] * 2), motion
             assert c.eval_js("getComputedStyle(document.getElementById('btnMusicViewHandle')).visibility==='hidden'")
             click('#btnPlayerPlayPause')
             wait_expr("audioPlayer.paused && !document.getElementById('mobileViewSwitcher').getClientRects().length")
@@ -115,6 +122,10 @@ def main():
             c.eval_js('window.loadTrack(0,true);window.__hueScreensaver.activity()')
             time.sleep(0.25)
             v.pump_frames(c, 20)
+            c.eval_js("""window.__viewMotionEvents=[];
+                document.getElementById('mobileViewSwitcher').addEventListener('transitionrun', e => {
+                    if (e.target.dataset.view === 'pet') window.__viewMotionEvents.push(e.propertyName);
+                });""")
             for view in ['cd', 'pet']:
                 click(f'#mobileViewSwitcher [data-view={view}]')
                 time.sleep(0.25)
@@ -122,6 +133,7 @@ def main():
                 assert c.eval_js('window.__mobileMusicView') == view
                 assert c.eval_js(f"document.querySelector('#mobileViewSwitcher [data-view={view}]').getAttribute('aria-pressed')==='true'")
                 if view == 'pet':
+                    assert {'color', 'box-shadow'} <= set(c.eval_js('window.__viewMotionEvents'))
                     assert abs(c.eval_js('window.__musicCamShiftTarget') + 134) < 0.001
                 v.save_shot(c, str(out), label + '_' + view + '.png')
                 if mob:

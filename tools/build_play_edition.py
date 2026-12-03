@@ -640,6 +640,7 @@ def build_head_css():
       --hue-shelf-handle-height: 20px;
       --hue-shelf-line-height: 3.5px;
       --hue-shelf-button-inset: 2px;
+      --hue-shelf-button-motion: 0.2s cubic-bezier(0.16, 1, 0.3, 1);
       --hue-player-bottom: max(14px, env(safe-area-inset-bottom));
     }
     #btnBottomShelfToggle {
@@ -731,6 +732,7 @@ def build_head_css():
     html body #playBottomControls #floatingDock .mode-btn {
       border: 1px solid transparent;
       transform: none !important;
+      transition: all var(--hue-shelf-button-motion);
     }
     html body #playBottomControls #floatingDock .mode-btn:hover,
     html body #playBottomControls #floatingDock .mode-btn:hover:not(.active),
@@ -1246,15 +1248,28 @@ def build_head_css():
       justify-content: center;
       border-radius: 9999px;
       cursor: pointer;
-      transition: color 0.25s ease;
+      transition: color var(--hue-shelf-button-motion);
     }
-    .mobile-view-btn.is-active { color: #ffffff; }
-    .mobile-view-btn.is-active::before {
+    .mobile-view-btn::before {
       content: "";
       position: absolute;
       inset: var(--hue-shelf-button-inset);
+      box-sizing: border-box;
+      border: 1px solid transparent;
       border-radius: 9999px;
+      transition: box-shadow var(--hue-shelf-button-motion), border-color var(--hue-shelf-button-motion);
+    }
+    @media (hover: hover) {
+      .mobile-view-btn:hover:not(.is-active) { color: #0f172a; }
+      .mobile-view-btn:hover:not(.is-active)::before {
+        background: var(--glass-fill-btn-hover);
+        box-shadow: var(--glass-btn-shadow);
+      }
+    }
+    .mobile-view-btn.is-active { color: #ffffff; }
+    .mobile-view-btn.is-active::before {
       background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+      border-color: rgba(15, 23, 42, 0.9);
       box-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
     }
     .mobile-view-btn svg { position: relative; }
