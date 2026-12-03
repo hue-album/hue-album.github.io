@@ -1383,17 +1383,17 @@ def build_head_css():
     #rgbGateAura::before {
       content: "";
       position: absolute;
-      inset: -6%;
+      inset: -10%;
       background:
         radial-gradient(ellipse at 50% 49%, #fff 4%, transparent 56%),
-        radial-gradient(ellipse 48% 58% at 12% 23%, rgba(240,124,147,.26), transparent 100%),
-        radial-gradient(ellipse 57% 51% at 39% 97%, rgba(113,209,173,.23), transparent 100%),
-        radial-gradient(ellipse 49% 63% at 90% 54%, rgba(119,153,244,.25), transparent 100%);
-      animation: hueGateDrift 18s ease-in-out 2 alternate both;
+        radial-gradient(ellipse 48% 58% at 12% 23%, rgba(240,107,137,.43), transparent 100%),
+        radial-gradient(ellipse 57% 51% at 39% 97%, rgba(96,200,157,.40), transparent 100%),
+        radial-gradient(ellipse 49% 63% at 90% 54%, rgba(99,139,244,.44), transparent 100%);
+      animation: hueGateDrift 9s cubic-bezier(.28,.25,.72,.86) 4 alternate both;
     }
     @keyframes hueGateDrift {
-      from { transform: translate(-2%, -2%); }
-      to { transform: translate(4%, 3%); }
+      from { transform: translate(-7%, -5%); }
+      to { transform: translate(7%, 5%); }
     }
     #hueRgbGate.is-unlocked #rgbGateAura::before { animation-play-state: paused; }
     @media (prefers-reduced-motion: reduce) {
@@ -1412,6 +1412,7 @@ def build_head_css():
     .rgb-aura-blob.aura-g { background: radial-gradient(circle at 50% 48%, rgba(0, 151, 68, 0.22) 0%, rgba(0, 151, 68, 0.09) 34%, transparent 66%); }
     .rgb-aura-blob.aura-b { background: radial-gradient(circle at 72% 44%, rgba(37, 99, 235, 0.25) 0%, rgba(37, 99, 235, 0.11) 32%, transparent 64%); }
     .rgb-aura-blob.is-active { opacity: 1; }
+    #hueRgbGate.is-remembered .rgb-aura-blob.is-active { opacity: .25; }
 
     #rgbRippleStage { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
     .rgb-ripple-ring {
@@ -1669,6 +1670,7 @@ def build_gate_html(logo_svg):
     (function () {{
       try {{
         if (localStorage.getItem("hue_play_unlocked_v1") === "1") {{
+          document.getElementById("hueRgbGate").classList.add("is-remembered");
           const logo = document.getElementById("rgbGateLogo");
           if (logo) logo.classList.add("lit-r", "lit-g", "lit-b");
           const aura = document.getElementById("rgbGateAura");
@@ -3056,6 +3058,7 @@ def build_play_runtime_js():
 
       function setMemoryState(enable) {{
         isMemoryView = !!enable;
+        gateEl.classList.toggle("is-remembered", isMemoryView);
         if (gateLogo) gateLogo.classList.remove("is-fused");
         if (slotsWrap) slotsWrap.classList.remove("is-fused");
         if (enable) {{
