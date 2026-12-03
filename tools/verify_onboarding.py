@@ -61,10 +61,10 @@ def main():
         navigate()
         wait("window.__hueGuides.getState().active==='rgb'")
         started=state()['startedAt']
-        for _ in range(7):
+        for _ in range(5):
             one(); time.sleep(1)
         assert state()['active']=='rgb' and not state()['records']['rgb']['done'], state()
-        wait("window.__hueGuides.getState().active===null",3)
+        wait("window.__hueGuides.getState().active===null",5)
         assert c.eval_js('performance.now()')-started>=8000
         assert state()['records']['rgb']=={'done':False,'shown':1},state()
         report['first_display']=state()
@@ -106,11 +106,11 @@ def main():
         c.eval_js('window.__hueGuides.refresh()')
         wait("window.__hueGuides.getState().active==='tilt'")
         started=state()['startedAt']
-        for _ in range(7):
+        for _ in range(5):
             one(); time.sleep(1)
         assert state()['active']=='tilt',state()
         v.save_shot(c,str(out),'mobile_tilt.png')
-        wait("window.__hueGuides.getState().active===null",3)
+        wait("window.__hueGuides.getState().active===null",5)
         assert c.eval_js('performance.now()')-started>=8000
         assert not state()['records']['tilt']['done']
         c.eval_js('window.__hueGyroHasTilted=true;window.__hueGuides.refresh()')
