@@ -1855,7 +1855,7 @@ html body #gestureHint span.text-amber-300 { color: #b45309 !important; }
       overflow: hidden;
       user-select: none;
     }
-    #hueRgbGate.is-unlocked { opacity: 0; transform: scale(1.03); visibility: hidden; pointer-events: none; }
+    #hueRgbGate.is-unlocked { opacity: 0; transform: scale(1.03); visibility: hidden; pointer-events: none; transition-duration: 0.38s; }
     #hueRgbGate:not(.is-entered) .rgb-gate-card { opacity: 0; transform: translateY(16px) scale(0.985); filter: blur(12px); will-change: opacity, transform, filter; }
     #hueRgbGate:not(.is-entered) .rgb-slots-wrap { opacity: 0; transform: translateY(14px); }
     #hueRgbGate:not(.is-entered) #rgbMemoryActions { opacity: 0; transform: translateY(10px); }
@@ -14314,7 +14314,6 @@ if (uMusicOpticMix > 0.001) {
             cb();
           } else {
             threeReadyWaiters.push(cb);
-            window.__hue3DBoot.accelerate();
           }
         },
         accelerate: function () {
@@ -14532,8 +14531,6 @@ if (uMusicOpticMix > 0.001) {
         // 立刻啟動音樂（優先載入當首，不等待 3D）並加速背景 3D 初始化
         startRealPlayback();
         updateMediaSession();
-        window.__hue3DBoot.accelerate();
-
         let revealDone = false;
         let minDelayPassed = false;
         let sceneReady = !!(threeReadyResolved && window.hueViewer);
@@ -14541,6 +14538,7 @@ if (uMusicOpticMix > 0.001) {
         function tryRevealHome() {
           if (revealDone || !minDelayPassed || !sceneReady) return;
           revealDone = true;
+          clearTimeout(fallbackTimer);
           window.__hueUnlockWaitMs = Number((performance.now() - unlockStartTs).toFixed(1));
           attach3DRuntimeHooks();
           startHomeAutoRotate();
@@ -14556,23 +14554,24 @@ if (uMusicOpticMix > 0.001) {
           }
         }
 
+        // 讓入場動畫與引擎初始化並行，初始化完成後不再重等一次。
         setTimeout(function () {
           minDelayPassed = true;
           tryRevealHome();
-        }, 460);
+        }, Math.max(0, 320 - (performance.now() - unlockStartTs)));
+
+        // 先安排逾時保護，再啟動可能同步執行的 3D 初始化。
+        const fallbackTimer = setTimeout(function () {
+          sceneReady = true;
+          minDelayPassed = true;
+          tryRevealHome();
+        }, Math.max(0, 6000 - (performance.now() - unlockStartTs)));
 
         window.__hue3DBoot.whenReady(function () {
           sceneReady = true;
           tryRevealHome();
         });
-        // 極端網路異常保護：最長 6 秒仍釋放畫面避免死鎖
-        setTimeout(function () {
-          if (!revealDone) {
-            sceneReady = true;
-            minDelayPassed = true;
-            tryRevealHome();
-          }
-        }, 6000);
+        window.__hue3DBoot.accelerate();
       }
 
       function setMemoryState(enable) {
