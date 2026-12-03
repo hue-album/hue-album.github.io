@@ -1380,6 +1380,25 @@ def build_head_css():
     }
 
     #rgbGateAura { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+    #rgbGateAura::before {
+      content: "";
+      position: absolute;
+      inset: -6%;
+      background:
+        radial-gradient(ellipse at 50% 49%, #fff 4%, transparent 56%),
+        radial-gradient(ellipse 48% 58% at 12% 23%, rgba(240,124,147,.26), transparent 100%),
+        radial-gradient(ellipse 57% 51% at 39% 97%, rgba(113,209,173,.23), transparent 100%),
+        radial-gradient(ellipse 49% 63% at 90% 54%, rgba(119,153,244,.25), transparent 100%);
+      animation: hueGateDrift 18s ease-in-out 2 alternate both;
+    }
+    @keyframes hueGateDrift {
+      from { transform: translate(-2%, -2%); }
+      to { transform: translate(4%, 3%); }
+    }
+    #hueRgbGate.is-unlocked #rgbGateAura::before { animation-play-state: paused; }
+    @media (prefers-reduced-motion: reduce) {
+      #rgbGateAura::before { animation: none; }
+    }
     .rgb-aura-blob {
       position: absolute;
       inset: -16%;
