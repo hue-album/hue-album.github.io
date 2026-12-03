@@ -63,6 +63,9 @@ jobs:
       - name: Verify header layout and native fullscreen
         run: python tools/verify_header_ui.py --out-dir artifacts/ci/header-ui
 
+      - name: Verify exclusive guides and accessible controls
+        run: python tools/verify_onboarding.py --out-dir artifacts/ci/onboarding
+
       - name: Upload verification & benchmark artifacts
         if: always()
         uses: actions/upload-artifact@v4

@@ -102,6 +102,14 @@ def check_html(index_path, assets_dir, baseline_path=None):
                     f"第 {idx} 個 <script> 語法錯誤 (exit={res.returncode}):\n{res.stderr}"
                 )
 
+    # Deferred local UI module must be present, content-addressed and syntactically valid.
+    local_scripts = re.findall(r'<script defer src="([^"]*play-ui-[0-9a-f]{12}\.js)"></script>', html_text)
+    assert len(local_scripts) == 1, local_scripts
+    guide_path = os.path.join(os.path.dirname(index_path), local_scripts[0])
+    assert os.path.isfile(guide_path), guide_path
+    result = subprocess.run(["node", "--check", guide_path], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
     # 4. 檢查 24 張 assets/*.webp 與歌詞 9 張 1536 無損 + LYRIC_5_BACK 64x64 透明無損
     disk_assets = sorted(f for f in os.listdir(assets_dir) if f.endswith(".webp"))
     assert disk_assets == EXPECTED_ASSETS, f"assets 清單不符: missing={set(EXPECTED_ASSETS)-set(disk_assets)} extra={set(disk_assets)-set(EXPECTED_ASSETS)}"

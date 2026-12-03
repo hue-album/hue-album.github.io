@@ -2097,7 +2097,6 @@ def build_play_runtime_js():
       let activeLightboxColor = null;
       let lightboxOpenedAt = 0;
       let lightboxCloseTimer = null;
-      let lightboxHintShownOnce = false;
       let lightboxHintTimer = null;
       let wakeLockSentinel = null;
       let threeHooksAttached = false;
@@ -2167,28 +2166,11 @@ def build_play_runtime_js():
         if (open) dismissRgbDiscoveryHint();
         document.body.classList.toggle("top-bar-open", !!open);
       }}
-      let rgbHintStartTimer = null;
-      let rgbHintEndTimer = null;
-      let rgbHintSeen = false;
-      const RGB_HINT_KEY = "hue_rgb_hint_seen_v1";
-      try {{ rgbHintSeen = localStorage.getItem(RGB_HINT_KEY) === "1"; }} catch (e) {{}}
       function dismissRgbDiscoveryHint() {{
-        clearTimeout(rgbHintStartTimer);
-        clearTimeout(rgbHintEndTimer);
-        if (btnTopShelfToggle) btnTopShelfToggle.classList.remove("rgb-discover-visible");
-        rgbHintSeen = true;
-        try {{ localStorage.setItem(RGB_HINT_KEY, "1"); }} catch (e) {{}}
+        if (window.__hueGuides) window.__hueGuides.refresh();
       }}
       function scheduleRgbDiscoveryHint() {{
-        if (rgbHintSeen || !btnTopShelfToggle) return;
-        clearTimeout(rgbHintStartTimer);
-        rgbHintStartTimer = setTimeout(function () {{
-          if (rgbHintSeen || document.hidden || document.body.classList.contains("gate-locked") || document.body.classList.contains("top-bar-open") || document.body.classList.contains("rgb-lightbox-open")) return;
-          rgbHintSeen = true;
-          try {{ localStorage.setItem(RGB_HINT_KEY, "1"); }} catch (e) {{}}
-          btnTopShelfToggle.classList.add("rgb-discover-visible");
-          rgbHintEndTimer = setTimeout(dismissRgbDiscoveryHint, 8000);
-        }}, 2000);
+        if (window.__hueGuides) window.__hueGuides.refresh();
       }}
       function setBottomBarOpen(open) {{
         document.body.classList.toggle("bottom-bar-open", !!open);
@@ -2276,11 +2258,7 @@ def build_play_runtime_js():
           }}
         }});
         document.body.classList.add("rgb-lightbox-open");
-        if (!lightboxHintShownOnce && lightboxHintEl) {{
-          lightboxHintShownOnce = true;
-          lightboxHintEl.classList.add("is-visible");
-          lightboxHintTimer = setTimeout(hideLightboxHint, LIGHTBOX_HINT_DURATION_MS);
-        }}
+        if (window.__hueGuides) window.__hueGuides.refresh();
         pauseHomeAutoRotate(false);
         syncLightboxDots();
         requestScreenWakeLock();
@@ -2398,6 +2376,7 @@ def build_play_runtime_js():
             return;
           }}
           if (e.key === "m" || e.key === "M" || e.key === " ") {{
+            if (e.key === " " && e.target.closest && e.target.closest("#rgbLightboxOverlay button")) return;
             e.preventDefault();
             e.stopImmediatePropagation();
             return;
@@ -2412,6 +2391,7 @@ def build_play_runtime_js():
           }}
         }}
         if (e.key === " " && !document.body.classList.contains("music-mode") && !e.ctrlKey && !e.metaKey && !e.altKey) {{
+          if (e.target && e.target.closest && e.target.closest("button,input")) return;
           e.preventDefault();
           e.stopImmediatePropagation();
           const playBtn = document.getElementById("btnPlayerPlayPause");
@@ -2432,6 +2412,11 @@ def build_play_runtime_js():
         window.__huePlayControls.setPlayingState(false);
       }}
 
+      document.querySelectorAll("button[title]").forEach(function (el) {{
+        if (!el.hasAttribute("aria-label")) el.setAttribute("aria-label", el.getAttribute("title"));
+      }});
+      document.getElementById("btnPlayerToggleTracks").setAttribute("aria-label", "選擇歌曲");
+      document.getElementById("playerProgressSlider").setAttribute("aria-label", "播放進度");
       // 移除所有按鈕的原生 title 與自訂 data-tooltip
       document.querySelectorAll("button[title], button[data-tooltip]").forEach(function (el) {{
         el.removeAttribute("title");
@@ -2530,49 +2515,16 @@ def build_play_runtime_js():
         if (sel && sel.value !== mode) sel.value = mode;
       }};
 
-      // 2.56 手機封面傾斜提示圖示控制（無常駐 setInterval，改由 3D 動畫與狀態切換按需節流呼叫）
-      const coverTiltHintEl = document.getElementById("mobileCoverTiltHint");
-      let coverTiltHintDismissed = false;
-      let __lastTiltHintCheckMs = 0;
+      // 引導由單一協調器擁有；外部 defer 模組載入前保留安全介面。
       window.__coverTiltHintShownAt = 0;
-      window.__updateCoverTiltHintVisibility = function (force) {{
-        if (!coverTiltHintEl) return;
-        const now = performance.now();
-        if (!force && (now - __lastTiltHintCheckMs) < 220) return;
-        __lastTiltHintCheckMs = now;
-        const hv = window.hueViewer;
-        const isMobileWidth = window.innerWidth < 768;
-        const blocked = !unlockedDone || !isMobileWidth || coverTiltHintDismissed || !!window.__hueGyroHasTilted ||
-          document.hidden ||
-          document.body.classList.contains("gate-locked") ||
-          document.body.classList.contains("music-mode") ||
-          document.body.classList.contains("rgb-lightbox-open") ||
-          document.body.classList.contains("bottom-bar-open") ||
-          !!window.__petStandaloneActive;
-        if (blocked || !hv || !hv.camSpherical || !hv.state) {{
-          coverTiltHintEl.classList.remove("is-visible");
-          return;
+      window.__updateCoverTiltHintVisibility = function () {{}};
+      const coverTiltHintEl = document.getElementById("mobileCoverTiltHint");
+      if (coverTiltHintEl) coverTiltHintEl.addEventListener("click", function (e) {{
+        e.stopPropagation();
+        if (typeof window.toggleHueGyro === "function") {{
+          try {{ window.toggleHueGyro(); }} catch (err) {{}}
         }}
-        const lookingAtFrontCover = (Math.cos(hv.camSpherical.theta) > 0.15) &&
-          (hv.camSpherical.phi > 0.45 && hv.camSpherical.phi < 2.65) &&
-          ((hv.state.knolling || 0) < 35) &&
-          ((hv.state.cdShowcase || 0) < 35) &&
-          ((hv.state.opticStage || 0) < 35);
-        if (lookingAtFrontCover && !window.__coverTiltHintShownAt) {{
-          window.__coverTiltHintShownAt = now;
-        }}
-        coverTiltHintEl.classList.toggle("is-visible", lookingAtFrontCover);
-      }};
-      if (coverTiltHintEl) {{
-        coverTiltHintEl.addEventListener("click", function (e) {{
-          e.stopPropagation();
-          if (typeof window.toggleHueGyro === "function") {{
-            try {{ window.toggleHueGyro(); }} catch (err) {{}}
-          }}
-          coverTiltHintDismissed = true;
-          coverTiltHintEl.classList.remove("is-visible");
-        }});
-      }}
+      }});
 
       // 2.5 3D 畫布使用者互動監聽（於 3D 就緒後掛載）
       function isHomeCanvasActive() {{
@@ -4431,10 +4383,13 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         ),
         (tick_music_boot_old, tick_music_boot_new),
         ("function applyPresetMode(mode, instant = false) {", "function applyPresetMode(mode, instant = false) {\n        if (typeof window.__wakeHue3D === 'function') window.__wakeHue3D(2000);"),
+        ("function updatePlayIcons() {", "function updatePlayIcons() {\n        if (btnPlayPause) { btnPlayPause.setAttribute('aria-label', isPlaying ? '暫停' : '播放'); btnPlayPause.setAttribute('aria-pressed', String(isPlaying)); }"),
+        ("function updateShuffleRepeatColors() {", "function updateShuffleRepeatColors() {\n        if (btnShuffle) btnShuffle.setAttribute('aria-pressed', String(isShuffle));\n        if (btnRepeat) btnRepeat.setAttribute('aria-pressed', String(isRepeat));"),
+        ("function updateProgressUI() {", "function updateProgressUI() {\n        const accessibleTime = formatTime(currentTimeSec) + ' / ' + formatTime(durationSec);\n        if (sliderEl && sliderEl.getAttribute('aria-valuetext') !== accessibleTime) sliderEl.setAttribute('aria-valuetext', accessibleTime);"),
         ("function setMusicMode(enable) {", "function setMusicMode(enable) {\n        if (typeof window.__wakeHue3D === 'function') window.__wakeHue3D(2200);"),
-        ("} else if (e.key === ' ' && document.body.classList.contains('music-mode')) {", "} else if (e.key === ' ' && document.body.classList.contains('music-mode')) {\n          if (e.target && e.target.closest && e.target.closest('#mobileViewSwitcher')) return;"),
+        ("} else if (e.key === ' ' && document.body.classList.contains('music-mode')) {", "} else if (e.key === ' ' && document.body.classList.contains('music-mode')) {\n          if (e.target && e.target.closest && e.target.closest('button,input')) return;"),
         ("if (!isPlaying) setPlayingState(true);", "/* Clicking a lyric seeks only; retain the current playback intent. */"),
-        ("if (e.key === ' ' || e.code === 'Space') {", "if (e.key === ' ' || e.code === 'Space') {\n          if (e.target && e.target.closest && e.target.closest('#mobileViewSwitcher')) return;"),
+        ("if (e.key === ' ' || e.code === 'Space') {", "if (e.key === ' ' || e.code === 'Space') {\n          if (e.target && e.target.closest && e.target.closest('button,input')) return;"),
         ("function applyMasterProgress(val, instant = false) {", "function applyMasterProgress(val, instant = false) {\n        if (typeof window.__wakeHue3D === 'function') window.__wakeHue3D(1500);"),
         (
             "spinCD: function(impulse) {\n          cdAngularVelocity += (typeof impulse === 'number') ? impulse : 0.08;\n        },",
@@ -4558,6 +4513,16 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     with open(os.path.join(os.path.dirname(__file__), "screensaver_runtime.js"), encoding="utf-8-sig") as f:
         saver_js = f.read()
     html = html.replace(body_close, build_controls_html() + "\n" + build_play_runtime_js() + '\n<script id="hueScreensaverRuntime">' + saver_js + "</script>\n</body>", 1)
+
+    # Noncritical guide module is deferred and content-addressed; the gate stays immediately interactive.
+    guide_js = open(os.path.join(TOOLS_DIR, "onboarding.js"), encoding="utf-8").read()
+    guide_name = "play-ui-" + hashlib.sha256(guide_js.encode("utf-8")).hexdigest()[:12] + ".js"
+    os.makedirs(assets_dir, exist_ok=True)
+    with open(os.path.join(assets_dir, guide_name), "w", encoding="utf-8", newline="\n") as f:
+        f.write(guide_js)
+    guide_url = os.path.relpath(os.path.join(assets_dir, guide_name), os.path.dirname(out_html)).replace(os.sep, "/")
+    guide_css = open(os.path.join(TOOLS_DIR, "onboarding.css"), encoding="utf-8").read()
+    html = html.replace("</head>", '<style id="hueGuideStyles">' + guide_css + '</style>\n<script defer src="' + guide_url + '"></script>\n</head>', 1)
 
     # 掃描完整生成頁產出精簡靜態 Tailwind 3.4.17 CSS
     tw_static_css = build_static_tailwind_css(html)

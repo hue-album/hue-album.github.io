@@ -1235,7 +1235,11 @@ def main():
             assert m_mats.get(k_mat) == "MeshStandardMaterial", f"手機端 {k_mat} 應降配為 MeshStandardMaterial: {m_mats}"
         assert "cd-wave-diffraction" in (m_mats.get("cdMirrorShaderKey") or "")
         assert "cd-wave-diffraction" in (m_mats.get("cdTrackShaderKey") or "")
-        assert mob_tucked["coverTiltHintVisible"] is True and mob_tucked["coverTiltHintAboveBottomHandle"] is True
+        # The finite guide now runs for eight seconds after the RGB guide; it may
+        # have completed by this long regression fixture. Timing is tested separately.
+        assert mob_tucked["coverTiltHintAboveBottomHandle"] is True
+        if mob_tucked["coverTiltHintVisible"]:
+            assert cdp.eval_js("window.__hueGuides.getState().active") == "tilt"
         assert mob_tucked["mobilePixelRatio"] <= 1.05 and mob_tucked["antialiasEnabled"] is False
         assert mob_tucked["lyricPetBaseMatType"] == "MeshBasicMaterial"
         assert mob_tucked["frontInnerSheenVisible"] is False and mob_tucked["backInnerSheenVisible"] is False
@@ -1272,6 +1276,10 @@ def main():
         save_shot(cdp, out_dir, "play_mobile_home.png")
 
         # 手機旋轉至背面檢視歌詞本 -> 傾斜提示自動隱藏
+        # The direct camera fixture below represents a deliberate user rotation.
+        # Send its native gesture first so the exclusive guide can dismiss normally.
+        cdp.call("Input.dispatchTouchEvent", {"type":"touchStart","touchPoints":[{"id":1,"x":2,"y":2}]})
+        cdp.call("Input.dispatchTouchEvent", {"type":"touchEnd","touchPoints":[]})
         cdp.eval_js("(() => { const hv = window.hueViewer; window.__wakeHue3D(2500); hv.targetSpherical.theta = Math.PI + 0.12; hv.targetSpherical.phi = 1.46; hv.targetSpherical.radius = 290; })()")
         pump_frames(cdp, 40)
         time.sleep(0.30)

@@ -1,0 +1,165 @@
+"""Real guide timing, bounded persistence, accessible controls and native keyboard checks."""
+import argparse
+import json
+import shutil
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+import verify_play_edition as v
+from browser_test_support import render_scale_preload
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--site-dir', default=v.REPO_ROOT)
+    ap.add_argument('--out-dir', default=str(Path(v.REPO_ROOT)/'artifacts/onboarding'))
+    args = ap.parse_args()
+    out = Path(args.out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    server, thread, port, stats, lock = v.start_local_http_server(args.site_dir)
+    cp = v.find_free_port()
+    profile = Path(tempfile.mkdtemp(prefix='hue-guides-')).resolve()
+    proc = subprocess.Popen([v.find_browser_binary(),f'--remote-debugging-port={cp}','--remote-allow-origins=*',f'--user-data-dir={profile}','--headless=new','--guest','--no-first-run','--autoplay-policy=no-user-gesture-required','--mute-audio','about:blank'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    c = None
+    report = {}
+    def state():
+        return c.eval_js('window.__hueGuides.getState()')
+    def wait(expr, seconds=8):
+        deadline = time.monotonic()+seconds
+        while not c.eval_js(expr):
+            assert time.monotonic()<deadline, (expr,state())
+            time.sleep(.1)
+    def click(sel):
+        xy = c.eval_js(f'(()=>{{let r=document.querySelector({json.dumps(sel)}).getBoundingClientRect();return {{x:r.x+r.width/2,y:r.y+r.height/2}}}})()')
+        for kind in ['mousePressed','mouseReleased']:
+            c.call('Input.dispatchMouseEvent',{'type':kind,'button':'left','clickCount':1,**xy})
+    def key(name, code, vk, shift=False):
+        for kind in ['keyDown','keyUp']:
+            ev={'type':kind,'key':name,'code':code,'windowsVirtualKeyCode':vk,'modifiers':8 if shift else 0}
+            if kind=='keyDown' and name in [' ','Enter']:
+                ev['text']=' ' if name==' ' else '\r'
+            c.call('Input.dispatchKeyEvent',ev)
+    def navigate(mobile=False, record=None):
+        if record is not None:
+            c.eval_js(f'localStorage.setItem("hue_guides_v2",{json.dumps(json.dumps(record))})')
+        c.call('Emulation.setDeviceMetricsOverride',{'width':390 if mobile else 1440,'height':844 if mobile else 900,'deviceScaleFactor':2 if mobile else 1,'mobile':mobile})
+        c.call('Page.navigate',{'url':f'http://127.0.0.1:{port}/index.html'})
+        c.call('Page.bringToFront')
+        v.wait_gate_interactive(c)
+        v.wait_ready(c)
+        wait('!!window.__hueGuides')
+        v.type_gate_chars(c,'RGB')
+        v.wait_gate_hidden(c)
+    def one():
+        n=c.eval_js("Number(document.getElementById('btnTopShelfToggle').classList.contains('rgb-discover-visible'))+Number(document.getElementById('mobileCoverTiltHint').classList.contains('is-visible'))+Number(document.getElementById('rgbLightboxHint').classList.contains('is-visible'))")
+        assert n<=1, state()
+    try:
+        c=v.CDPClient(v.wait_for_cdp(cp))
+        c.call('Page.enable'); c.call('Runtime.enable'); c.call('Network.enable')
+        c.call('Page.addScriptToEvaluateOnNewDocument',{'source':render_scale_preload()+"\ntry{localStorage.removeItem('hue_play_unlocked_v1')}catch(e){}"})
+        navigate()
+        wait("window.__hueGuides.getState().active==='rgb'")
+        started=state()['startedAt']
+        for _ in range(7):
+            one(); time.sleep(1)
+        assert state()['active']=='rgb' and not state()['records']['rgb']['done'], state()
+        wait("window.__hueGuides.getState().active===null",3)
+        assert c.eval_js('performance.now()')-started>=8000
+        assert state()['records']['rgb']=={'done':False,'shown':1},state()
+        report['first_display']=state()
+        navigate()
+        wait("window.__hueGuides.getState().active==='rgb'")
+        click('#btnTopShelfToggle')
+        wait("window.__hueGuides.getState().records.rgb.done")
+        assert c.eval_js("document.getElementById('btnTopShelfToggle').getAttribute('aria-expanded')==='true'")
+        time.sleep(.4)  # Let the color shelf finish its entrance before the native click.
+        click('#rgbLightboxBar [data-rgb=r]')
+        wait("window.__hueGuides.getState().active==='align'")
+        time.sleep(.5)
+        one(); v.save_shot(c,str(out),'rgb_align.png')
+        assert c.eval_js("document.activeElement.closest('#rgbLightboxOverlay')!==null")
+        key('Tab','Tab',9)
+        assert c.eval_js("document.activeElement.closest('#rgbLightboxOverlay')!==null")
+        old_color=c.eval_js("document.getElementById('rgbLightboxOverlay').getAttribute('data-color')")
+        playing=c.eval_js('window.__hueIsMusicPlaying')
+        key(' ','Space',32)
+        assert c.eval_js("document.getElementById('rgbLightboxOverlay').getAttribute('data-color')")!=old_color
+        assert c.eval_js('window.__hueIsMusicPlaying')==playing
+        key('Escape','Escape',27)
+        wait("!document.body.classList.contains('rgb-lightbox-open')")
+        assert c.eval_js("document.activeElement.id==='btnTopShelfToggle'")
+        navigate()
+        time.sleep(2.3)
+        assert state()['active'] is None and state()['records']['rgb']['done']
+        navigate(record={'rgb':{'shown':3,'done':False}})
+        time.sleep(2.3)
+        assert state()['active'] is None and state()['records']['rgb']['shown']==3
+        report['limit']=state()
+        # An interrupted guide is not marked learned or counted as a full reminder.
+        navigate(record={})
+        wait("window.__hueGuides.getState().active==='rgb'")
+        c.eval_js("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))")
+        assert state()['active'] is None and state()['records']['rgb']=={'done':False,'shown':0},state()
+        report['background_interruption']=state()
+        navigate(mobile=True,record={'rgb':{'shown':1,'done':True}})
+        c.eval_js('window.__hueGuides.refresh()')
+        wait("window.__hueGuides.getState().active==='tilt'")
+        started=state()['startedAt']
+        for _ in range(7):
+            one(); time.sleep(1)
+        assert state()['active']=='tilt',state()
+        v.save_shot(c,str(out),'mobile_tilt.png')
+        wait("window.__hueGuides.getState().active===null",3)
+        assert c.eval_js('performance.now()')-started>=8000
+        assert not state()['records']['tilt']['done']
+        c.eval_js('window.__hueGyroHasTilted=true;window.__hueGuides.refresh()')
+        assert state()['records']['tilt']['done']
+        report['tilt']=state()
+        click('#btnEnterMusicPlayer')
+        wait("document.body.classList.contains('music-mode')")
+        assert state()['active'] is None
+        labels=c.eval_js("['btnPlayerShuffle','btnPlayerPrev','btnPlayerPlayPause','btnPlayerNext','btnPlayerRepeat','btnPlayerToggleTracks','playerProgressSlider'].map(id=>({id,label:document.getElementById(id).getAttribute('aria-label')}))")
+        assert all(x['label'] for x in labels),labels
+        report['accessible_names']=labels
+        for sel in ['#btnPlayerShuffle','#btnPlayerRepeat']:
+            c.eval_js(f'document.querySelector({json.dumps(sel)}).focus()')
+            before=c.eval_js(f'document.querySelector({json.dumps(sel)}).getAttribute("aria-pressed")')
+            playing=c.eval_js('window.__hueIsMusicPlaying')
+            key(' ','Space',32)
+            after=c.eval_js(f'document.querySelector({json.dumps(sel)}).getAttribute("aria-pressed")')
+            assert after!=before and c.eval_js('window.__hueIsMusicPlaying')==playing
+            if after!='true': key(' ','Space',32)
+            assert c.eval_js(f'getComputedStyle(document.querySelector({json.dumps(sel)}),"::after").content')=='"✓"'
+            assert c.eval_js(f'getComputedStyle(document.querySelector({json.dumps(sel)})).outlineWidth')=='2px'
+        click('#btnPlayerPlayPause')
+        assert c.eval_js("audioPlayer.paused && document.getElementById('btnPlayerPlayPause').getAttribute('aria-label')==='播放'")
+        click('#mobileViewSwitcher [data-view=pet]')
+        assert c.eval_js('audioPlayer.paused')
+        time.sleep(1.5)
+        key('Tab','Tab',9)
+        c.eval_js("document.getElementById('btnPlayerRepeat').focus()")
+        v.save_shot(c,str(out),'mobile_selected_focus.png')
+        # Blocking persistent storage must still leave a functioning in-memory guide.
+        c.call('Page.addScriptToEvaluateOnNewDocument',{'source':"for(const method of ['getItem','setItem']){const old=Storage.prototype[method];Storage.prototype[method]=function(k,...rest){if(k==='hue_guides_v2')throw new Error('test storage denied');return old.call(this,k,...rest)}}"})
+        navigate()
+        wait("window.__hueGuides.getState().active==='rgb'")
+        click('#btnTopShelfToggle')
+        wait("window.__hueGuides.getState().records.rgb.done")
+        report['storage_fallback']=state()
+        events=c.drain_events()
+        errors=[e for e in events if e.get('method')=='Runtime.exceptionThrown']
+        bad=[e for e in events if e.get('method')=='Network.responseReceived' and e['params']['response']['status']>=400]
+        assert not errors and not bad,(errors,bad)
+        (out/'onboarding-results.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
+        print('[ONBOARDING_ALL_PASSED]',flush=True)
+    finally:
+        if c: c.close()
+        proc.terminate(); proc.wait(timeout=10)
+        server.shutdown(); server.server_close(); thread.join(timeout=5)
+        assert profile.parent==Path(tempfile.gettempdir()).resolve() and profile.name.startswith('hue-guides-')
+        shutil.rmtree(profile,ignore_errors=True)
+
+
+if __name__=='__main__':
+    main()
