@@ -31,7 +31,23 @@ def main():
             assert time.monotonic()<deadline, (expr,state())
             time.sleep(.1)
     def click(sel):
-        xy = c.eval_js(f'(()=>{{let r=document.querySelector({json.dumps(sel)}).getBoundingClientRect();return {{x:r.x+r.width/2,y:r.y+r.height/2}}}})()')
+        deadline = time.monotonic()+12
+        previous = None
+        while True:
+            hit = c.eval_js(f'''(()=>{{
+                const el=document.querySelector({json.dumps(sel)}),r=el.getBoundingClientRect();
+                const x=r.x+r.width/2,y=r.y+r.height/2,hit=document.elementFromPoint(x,y);
+                let visible=r.width>0&&r.height>0;
+                for(let n=el;n;n=n.parentElement){{const s=getComputedStyle(n);if(s.display==='none'||s.visibility==='hidden'||Number(s.opacity)<.99)visible=false;}}
+                return {{x,y,visible,hit:!!hit&&(el===hit||el.contains(hit)),target:hit&&hit.tagName,body:document.body.className}};
+            }})()''')
+            stable = previous and abs(hit['x']-previous['x'])<.1 and abs(hit['y']-previous['y'])<.1
+            if hit['visible'] and hit['hit'] and stable:
+                break
+            assert time.monotonic()<deadline, (sel,hit,state())
+            previous=hit
+            time.sleep(.1)
+        xy={'x':hit['x'],'y':hit['y']}
         for kind in ['mousePressed','mouseReleased']:
             c.call('Input.dispatchMouseEvent',{'type':kind,'button':'left','clickCount':1,**xy})
     def key(name, code, vk, shift=False):
@@ -51,6 +67,8 @@ def main():
         wait('!!window.__hueGuides')
         v.type_gate_chars(c,'RGB')
         v.wait_gate_hidden(c)
+        # type_gate_chars uses synthetic input; model the fresh activity of a real unlock.
+        c.eval_js('window.__hueScreensaver.activity()')
     def one():
         n=c.eval_js("Number(document.getElementById('btnTopShelfToggle').classList.contains('rgb-discover-visible'))+Number(document.getElementById('mobileCoverTiltHint').classList.contains('is-visible'))+Number(document.getElementById('rgbLightboxHint').classList.contains('is-visible'))")
         assert n<=1, state()
