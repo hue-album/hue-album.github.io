@@ -1170,15 +1170,10 @@ def build_head_css():
 
     #mobileViewSwitcher {
       display: none;
-      position: relative;
-      padding: 3px;
-      border-radius: 9999px;
-      background: rgba(255, 255, 255, 0.78);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      border: 1px solid rgba(15, 23, 42, 0.09);
-      box-shadow: 0 8px 24px -8px rgba(15, 23, 42, 0.14);
-      gap: 2px;
+      position: absolute;
+      bottom: 100%;
+      left: 50%;
+      transform: translateX(-50%);
       align-items: center;
     }
     .mobile-view-btn {
@@ -1193,14 +1188,12 @@ def build_head_css():
       justify-content: center;
       border-radius: 9999px;
       cursor: pointer;
-      transition: background-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease;
-      white-space: nowrap;
+      transition: color 0.25s ease;
     }
-    .mobile-view-btn svg { width: 16px; height: 16px; display: block; }
+    .mobile-view-btn svg { width: 14px; height: 14px; display: block; }
     .mobile-view-btn.is-active {
-      background: #0f172a;
+      background: radial-gradient(circle, #0f172a 12px, transparent 12.5px);
       color: #ffffff;
-      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.2);
     }
 
     #btnBackToAlbumHome, #btnHueFullscreen {
@@ -1233,7 +1226,7 @@ def build_head_css():
       gap: 8px; width: max-content; max-width: calc(100vw - 160px); z-index: 62;
     }
     #btnPlayerToggleTracks { min-height: 44px; }
-    body.music-mode #mobileViewSwitcher { display: inline-flex; margin-left: var(--track-indent, 30px); }
+    body.music-mode #mobileViewSwitcher { display: inline-flex; }
     #playerTrackListDrawer { top: calc(100% + 8px) !important; }
     @media (max-width: 767px) {
       html body #musicModeLyricsFloat #albumTrackHeader {
@@ -1268,7 +1261,6 @@ def build_head_css():
 
     /* 3. 手機直向專屬排版 */
     @media (max-width: 767px) {
-      body.music-mode #mobileViewSwitcher { display: inline-flex; }
       #musicTopRightControls { top: calc(max(10px, env(safe-area-inset-top)) + 28px) !important; }
       #btnEnterMusicPlayer { top: calc(max(10px, env(safe-area-inset-top)) + 28px); right: 16px; width: 34px; height: 34px; }
       #btnBottomShelfToggle, #playBottomControls { bottom: calc(90px + env(safe-area-inset-bottom)); }
@@ -2448,16 +2440,9 @@ def build_play_runtime_js():
       const bottomControls = document.getElementById("playBottomControls");
       const btnEnterMusic = document.getElementById("btnEnterMusicPlayer");
       const btnBackHome = document.getElementById("btnBackToAlbumHome");
-      const header = document.getElementById("albumTrackHeader");
+      const playerBar = document.getElementById("musicModeBottomBar");
       const viewSwitcher = document.getElementById("mobileViewSwitcher");
-      if (header && viewSwitcher) header.appendChild(viewSwitcher);
-      const alignViews = function () {{
-        const name = document.getElementById("playerTrackTitleZh");
-        if (header && name) header.style.setProperty("--track-indent", (name.getBoundingClientRect().left - header.getBoundingClientRect().left) + "px");
-      }};
-      alignViews();
-      if (window.ResizeObserver && header) new ResizeObserver(alignViews).observe(document.getElementById("playerTrackBadge"));
-      if (document.fonts) document.fonts.ready.then(alignViews);
+      if (playerBar && viewSwitcher) playerBar.prepend(viewSwitcher);
       const rightControls = document.getElementById("musicTopRightControls");
       if (rightControls && btnEnterMusic) rightControls.insertBefore(btnEnterMusic, btnBackHome);
       const fsBtn = document.getElementById("btnHueFullscreen");
