@@ -1292,6 +1292,7 @@ def main():
         pump_frames(cdp, 35)
         mob_cd = cdp.eval_js("(() => ({ isMusic: document.body.classList.contains('music-mode'), camShiftTarget: window.__musicCamShiftTarget, paused: Boolean(window.audioPlayer.paused) }))()")
         assert mob_cd["isMusic"] is True and mob_cd["camShiftTarget"] == 0
+        cdp.eval_js("document.getElementById('btnMusicViewHandle').click()")
         mobile_controls = cdp.eval_js("(() => { const sw=document.getElementById('mobileViewSwitcher'), back=document.getElementById('btnBackToAlbumHome'), top=document.getElementById('btnTopShelfToggle').getBoundingClientRect(), title=document.getElementById('btnPlayerToggleTracks').getBoundingClientRect(); return {icons:sw.querySelectorAll('svg').length, text:sw.textContent.trim(), back:getComputedStyle(back).display!=='none', noOverlap:sw.getBoundingClientRect().top>=top.bottom+4 && title.top>=top.bottom+4}; })()")
         assert mobile_controls['icons'] == 2 and mobile_controls['text'] == '' and mobile_controls['back'] and mobile_controls['noOverlap'], mobile_controls
         save_shot(cdp, out_dir, "play_mobile_cd.png")
@@ -1329,6 +1330,7 @@ def main():
         pet_reenter = cdp.eval_js("({music:document.body.classList.contains('music-mode'),view:window.__mobileMusicView,shift:window.__musicCamShiftTarget,target:window.hueViewer.targetSpherical.target.toArray(),pull:window.hueViewer.state.pull})")
         assert pet_reenter['music'] and pet_reenter['shift'] == -134 and pet_reenter['pull'] == 0 and all(abs(x)<=0.5 for x in pet_reenter['target']), pet_reenter
         print('[MOBILE_PET_REENTER]', json.dumps(pet_reenter), flush=True)
+        cdp.eval_js("document.getElementById('btnMusicViewHandle').click()")
         cdp.eval_js("document.querySelector('#mobileViewSwitcher [data-view=\"cd\"]').click();")
         pump_frames(cdp, 30)
         assert cdp.eval_js('window.__musicCamShiftTarget') == 0

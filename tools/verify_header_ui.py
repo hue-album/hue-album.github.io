@@ -24,6 +24,11 @@ def main():
         c.call('Input.dispatchMouseEvent', {'type': 'mousePressed', 'button': 'left', 'clickCount': 1, **xy})
         c.call('Input.dispatchMouseEvent', {'type': 'mouseReleased', 'button': 'left', 'clickCount': 1, **xy})
 
+    def open_view_switcher():
+        if c.eval_js("(() => { const h=document.getElementById('btnMusicViewHandle'); return h.getClientRects().length && h.getAttribute('aria-expanded')==='false'; })()"):
+            click('#btnMusicViewHandle')
+            wait_expr("document.getElementById('btnMusicViewHandle').getAttribute('aria-expanded')==='true' && document.getElementById('mobileViewSwitcher').getClientRects().length")
+
     def wait_expr(expr):
         deadline = time.monotonic() + 5
         while not c.eval_js(expr):
@@ -69,6 +74,21 @@ def main():
             print('[MUSIC_ENTRY_PRESERVES_PLAYBACK]', label, flush=True)
             time.sleep(0.4)
             v.pump_frames(c, 20)
+            if mob:
+                handle = c.eval_js("(() => { const h=document.getElementById('btnMusicViewHandle'), b=h.getBoundingClientRect(), p=document.getElementById('btnPlayerPlayPause').getBoundingClientRect(); return {width:b.width,height:b.height,bottom:b.bottom,playTop:p.top,centerDelta:(b.left+b.right-p.left-p.right)/2,expanded:h.getAttribute('aria-expanded'),visible:!!document.getElementById('mobileViewSwitcher').getClientRects().length}; })()")
+                assert handle['width'] >= 44 and handle['height'] >= 44 and abs(handle['centerDelta']) < 1 and handle['bottom'] <= handle['playTop'] + 1, handle
+                assert handle['expanded'] == 'false' and not handle['visible'], handle
+                v.save_shot(c, str(out), label + '_view_handle.png')
+                open_view_switcher()
+                click('#btnMusicViewHandle')
+                wait_expr("!document.getElementById('mobileViewSwitcher').getClientRects().length")
+                open_view_switcher()
+                c.call('Input.dispatchKeyEvent', {'type': 'keyDown', 'key': 'Escape', 'code': 'Escape'})
+                c.call('Input.dispatchKeyEvent', {'type': 'keyUp', 'key': 'Escape', 'code': 'Escape'})
+                assert c.eval_js("document.activeElement.id==='btnMusicViewHandle' && document.activeElement.getAttribute('aria-expanded')==='false'")
+            else:
+                assert c.eval_js("!document.getElementById('btnMusicViewHandle').getClientRects().length")
+            open_view_switcher()
             samples = []
             for track in range(9):
                 c.eval_js(f'window.loadTrack({track},false);window.__hueScreensaver.activity();window.applyResponsiveMusicCamera(true)')
@@ -104,6 +124,7 @@ def main():
                     if not playing:
                         click('#btnPlayerPlayPause')
                     assert c.eval_js('!audioPlayer.paused') == playing
+                    open_view_switcher()
                     for view in ['cd', 'pet', 'cd']:
                         sel = f'#mobileViewSwitcher [data-view={view}]'
                         before = c.eval_js('({time:audioPlayer.currentTime,track:window.__hueCurrentTrackIdx,calls:window.__viewPlayCalls})')
@@ -144,6 +165,7 @@ def main():
             print('[LYRIC_SEEK_STATE_PASSED]', label, flush=True)
             c.eval_js('audioPlayer.pause()')
             calls = c.eval_js('window.__viewPlayCalls')
+            open_view_switcher()
             click('#mobileViewSwitcher [data-view=pet]')
             time.sleep(0.2)
             assert c.eval_js('audioPlayer.paused && !window.__hueIsMusicPlaying')

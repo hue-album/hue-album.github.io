@@ -194,6 +194,7 @@ def main():
             assert c.eval_js(f'getComputedStyle(document.querySelector({json.dumps(sel)})).outlineWidth')=='2px'
         click('#btnPlayerPlayPause')
         assert c.eval_js("audioPlayer.paused && document.getElementById('btnPlayerPlayPause').getAttribute('aria-label')==='播放'")
+        click('#btnMusicViewHandle')
         click('#mobileViewSwitcher [data-view=pet]')
         assert c.eval_js('audioPlayer.paused')
         time.sleep(1.5)

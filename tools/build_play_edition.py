@@ -1176,6 +1176,49 @@ def build_head_css():
       transform: translateX(-50%);
       align-items: center;
     }
+    #btnMusicViewHandle { display: none; }
+    @media (max-width: 767px) {
+      body.music-mode #btnMusicViewHandle {
+        position: absolute;
+        bottom: 100%;
+        left: calc(50% - 28px);
+        display: grid;
+        place-items: center;
+        width: 56px;
+        height: 44px;
+        padding: 0;
+        border: 0;
+        border-radius: 9999px;
+        background: transparent;
+        cursor: pointer;
+      }
+      #btnMusicViewHandle .shelf-bar-pill {
+        display: grid;
+        place-items: center;
+        box-sizing: border-box;
+        width: 56px;
+        height: 20px;
+        border: 1px solid rgba(15, 23, 42, 0.09);
+        border-radius: 9999px;
+        background: rgba(255, 255, 255, 0.92);
+        box-shadow: 0 4px 14px -4px rgba(15, 23, 42, 0.14);
+      }
+      #btnMusicViewHandle .shelf-bar-pill::after {
+        content: "";
+        width: 26px;
+        height: 4px;
+        border-radius: 9999px;
+        background: rgba(15, 23, 42, 0.42);
+      }
+      #btnMusicViewHandle[aria-expanded="true"] .shelf-bar-pill::after { background: #0f172a; }
+      body.music-mode #btnMusicViewHandle + #mobileViewSwitcher {
+        display: none;
+        gap: 56px;
+        pointer-events: none;
+      }
+      body.music-mode #btnMusicViewHandle[aria-expanded="true"] + #mobileViewSwitcher { display: inline-flex; }
+      #mobileViewSwitcher .mobile-view-btn { pointer-events: auto; }
+    }
     .mobile-view-btn {
       border: none;
       background: transparent;
@@ -1305,7 +1348,7 @@ def build_head_css():
         -webkit-backdrop-filter: none !important;
       }
       #musicModeBottomBar, #playerTrackListDrawer, #rgbLightboxBar, #btnMobileDockToggle,
-      #btnEnterMusicPlayer, #btnBackToAlbumHome, #mobileViewSwitcher, #btnTopShelfToggle,
+      #btnEnterMusicPlayer, #btnBackToAlbumHome, #btnTopShelfToggle,
       #btnBottomShelfToggle, #mobileCoverTiltHint {
         background: rgba(255, 255, 255, 0.92) !important;
       }
@@ -1777,6 +1820,9 @@ def build_controls_html():
         <path class="fs-enter" d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/>
         <path class="fs-exit" d="M3 8h5V3m13 5h-5V3M8 21v-5H3m13 5v-5h5"/>
       </svg>
+    </button>
+    <button type="button" id="btnMusicViewHandle" aria-label="CD／歌詞視角" aria-controls="mobileViewSwitcher" aria-expanded="false">
+      <span class="shelf-bar-pill" aria-hidden="true"></span>
     </button>
     <div id="mobileViewSwitcher" role="group" aria-label="3D 視角切換">
       <button type="button" class="mobile-view-btn is-active" data-view="cd" aria-pressed="true" aria-label="切換至 CD 視角">
@@ -2281,6 +2327,10 @@ def build_play_runtime_js():
       }}
 
       const switcherEl = document.getElementById("mobileViewSwitcher");
+      const viewHandle = document.getElementById("btnMusicViewHandle");
+      viewHandle.addEventListener("click", function () {{
+        viewHandle.setAttribute("aria-expanded", String(viewHandle.getAttribute("aria-expanded") !== "true"));
+      }});
       if (switcherEl) {{
         switcherEl.addEventListener("click", function (e) {{
           const btn = e.target.closest(".mobile-view-btn");
@@ -2298,6 +2348,8 @@ def build_play_runtime_js():
         if (typeof window.__wakeHue3D === "function") window.__wakeHue3D(1800);
         if (document.body.classList.contains("music-mode")) {{
           window.applyResponsiveMusicCamera(false);
+        }} else {{
+          viewHandle.setAttribute("aria-expanded", "false");
         }}
       }});
 
@@ -2321,6 +2373,7 @@ def build_play_runtime_js():
       document.addEventListener("pointerdown", function (e) {{
         if (!unlockedDone) return;
         if (document.body.classList.contains("rgb-lightbox-open")) return;
+        if (!viewHandle.contains(e.target) && !switcherEl.contains(e.target)) viewHandle.setAttribute("aria-expanded", "false");
         if (!document.body.classList.contains("top-bar-open") && !document.body.classList.contains("bottom-bar-open")) return;
         const tgt = e.target;
         if (tgt && tgt.closest && tgt.closest("#rgbLightboxBar, #playBottomControls, #btnTopShelfToggle, #btnBottomShelfToggle, #hueRgbGate")) {{
@@ -2441,8 +2494,7 @@ def build_play_runtime_js():
       const btnEnterMusic = document.getElementById("btnEnterMusicPlayer");
       const btnBackHome = document.getElementById("btnBackToAlbumHome");
       const playerBar = document.getElementById("musicModeBottomBar");
-      const viewSwitcher = document.getElementById("mobileViewSwitcher");
-      if (playerBar && viewSwitcher) playerBar.prepend(viewSwitcher);
+      if (playerBar && switcherEl) playerBar.prepend(viewHandle, switcherEl);
       const rightControls = document.getElementById("musicTopRightControls");
       if (rightControls && btnEnterMusic) rightControls.insertBefore(btnEnterMusic, btnBackHome);
       const fsBtn = document.getElementById("btnHueFullscreen");
@@ -3227,6 +3279,16 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         "      // Music mode mouse wheel uses native 3D camera zoom (targetSpherical.radius)",
         1,
     )
+
+    music_escape = "            setMusicMode(false);\n            return;"
+    assert html.count(music_escape) == 1
+    html = html.replace(music_escape, """            const viewHandle = document.getElementById('btnMusicViewHandle');
+            if (viewHandle && viewHandle.getAttribute('aria-expanded') === 'true' && viewHandle.getClientRects().length) {
+              viewHandle.setAttribute('aria-expanded', 'false');
+              viewHandle.focus();
+              return;
+            }
+""" + music_escape, 1)
 
     # 4.7 防止 Ctrl+R / Cmd+R / Alt+R 穿透到底層快捷鍵並鎖定白光
     keydown_guard_old = "if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;"
@@ -4520,7 +4582,8 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     with open(os.path.join(os.path.dirname(__file__), "screensaver.css"), encoding="utf-8-sig") as f:
         saver_css = f.read()
     saver_key_guard = '<script>["keydown","keyup"].forEach(type=>window.addEventListener(type,e=>{if(window.__hueFullscreenKeyGuard&&window.__hueFullscreenKeyGuard(e))return;if(window.__hueScreensaver)window.__hueScreensaver.wakeKey(e);},true));</script>'
-    html = html.replace(head_close, build_head_css() + '\n<style id="hueScreensaverStyles">' + saver_css + "</style>\n" + saver_key_guard + "\n</head>", 1)
+    play_css = "\n".join(line.lstrip() for line in build_head_css().splitlines())
+    html = html.replace(head_close, play_css + '\n<style id="hueScreensaverStyles">' + saver_css + "</style>\n" + saver_key_guard + "\n</head>", 1)
 
     body_open = '<body class="h-[100dvh] w-screen overflow-hidden flex flex-col bg-slate-950 text-slate-100 select-none">'
     assert html.count(body_open) == 1
