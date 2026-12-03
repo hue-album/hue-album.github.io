@@ -56,7 +56,7 @@ def main():
             if kind=='keyDown' and name in [' ','Enter']:
                 ev['text']=' ' if name==' ' else '\r'
             c.call('Input.dispatchKeyEvent',ev)
-    def navigate(mobile=False, record=None):
+    def navigate(mobile=False, record=None, hold=False):
         if record is not None:
             c.eval_js(f'localStorage.setItem("hue_guides_v2",{json.dumps(json.dumps(record))})')
         c.call('Emulation.setDeviceMetricsOverride',{'width':390 if mobile else 1440,'height':844 if mobile else 900,'deviceScaleFactor':2 if mobile else 1,'mobile':mobile})
@@ -65,6 +65,8 @@ def main():
         v.wait_gate_interactive(c)
         v.wait_ready(c)
         wait('!!window.__hueGuides')
+        if hold:
+            c.call('Input.dispatchMouseEvent',{'type':'mousePressed','button':'left','clickCount':1,'x':2,'y':2})
         v.type_gate_chars(c,'RGB')
         v.wait_gate_hidden(c)
         # type_gate_chars uses synthetic input; model the fresh activity of a real unlock.
@@ -78,12 +80,20 @@ def main():
         observe_guides = r"""
         addEventListener('DOMContentLoaded',()=>{
           const defs=[['rgb','btnTopShelfToggle','rgb-discover-visible'],['tilt','mobileCoverTiltHint','is-visible'],['align','rgbLightboxHint','is-visible']];
+          let interrupt=sessionStorage.getItem('hue_test_interrupt_guide')==='1';
+          sessionStorage.removeItem('hue_test_interrupt_guide');
           window.__guideObserved={rgb:[],tilt:[],align:[],maxVisible:0};
           for(const [name,id,cls] of defs){
             const el=document.getElementById(id);let started=null;
             new MutationObserver(()=>{
               const now=performance.now(),visible=el.classList.contains(cls);
-              if(visible&&started===null)started=now;
+              if(visible&&started===null){
+                started=now;
+                if(interrupt&&name==='rgb'){
+                  interrupt=false;
+                  setTimeout(()=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))},50);
+                }
+              }
               if(!visible&&started!==null){window.__guideObserved[name].push({started,ended:now,duration:now-started});started=null;}
               const n=defs.filter(([,id,c])=>document.getElementById(id).classList.contains(c)).length;
               window.__guideObserved.maxVisible=Math.max(window.__guideObserved.maxVisible,n);
@@ -127,12 +137,16 @@ def main():
         assert state()['active'] is None and state()['records']['rgb']['shown']==3
         report['limit']=state()
         # An interrupted guide is not marked learned or counted as a full reminder.
+        c.eval_js("sessionStorage.setItem('hue_test_interrupt_guide','1')")
         navigate(record={})
-        wait("window.__hueGuides.getState().active==='rgb'")
-        c.eval_js("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))")
+        wait("window.__guideObserved.rgb.length>0")
+        assert c.eval_js('window.__guideObserved.rgb[0].duration')<1000
         assert state()['active'] is None and state()['records']['rgb']=={'done':False,'shown':0},state()
         report['background_interruption']=state()
-        navigate(mobile=True,record={'rgb':{'shown':1,'done':True}})
+        navigate(mobile=True,record={'rgb':{'shown':1,'done':True}},hold=True)
+        time.sleep(2.3)
+        assert state()['active'] is None and not c.eval_js('window.__guideObserved.tilt.length')
+        c.call('Input.dispatchMouseEvent',{'type':'mouseReleased','button':'left','clickCount':1,'x':2,'y':2})
         c.eval_js('window.__hueGuides.refresh()')
         wait("window.__hueGuides.getState().active==='tilt'||window.__guideObserved.tilt.length>0")
         v.save_shot(c,str(out),'mobile_tilt.png')

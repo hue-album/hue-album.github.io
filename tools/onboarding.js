@@ -16,6 +16,7 @@
   });
   const offered = {rgb:false,tilt:false,align:false};
   let active = null, pickTimer = null, unlockAt = null, quietUntil = 0;
+  const heldPointers = new Set();
   function persist() { try { localStorage.setItem(KEY,JSON.stringify(records)); } catch (_) {} }
   function count() {
     if (!active || active.counted || !records[active.name] || performance.now()-active.start < 1000) return;
@@ -46,7 +47,7 @@
     plan(400);
   }
   function isHome() {
-    return !document.hidden && !body.classList.contains('gate-locked') &&
+    return !heldPointers.size && document.hasFocus() && !document.hidden && !body.classList.contains('gate-locked') &&
       !body.classList.contains('music-mode') && !body.classList.contains('rgb-lightbox-open') &&
       !body.classList.contains('top-bar-open') && !body.classList.contains('bottom-bar-open') &&
       !body.classList.contains('hue-idle-ui') && !window.__petStandaloneActive &&
@@ -85,7 +86,7 @@
     if (window.__hueGyroHasTilted) complete('tilt');
     const unlocked = !body.classList.contains('gate-locked');
     if (unlocked && unlockAt === null) unlockAt = performance.now();
-    const lightbox = unlocked && !document.hidden && body.classList.contains('rgb-lightbox-open');
+    const lightbox = unlocked && document.hasFocus() && !document.hidden && body.classList.contains('rgb-lightbox-open');
     // Start tilt only on the cover; automatic rotation must not shorten its eight seconds.
     if (active && (active.name === 'align' ? !lightbox : !isHome())) stop();
     if (active) return;
@@ -113,9 +114,13 @@
   };
   new MutationObserver(refresh).observe(body,{attributes:true,attributeFilter:['class']});
   if (drawer) new MutationObserver(syncA11y).observe(drawer,{attributes:true,attributeFilter:['class']});
-  document.addEventListener('visibilitychange',refresh);
+  document.addEventListener('visibilitychange',() => { if(document.hidden) heldPointers.clear(); refresh(); });
   addEventListener('resize',refresh);
-  addEventListener('pointerdown',activity,{capture:true,passive:true});
+  addEventListener('pointerdown',e => { heldPointers.add(e.pointerId); activity(e); },{capture:true,passive:true});
+  ['pointerup','pointercancel'].forEach(type => addEventListener(type,e => { heldPointers.delete(e.pointerId); activity(e); },{capture:true,passive:true}));
+  addEventListener('blur',() => { heldPointers.clear(); refresh(); });
+  addEventListener('focus',refresh);
+  addEventListener('wheel',activity,{capture:true,passive:true});
   addEventListener('click',activity,{capture:true,passive:true});
   addEventListener('keydown',activity,{capture:true,passive:true});
   addEventListener('keydown',e => {
