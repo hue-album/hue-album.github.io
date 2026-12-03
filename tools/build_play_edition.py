@@ -636,6 +636,7 @@ def build_head_css():
     /* 1.5 3D 專輯首頁底部統一列 */
     body {
       --hue-shelf-center: calc(119px + env(safe-area-inset-bottom));
+      --hue-shelf-handle-center: calc(102px + env(safe-area-inset-bottom));
       --hue-shelf-height: 54px;
       --hue-shelf-handle-height: 20px;
       --hue-shelf-line-height: 3.5px;
@@ -649,7 +650,7 @@ def build_head_css():
     }
     #btnBottomShelfToggle {
       position: fixed;
-      bottom: calc(var(--hue-shelf-center) - var(--hue-shelf-handle-height) / 2);
+      bottom: calc(var(--hue-shelf-handle-center) - var(--hue-shelf-handle-height) / 2);
       left: 50%;
       transform: translateX(-50%);
       z-index: 54;
@@ -1185,10 +1186,10 @@ def build_head_css():
     #mobileViewSwitcher, #btnMusicViewHandle {
       display: none;
       position: absolute;
-      bottom: calc(var(--hue-shelf-center) - var(--hue-player-bottom) - var(--hue-shelf-height) / 2);
-      height: var(--hue-shelf-height);
     }
     #mobileViewSwitcher {
+      bottom: calc(var(--hue-shelf-center) - var(--hue-player-bottom) - var(--hue-shelf-height) / 2);
+      height: var(--hue-shelf-height);
       left: 50%;
       transform: translateX(-50%) var(--hue-shelf-panel-fold);
       opacity: 0;
@@ -1202,6 +1203,8 @@ def build_head_css():
       box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.09), 0 4px 14px -4px rgba(15, 23, 42, 0.14);
     }
     body.music-mode #btnMusicViewHandle {
+      bottom: calc(var(--hue-shelf-handle-center) - var(--hue-player-bottom) - 22px);
+      height: 44px;
       left: calc(50% - 28px);
       display: grid;
       place-items: center;
@@ -1407,7 +1410,7 @@ def build_head_css():
       #mobileCoverTiltHint {
         position: fixed;
         left: 50%;
-        bottom: calc(var(--hue-shelf-center) + 22px);
+        bottom: calc(var(--hue-shelf-handle-center) + 22px);
         transform: translateX(-50%) translateY(6px);
         z-index: 48;
         width: 52px;

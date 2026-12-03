@@ -54,12 +54,11 @@ def main():
             v.wait_ready(c)
             v.type_gate_chars(c, 'RGB')
             v.wait_gate_hidden(c)
-            home_shelf_center = c.eval_js("(() => { const r=document.getElementById('btnBottomShelfToggle').getBoundingClientRect(); return r.top+r.height/2; })()")
+            home_handle_center = c.eval_js("(() => { const r=document.getElementById('btnBottomShelfToggle').getBoundingClientRect(); return r.top+r.height/2; })()")
             if not mob:
                 click('#btnBottomShelfToggle')
                 wait_expr("document.body.classList.contains('bottom-bar-open') && !document.getElementById('playBottomControls').getAnimations().some(a=>a.pending || a.playState==='running')")
                 home_shelf = c.eval_js("(() => { const r=document.getElementById('floatingDock').getBoundingClientRect(); return {center:r.top+r.height/2,height:r.height}; })()")
-                assert abs(home_shelf['center'] - home_shelf_center) < 1, home_shelf
             v.save_shot(c, str(out), label + '_home.png')
             wait_expr('!audioPlayer.paused && audioPlayer.readyState >= 1')
             click('#btnEnterMusicPlayer')
@@ -82,6 +81,8 @@ def main():
             v.pump_frames(c, 20)
             handle = c.eval_js("(() => { const h=document.getElementById('btnMusicViewHandle'), b=h.getBoundingClientRect(), p=document.getElementById('btnPlayerPlayPause').getBoundingClientRect(); return {width:b.width,height:b.height,bottom:b.bottom,playTop:p.top,centerDelta:(b.left+b.right-p.left-p.right)/2,expanded:h.getAttribute('aria-expanded'),visible:getComputedStyle(document.getElementById('mobileViewSwitcher')).opacity!=='0'}; })()")
             assert handle['width'] >= 44 and handle['height'] >= 44 and abs(handle['centerDelta']) < 1 and handle['bottom'] <= handle['playTop'] + 1, handle
+            handle_center = handle['bottom'] - handle['height'] / 2
+            assert abs(handle_center - home_handle_center) < 1 and 22 <= handle['playTop'] - handle_center <= 25, handle
             assert handle['expanded'] == 'false' and not handle['visible'], handle
             v.save_shot(c, str(out), label + '_view_handle.png')
             c.eval_js("""window.__viewShelfMotion = [];
@@ -140,10 +141,11 @@ def main():
                 c.eval_js(f'window.loadTrack({track},false);window.__hueScreensaver.activity();window.applyResponsiveMusicCamera(true)')
                 st = layout()
                 assert st['parent'] == 'musicModeBottomBar' and st['sw']['bottom'] <= st['play']['y'] - 2, st
-                assert abs(st['sw']['y'] + st['sw']['h']/2 - home_shelf_center) < 1 and abs(st['sw']['y'] - (handle['bottom'] - handle['height'])) < 1, st
+                shelf_center = st['sw']['y'] + st['sw']['h'] / 2
+                assert shelf_center < handle_center, st
                 assert st['activeDiscSize'] == st['homeButtonSize'], st
                 if not mob:
-                    assert abs(st['sw']['h'] - home_shelf['height']) < 1, st
+                    assert abs(st['sw']['h'] - home_shelf['height']) < 1 and abs(shelf_center - home_shelf['center']) < 1, st
                 assert abs((st['sw']['x'] + st['sw']['right']) - (st['play']['x'] + st['play']['right'])) < 2, st
                 assert st['homeIconSize'] == ['16px', '16px'] and st['viewIconSizes'] == [st['homeIconSize']] * 2, st
                 assert st['h']['right'] < st['right']['x'] - 3 and st['title']['y'] >= st['rgb']['bottom'] + 3 if mob else st['h']['right'] < st['right']['x'] - 3, st
