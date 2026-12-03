@@ -1175,50 +1175,45 @@ def build_head_css():
       left: 50%;
       transform: translateX(-50%);
       align-items: center;
+      gap: 56px;
+      pointer-events: none;
     }
     #btnMusicViewHandle { display: none; }
-    @media (max-width: 767px) {
-      body.music-mode #btnMusicViewHandle {
-        position: absolute;
-        bottom: 100%;
-        left: calc(50% - 28px);
-        display: grid;
-        place-items: center;
-        width: 56px;
-        height: 44px;
-        padding: 0;
-        border: 0;
-        border-radius: 9999px;
-        background: transparent;
-        cursor: pointer;
-      }
-      #btnMusicViewHandle .shelf-bar-pill {
-        display: grid;
-        place-items: center;
-        box-sizing: border-box;
-        width: 56px;
-        height: 20px;
-        border: 1px solid rgba(15, 23, 42, 0.09);
-        border-radius: 9999px;
-        background: rgba(255, 255, 255, 0.92);
-        box-shadow: 0 4px 14px -4px rgba(15, 23, 42, 0.14);
-      }
-      #btnMusicViewHandle .shelf-bar-pill::after {
-        content: "";
-        width: 26px;
-        height: 4px;
-        border-radius: 9999px;
-        background: rgba(15, 23, 42, 0.42);
-      }
-      #btnMusicViewHandle[aria-expanded="true"] .shelf-bar-pill::after { background: #0f172a; }
-      body.music-mode #btnMusicViewHandle + #mobileViewSwitcher {
-        display: none;
-        gap: 56px;
-        pointer-events: none;
-      }
-      body.music-mode #btnMusicViewHandle[aria-expanded="true"] + #mobileViewSwitcher { display: inline-flex; }
-      #mobileViewSwitcher .mobile-view-btn { pointer-events: auto; }
+    body.music-mode #btnMusicViewHandle {
+      position: absolute;
+      bottom: 100%;
+      left: calc(50% - 28px);
+      display: grid;
+      place-items: center;
+      width: 56px;
+      height: 44px;
+      padding: 0;
+      border: 0;
+      border-radius: 9999px;
+      background: transparent;
+      cursor: pointer;
     }
+    #btnMusicViewHandle .shelf-bar-pill {
+      display: grid;
+      place-items: center;
+      box-sizing: border-box;
+      width: 56px;
+      height: 20px;
+      border: 1px solid rgba(15, 23, 42, 0.09);
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow: 0 4px 14px -4px rgba(15, 23, 42, 0.14);
+    }
+    #btnMusicViewHandle .shelf-bar-pill::after {
+      content: "";
+      width: 26px;
+      height: 4px;
+      border-radius: 9999px;
+      background: rgba(15, 23, 42, 0.42);
+    }
+    #btnMusicViewHandle[aria-expanded="true"] .shelf-bar-pill::after { background: #0f172a; }
+    body.music-mode #btnMusicViewHandle[aria-expanded="true"] + #mobileViewSwitcher { display: inline-flex; }
+    #mobileViewSwitcher .mobile-view-btn { pointer-events: auto; }
     .mobile-view-btn {
       border: none;
       background: transparent;
@@ -1269,7 +1264,6 @@ def build_head_css():
       gap: 8px; width: max-content; max-width: calc(100vw - 160px); z-index: 62;
     }
     #btnPlayerToggleTracks { min-height: 44px; }
-    body.music-mode #mobileViewSwitcher { display: inline-flex; }
     #playerTrackListDrawer { top: calc(100% + 8px) !important; }
     @media (max-width: 767px) {
       html body #musicModeLyricsFloat #albumTrackHeader {

@@ -74,20 +74,17 @@ def main():
             print('[MUSIC_ENTRY_PRESERVES_PLAYBACK]', label, flush=True)
             time.sleep(0.4)
             v.pump_frames(c, 20)
-            if mob:
-                handle = c.eval_js("(() => { const h=document.getElementById('btnMusicViewHandle'), b=h.getBoundingClientRect(), p=document.getElementById('btnPlayerPlayPause').getBoundingClientRect(); return {width:b.width,height:b.height,bottom:b.bottom,playTop:p.top,centerDelta:(b.left+b.right-p.left-p.right)/2,expanded:h.getAttribute('aria-expanded'),visible:!!document.getElementById('mobileViewSwitcher').getClientRects().length}; })()")
-                assert handle['width'] >= 44 and handle['height'] >= 44 and abs(handle['centerDelta']) < 1 and handle['bottom'] <= handle['playTop'] + 1, handle
-                assert handle['expanded'] == 'false' and not handle['visible'], handle
-                v.save_shot(c, str(out), label + '_view_handle.png')
-                open_view_switcher()
-                click('#btnMusicViewHandle')
-                wait_expr("!document.getElementById('mobileViewSwitcher').getClientRects().length")
-                open_view_switcher()
-                c.call('Input.dispatchKeyEvent', {'type': 'keyDown', 'key': 'Escape', 'code': 'Escape'})
-                c.call('Input.dispatchKeyEvent', {'type': 'keyUp', 'key': 'Escape', 'code': 'Escape'})
-                assert c.eval_js("document.activeElement.id==='btnMusicViewHandle' && document.activeElement.getAttribute('aria-expanded')==='false'")
-            else:
-                assert c.eval_js("!document.getElementById('btnMusicViewHandle').getClientRects().length")
+            handle = c.eval_js("(() => { const h=document.getElementById('btnMusicViewHandle'), b=h.getBoundingClientRect(), p=document.getElementById('btnPlayerPlayPause').getBoundingClientRect(); return {width:b.width,height:b.height,bottom:b.bottom,playTop:p.top,centerDelta:(b.left+b.right-p.left-p.right)/2,expanded:h.getAttribute('aria-expanded'),visible:!!document.getElementById('mobileViewSwitcher').getClientRects().length}; })()")
+            assert handle['width'] >= 44 and handle['height'] >= 44 and abs(handle['centerDelta']) < 1 and handle['bottom'] <= handle['playTop'] + 1, handle
+            assert handle['expanded'] == 'false' and not handle['visible'], handle
+            v.save_shot(c, str(out), label + '_view_handle.png')
+            open_view_switcher()
+            click('#btnMusicViewHandle')
+            wait_expr("!document.getElementById('mobileViewSwitcher').getClientRects().length")
+            open_view_switcher()
+            c.call('Input.dispatchKeyEvent', {'type': 'keyDown', 'key': 'Escape', 'code': 'Escape'})
+            c.call('Input.dispatchKeyEvent', {'type': 'keyUp', 'key': 'Escape', 'code': 'Escape'})
+            assert c.eval_js("document.activeElement.id==='btnMusicViewHandle' && document.activeElement.getAttribute('aria-expanded')==='false'")
             open_view_switcher()
             samples = []
             for track in range(9):

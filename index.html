@@ -1661,9 +1661,10 @@ bottom: 100%;
 left: 50%;
 transform: translateX(-50%);
 align-items: center;
+gap: 56px;
+pointer-events: none;
 }
 #btnMusicViewHandle { display: none; }
-@media (max-width: 767px) {
 body.music-mode #btnMusicViewHandle {
 position: absolute;
 bottom: 100%;
@@ -1697,14 +1698,8 @@ border-radius: 9999px;
 background: rgba(15, 23, 42, 0.42);
 }
 #btnMusicViewHandle[aria-expanded="true"] .shelf-bar-pill::after { background: #0f172a; }
-body.music-mode #btnMusicViewHandle + #mobileViewSwitcher {
-display: none;
-gap: 56px;
-pointer-events: none;
-}
 body.music-mode #btnMusicViewHandle[aria-expanded="true"] + #mobileViewSwitcher { display: inline-flex; }
 #mobileViewSwitcher .mobile-view-btn { pointer-events: auto; }
-}
 .mobile-view-btn {
 border: none;
 background: transparent;
@@ -1755,7 +1750,6 @@ left: 32px !important; display: flex; flex-direction: column; align-items: flex-
 gap: 8px; width: max-content; max-width: calc(100vw - 160px); z-index: 62;
 }
 #btnPlayerToggleTracks { min-height: 44px; }
-body.music-mode #mobileViewSwitcher { display: inline-flex; }
 #playerTrackListDrawer { top: calc(100% + 8px) !important; }
 @media (max-width: 767px) {
 html body #musicModeLyricsFloat #albumTrackHeader {
