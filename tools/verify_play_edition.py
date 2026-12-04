@@ -442,6 +442,20 @@ def type_gate_chars(cdp, chars):
         time.sleep(0.08)
 
 
+def assert_lightbox_background(cdp, color, overlay_visible=True):
+    state = cdp.eval_js("""(() => ({
+        page: getComputedStyle(document.documentElement).backgroundColor,
+        body: getComputedStyle(document.body).backgroundColor,
+        overlay: getComputedStyle(document.getElementById('rgbLightboxOverlay')).backgroundColor,
+        theme: document.querySelector('meta[name="theme-color"]').content
+    }))()""")
+    rgb = tuple(bytes.fromhex(color[1:]))
+    computed_color = f"rgb{rgb}"
+    assert state["page"] == state["body"] == computed_color and state["theme"] == color, state
+    if overlay_visible:
+        assert state["overlay"] == computed_color, state
+
+
 def assert_lightbox_hint_motion(cdp, label):
     expr = """(() => {const el=document.querySelector('#rgbLightboxHint .lb-hint-card');
         const lines=document.querySelector('#rgbLightboxHint .lb-hint-lines');
@@ -1005,6 +1019,7 @@ def main():
         assert lb_r["isOpen"] is True and lb_r["bg"] == "rgb(255, 0, 0)" and lb_r["hintVisible"] is True and lb_r["hintDurationMs"] == 8000
         assert [d["rgb"] for d in lb_r["switchDots"]] == ["g", "b"] and lb_r["switchDots"][0]["left"] < 80 and lb_r["switchDots"][1]["left"] > 1200
         assert lb_r["lbBarDisplay"] == "none" and lb_r["musicBarDisplay"] == "none"
+        assert_lightbox_background(cdp, "#ff0000")
         save_shot(cdp, out_dir, "play_desktop_lightbox_r.png")
         with Image.open(os.path.join(out_dir, "play_desktop_lightbox_r.png")) as im_r:
             rgb_r = im_r.convert("RGB")
@@ -1014,17 +1029,18 @@ def main():
 
         cdp.eval_js("document.querySelector('#rgbLightboxOverlay .rgb-lb-switch-dot[data-rgb=\"g\"]').click();")
         time.sleep(0.28)
-        assert cdp.eval_js("getComputedStyle(document.getElementById('rgbLightboxOverlay')).backgroundColor") == "rgb(0, 255, 0)"
+        assert_lightbox_background(cdp, "#00ff00")
         save_shot(cdp, out_dir, "play_desktop_lightbox_g.png")
 
         cdp.eval_js("document.querySelector('#rgbLightboxOverlay .rgb-lb-switch-dot[data-rgb=\"b\"]').click();")
         time.sleep(0.28)
-        assert cdp.eval_js("getComputedStyle(document.getElementById('rgbLightboxOverlay')).backgroundColor") == "rgb(0, 0, 255)"
+        assert_lightbox_background(cdp, "#0000ff")
 
         cdp.eval_js("document.getElementById('rgbLightboxOverlay').click();")
         time.sleep(0.45)
         pump_frames(cdp, 8)
         assert cdp.eval_js("document.body.classList.contains('rgb-lightbox-open')") is False
+        assert_lightbox_background(cdp, "#e2e5ea", overlay_visible=False)
 
         # 第二次重新開啟純色燈箱不應重複顯示對比提示
         cdp.eval_js("document.getElementById('btnTopShelfToggle').click();")
@@ -1338,11 +1354,17 @@ def main():
         time.sleep(0.35)
         mob_lb_g = cdp.eval_js("(() => ({ isOpen: document.body.classList.contains('rgb-lightbox-open'), bg: getComputedStyle(document.getElementById('rgbLightboxOverlay')).backgroundColor, hintVisible: document.getElementById('rgbLightboxHint').classList.contains('is-visible'), dots: Array.from(document.querySelectorAll('#rgbLightboxOverlay .rgb-lb-switch-dot')).map(el => el.getAttribute('data-rgb')) }))()")
         assert mob_lb_g["isOpen"] is True and mob_lb_g["bg"] == "rgb(0, 255, 0)" and mob_lb_g["hintVisible"] is True and mob_lb_g["dots"] == ["r", "b"]
+        assert_lightbox_background(cdp, "#00ff00")
         assert_lightbox_hint_motion(cdp, 'mobile')
         save_shot(cdp, out_dir, "play_mobile_lightbox_g.png")
+        for key, color in (("r", "#ff0000"), ("b", "#0000ff"), ("g", "#00ff00")):
+            cdp.eval_js(f"document.querySelector('#rgbLightboxOverlay .rgb-lb-switch-dot[data-rgb=\"{key}\"]').click()")
+            assert_lightbox_background(cdp, color)
+        time.sleep(0.2)
         cdp.eval_js("document.getElementById('rgbLightboxOverlay').click();")
         time.sleep(0.38)
         assert cdp.eval_js("document.body.classList.contains('rgb-lightbox-open')") is False
+        assert_lightbox_background(cdp, "#e2e5ea", overlay_visible=False)
 
         # 手機薄拉把直接切換至 pullout
         cdp.eval_js("document.getElementById('btnBottomShelfToggle').click();")

@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#e2e5ea" />
   <title>hue · 3D Album Player</title>
   <link rel="icon" href="assets/lentImg1.webp" type="image/webp" sizes="768x768" />
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
@@ -1098,6 +1099,9 @@ overscroll-behavior: none;
 background: #ffffff !important;
 background-color: #ffffff !important;
 }
+html[data-rgb-lightbox], html[data-rgb-lightbox] body {
+background-color: var(--hue-lightbox-background) !important;
+}
 body.gate-locked > :not(#hueRgbGate),
 body.gate-locked #canvasContainer {
 opacity: 0 !important;
@@ -1530,9 +1534,6 @@ html body.music-mode.rgb-lightbox-open #musicModeLyricsFloat,
 html body.rgb-lightbox-open #btnUnlockAudioPill {
 display: none !important;
 }
-#rgbLightboxOverlay[data-color="r"] { background-color: #ff0000; }
-#rgbLightboxOverlay[data-color="g"] { background-color: #00ff00; }
-#rgbLightboxOverlay[data-color="b"] { background-color: #0000ff; }
 .ig-lyric-line { text-wrap: balance; }
 .ig-lyric-line .lyric-clause { display: inline-block; max-width: 100%; vertical-align: baseline; }
 .ig-lyric-line .lyric-tail { display: inline-block; white-space: nowrap; }
@@ -13737,10 +13738,13 @@ if (uMusicOpticMix > 0.001) {
       let wakeLockSentinel = null;
       let threeHooksAttached = false;
       const lightboxOverlay = document.getElementById("rgbLightboxOverlay");
+      const themeColor = document.querySelector('meta[name="theme-color"]');
+      const defaultThemeColor = themeColor.content;
       const lightboxHintEl = document.getElementById("rgbLightboxHint");
       window.__rgbLightboxHintDurationMs = LIGHTBOX_HINT_DURATION_MS;
       const lightboxSwitchDots = lightboxOverlay ? Array.prototype.slice.call(lightboxOverlay.querySelectorAll(".rgb-lb-switch-dot")) : [];
       const LB_OTHER_COLORS = { r: ["g", "b"], g: ["r", "b"], b: ["r", "g"] };
+      const LB_BACKGROUNDS = { r: "#ff0000", g: "#00ff00", b: "#0000ff" };
       const LB_COLOR_LABELS = { r: "切換至純紅背光", g: "切換至純綠背光", b: "切換至純藍背光" };
       const lightboxBar = document.getElementById("rgbLightboxBar");
       const lightboxDots = Array.prototype.slice.call(document.querySelectorAll("#rgbLightboxBar .rgb-lb-dot"));
@@ -13855,11 +13859,15 @@ if (uMusicOpticMix > 0.001) {
         }
         activeLightboxColor = null;
         document.body.classList.remove("rgb-lightbox-open");
+        delete document.documentElement.dataset.rgbLightbox;
+        document.documentElement.style.removeProperty("--hue-lightbox-background");
+        themeColor.content = defaultThemeColor;
         setTopBarOpen(false);
         lightboxCloseTimer = setTimeout(function () {
           lightboxCloseTimer = null;
           if (lightboxOverlay && !document.body.classList.contains("rgb-lightbox-open")) {
             lightboxOverlay.removeAttribute("data-color");
+            lightboxOverlay.style.removeProperty("background-color");
             lightboxSwitchDots.forEach(function (swDot) { swDot.setAttribute("data-rgb", ""); });
           }
         }, 340);
@@ -13884,7 +13892,15 @@ if (uMusicOpticMix > 0.001) {
         activeLightboxColor = colorKey;
         lightboxOpenedAt = performance.now();
         setTopBarOpen(false);
-        if (lightboxOverlay) lightboxOverlay.setAttribute("data-color", colorKey);
+        const background = LB_BACKGROUNDS[colorKey];
+        // Safari can derive the top and bottom bar tint from the page background.
+        document.documentElement.dataset.rgbLightbox = colorKey;
+        document.documentElement.style.setProperty("--hue-lightbox-background", background);
+        themeColor.content = background;
+        if (lightboxOverlay) {
+          lightboxOverlay.setAttribute("data-color", colorKey);
+          lightboxOverlay.style.backgroundColor = background;
+        }
         const rem = LB_OTHER_COLORS[colorKey] || [];
         lightboxSwitchDots.forEach(function (swDot, idx) {
           const nextCol = rem[idx] || "";

@@ -614,6 +614,9 @@ def build_head_css():
       background: #ffffff !important;
       background-color: #ffffff !important;
     }
+    html[data-rgb-lightbox], html[data-rgb-lightbox] body {
+      background-color: var(--hue-lightbox-background) !important;
+    }
 
     /* 解鎖前首幀直接隱藏密碼門以外的所有主畫面與 3D 容器（保留 layout 尺寸供延後 WebGL 初始化） */
     body.gate-locked > :not(#hueRgbGate),
@@ -1062,9 +1065,6 @@ def build_head_css():
     html body.rgb-lightbox-open #btnUnlockAudioPill {
       display: none !important;
     }
-    #rgbLightboxOverlay[data-color="r"] { background-color: #ff0000; }
-    #rgbLightboxOverlay[data-color="g"] { background-color: #00ff00; }
-    #rgbLightboxOverlay[data-color="b"] { background-color: #0000ff; }
 
     /* 2.0 動態歌詞防單字斷行 ＋ 全螢幕燈箱切換圓點 ＋ 手機封面傾斜提示圖示 */
     .ig-lyric-line { text-wrap: balance; }
@@ -2241,10 +2241,13 @@ def build_play_runtime_js():
       let wakeLockSentinel = null;
       let threeHooksAttached = false;
       const lightboxOverlay = document.getElementById("rgbLightboxOverlay");
+      const themeColor = document.querySelector('meta[name="theme-color"]');
+      const defaultThemeColor = themeColor.content;
       const lightboxHintEl = document.getElementById("rgbLightboxHint");
       window.__rgbLightboxHintDurationMs = LIGHTBOX_HINT_DURATION_MS;
       const lightboxSwitchDots = lightboxOverlay ? Array.prototype.slice.call(lightboxOverlay.querySelectorAll(".rgb-lb-switch-dot")) : [];
       const LB_OTHER_COLORS = {{ r: ["g", "b"], g: ["r", "b"], b: ["r", "g"] }};
+      const LB_BACKGROUNDS = {{ r: "#ff0000", g: "#00ff00", b: "#0000ff" }};
       const LB_COLOR_LABELS = {{ r: "切換至純紅背光", g: "切換至純綠背光", b: "切換至純藍背光" }};
       const lightboxBar = document.getElementById("rgbLightboxBar");
       const lightboxDots = Array.prototype.slice.call(document.querySelectorAll("#rgbLightboxBar .rgb-lb-dot"));
@@ -2359,11 +2362,15 @@ def build_play_runtime_js():
         }}
         activeLightboxColor = null;
         document.body.classList.remove("rgb-lightbox-open");
+        delete document.documentElement.dataset.rgbLightbox;
+        document.documentElement.style.removeProperty("--hue-lightbox-background");
+        themeColor.content = defaultThemeColor;
         setTopBarOpen(false);
         lightboxCloseTimer = setTimeout(function () {{
           lightboxCloseTimer = null;
           if (lightboxOverlay && !document.body.classList.contains("rgb-lightbox-open")) {{
             lightboxOverlay.removeAttribute("data-color");
+            lightboxOverlay.style.removeProperty("background-color");
             lightboxSwitchDots.forEach(function (swDot) {{ swDot.setAttribute("data-rgb", ""); }});
           }}
         }}, 340);
@@ -2388,7 +2395,15 @@ def build_play_runtime_js():
         activeLightboxColor = colorKey;
         lightboxOpenedAt = performance.now();
         setTopBarOpen(false);
-        if (lightboxOverlay) lightboxOverlay.setAttribute("data-color", colorKey);
+        const background = LB_BACKGROUNDS[colorKey];
+        // Safari can derive the top and bottom bar tint from the page background.
+        document.documentElement.dataset.rgbLightbox = colorKey;
+        document.documentElement.style.setProperty("--hue-lightbox-background", background);
+        themeColor.content = background;
+        if (lightboxOverlay) {{
+          lightboxOverlay.setAttribute("data-color", colorKey);
+          lightboxOverlay.style.backgroundColor = background;
+        }}
         const rem = LB_OTHER_COLORS[colorKey] || [];
         lightboxSwitchDots.forEach(function (swDot, idx) {{
           const nextCol = rem[idx] || "";
@@ -3362,7 +3377,12 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
 
     vp_old = '<meta name="viewport" content="width=device-width, initial-scale=1.0" />'
     assert vp_old in html, "找不到原始 viewport"
-    html = html.replace(vp_old, '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />', 1)
+    html = html.replace(
+        vp_old,
+        '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />\n'
+        '  <meta name="theme-color" content="#e2e5ea" />',
+        1,
+    )
 
     # 1.2 移除 <head> 同步阻塞 Three.js 標籤（改由背景非阻塞延後載入），並將 Google Fonts 改為非阻塞載入
     three_cdn_tag = '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>'
