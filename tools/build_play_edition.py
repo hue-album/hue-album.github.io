@@ -1067,7 +1067,6 @@ def build_head_css():
     #rgbLightboxOverlay[data-color="b"] { background-color: #0000ff; }
 
     /* 2.0 動態歌詞防單字斷行 ＋ 全螢幕燈箱切換圓點 ＋ 手機封面傾斜提示圖示 */
-    #playerLyricsScroll { overflow-anchor: none; }
     .ig-lyric-line { text-wrap: balance; }
     .ig-lyric-line .lyric-clause { display: inline-block; max-width: 100%; vertical-align: baseline; }
     .ig-lyric-line .lyric-tail { display: inline-block; white-space: nowrap; }
@@ -4740,80 +4739,6 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         pattern = rf'(<button[^>]*\bdata-mode="{mode}"[^>]*>\s*<svg[^>]*><path[^>]*\bd=")[^"]+'
         html, count = re.subn(pattern, lambda match: match.group(1) + path, html)
         assert count == 1, (mode, count)
-
-    lyric_style = re.compile(r'      color: rgba\(15, 23, 42, 0\.34\);\n.*?^    /\* Enhancement 4b:', re.DOTALL | re.MULTILINE)
-    html, count = lyric_style.subn("""      color: #475569;
-      opacity: 0;
-      pointer-events: none;
-      transition: color .2s ease, opacity .2s ease;
-      cursor: pointer;
-    }
-    .ig-lyric-line.active + .ig-lyric-line,
-    .ig-lyric-line:has(+ .active),
-    #playerLyricsScroll.is-browsing .ig-lyric-line {
-      opacity: .72;
-      pointer-events: auto;
-    }
-    #playerLyricsScroll .ig-lyric-line:hover { color: #0f172a; }
-    #playerLyricsScroll .ig-lyric-line.active {
-      color: #0f172a;
-      font-size: 23px;
-      font-weight: 800;
-      opacity: 1;
-      pointer-events: auto;
-      text-shadow: 0 0 3px #fff, 0 1px 8px #fffd;
-    }
-
-    /* Enhancement 4b:""", html)
-    assert count == 1
-    lyric_update_start = html.index("      function updateActiveLyricHighlight(forceScroll)")
-    lyric_update_end = html.index("      function updateProgressUI()", lyric_update_start)
-    html = html[:lyric_update_start] + """      let lyricBrowseTimer;
-      function centerActiveLyric() {
-        const line = lyricsScroll.children[activeLyricIdx];
-        if (line) lyricsScroll.scrollTo({
-          top: line.offsetTop + (line.offsetHeight - lyricsScroll.clientHeight) / 2,
-          behavior: 'smooth'
-        });
-      }
-      function stopLyricBrowse() {
-        clearTimeout(lyricBrowseTimer);
-        lyricsScroll.classList.remove('is-browsing');
-      }
-      function browseLyrics() {
-        lyricsScroll.classList.add('is-browsing');
-        clearTimeout(lyricBrowseTimer);
-        lyricBrowseTimer = setTimeout(() => {
-          stopLyricBrowse();
-          centerActiveLyric();
-        }, 2400);
-      }
-      ['wheel', 'touchmove'].forEach(type => lyricsScroll.addEventListener(type, browseLyrics, {passive:true}));
-      lyricsScroll.addEventListener('scroll', () => {
-        if (lyricsScroll.classList.contains('is-browsing')) browseLyrics();
-      }, {passive:true});
-      lyricsScroll.addEventListener('keydown', event => {
-        if (/^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End)$/.test(event.key)) browseLyrics();
-      });
-
-      function updateActiveLyricHighlight(forceScroll) {
-        const track = ALBUM_TRACKS[currentTrackIdx];
-        if (!track || !track.lyrics.length || !lyricsScroll) return;
-        const idx = findActiveLyricIndex(track, currentTimeSec);
-        if (idx === activeLyricIdx && !forceScroll) return;
-        lyricsScroll.children[activeLyricIdx]?.classList.remove('active');
-        lyricsScroll.children[idx]?.classList.add('active');
-        activeLyricIdx = idx;
-        if (forceScroll) stopLyricBrowse();
-        if (!lyricsScroll.classList.contains('is-browsing')) centerActiveLyric();
-        if (typeof window.triggerSpatialLyric === 'function') {
-          window.triggerSpatialLyric(track.lyrics[idx], track.color || '#e40012', currentTrackIdx, idx);
-        }
-      }
-
-""" + html[lyric_update_end:]
-    html = html.replace('<div id="playerLyricsScroll"></div>',
-                        '<div id="playerLyricsScroll" role="region" tabindex="0" aria-label="歌詞"></div>', 1)
 
     # Noncritical guide module is deferred and content-addressed; the gate stays immediately interactive.
     guide_js = open(os.path.join(TOOLS_DIR, "onboarding.js"), encoding="utf-8").read()

@@ -283,20 +283,15 @@ def main():
                 c.eval_js("document.getElementById('viewSeekTarget').removeAttribute('id')")
                 lyric_checks.append(st)
             print('[LYRIC_SEEK_STATE_PASSED]', label, flush=True)
-            c.eval_js('window.__huePlayControls.setPlayingState(false);window.__huePlayControls.seekToTime(window.__hueCurrentTrack.lyricTimes[8])')
-            wait_expr("document.querySelectorAll('.ig-lyric-line')[8].classList.contains('active')")
-            visible_lyrics = "[...document.querySelectorAll('.ig-lyric-line')].filter(el=>Number(getComputedStyle(el).opacity)>0).length"
-            wait_expr(visible_lyrics + '===3')
-            scroll_origin = c.eval_js("""(() => {
-                const s = document.getElementById('playerLyricsScroll'), r = s.getBoundingClientRect();
-                return {x:r.x+r.width/2,y:r.y+r.height/2,top:s.scrollTop};
-            })()""")
-            c.call('Input.dispatchMouseEvent', {'type':'mouseWheel','x':scroll_origin['x'],'y':scroll_origin['y'],'deltaX':0,'deltaY':120})
-            wait_expr("document.getElementById('playerLyricsScroll').classList.contains('is-browsing') && document.getElementById('playerLyricsScroll').scrollTop>" + str(scroll_origin['top']))
-            wait_expr(visible_lyrics + '>3')
-            wait_expr("!document.getElementById('playerLyricsScroll').classList.contains('is-browsing')")
-            wait_expr('audioPlayer.paused')
-            wait_expr(visible_lyrics + '===3')
+            assert c.eval_js("""(() => {
+                const lines = [...document.querySelectorAll('.ig-lyric-line')];
+                const idx = lines.findIndex(line => line.classList.contains('active'));
+                const near = lines[idx + 1] || lines[idx - 1];
+                const far = lines[idx + 4] || lines[idx - 4];
+                return idx >= 0 && near?.style.filter === 'blur(0.65px)' &&
+                    far?.style.filter === 'blur(3.1px)' && Number(far.style.opacity) > 0;
+            })()"""), label
+            c.eval_js('audioPlayer.pause()')
             calls = c.eval_js('window.__viewPlayCalls')
             open_view_switcher()
             click('#mobileViewSwitcher [data-view=pet]')

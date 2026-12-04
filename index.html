@@ -1553,7 +1553,6 @@ display: none !important;
 #rgbLightboxOverlay[data-color="b"] { background-color: #0000ff; }
 
 /* 2.0 動態歌詞防單字斷行 ＋ 全螢幕燈箱切換圓點 ＋ 手機封面傾斜提示圖示 */
-#playerLyricsScroll { overflow-anchor: none; }
 .ig-lyric-line { text-wrap: balance; }
 .ig-lyric-line .lyric-clause { display: inline-block; max-width: 100%; vertical-align: baseline; }
 .ig-lyric-line .lyric-tail { display: inline-block; white-space: nowrap; }
@@ -12525,26 +12524,27 @@ if (uMusicOpticMix > 0.001) {
       font-weight: 600;
       line-height: 1.45;
       letter-spacing: 0.01em;
-      color: #475569;
-      opacity: 0;
-      pointer-events: none;
-      transition: color .2s ease, opacity .2s ease;
+      color: rgba(15, 23, 42, 0.34);
+      filter: blur(1.4px);
+      opacity: 0.45;
+      transition: color 0.42s cubic-bezier(0.16, 1, 0.3, 1), transform 0.48s cubic-bezier(0.16, 1, 0.3, 1), font-size 0.38s cubic-bezier(0.16, 1, 0.3, 1), filter 0.45s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.42s ease;
       cursor: pointer;
+      transform-origin: left center;
+      will-change: transform, filter, opacity;
     }
-    .ig-lyric-line.active + .ig-lyric-line,
-    .ig-lyric-line:has(+ .active),
-    #playerLyricsScroll.is-browsing .ig-lyric-line {
-      opacity: .72;
-      pointer-events: auto;
+    .ig-lyric-line:hover {
+      color: rgba(15, 23, 42, 0.78) !important;
+      filter: blur(0px) !important;
+      opacity: 0.90 !important;
     }
-    #playerLyricsScroll .ig-lyric-line:hover { color: #0f172a; }
-    #playerLyricsScroll .ig-lyric-line.active {
+    .ig-lyric-line.active {
       color: #0f172a;
       font-size: 23px;
       font-weight: 800;
+      filter: blur(0px);
       opacity: 1;
-      pointer-events: auto;
-      text-shadow: 0 0 3px #fff, 0 1px 8px #fffd;
+      transform: translateX(2px);
+      text-shadow: 0 2px 18px rgba(255, 255, 255, 0.72);
     }
 
     /* Enhancement 4b: Ultra-Fine Medium-Format Editorial Film Grain Overlay (eliminates gradient banding) */
@@ -12684,7 +12684,7 @@ if (uMusicOpticMix > 0.001) {
     </div>
 
     <!-- Borderless IG-Style Scrolling Lyrics -->
-    <div id="playerLyricsScroll" role="region" tabindex="0" aria-label="歌詞"></div>
+    <div id="playerLyricsScroll"></div>
   </div>
 
   <!-- Bottom Spotify-Style Transport Bar -->
@@ -12967,46 +12967,48 @@ if (uMusicOpticMix > 0.001) {
         return Math.min(track.lyrics.length - 1, Math.floor(progress * track.lyrics.length));
       }
 
-      let lyricBrowseTimer;
-      function centerActiveLyric() {
-        const line = lyricsScroll.children[activeLyricIdx];
-        if (line) lyricsScroll.scrollTo({
-          top: line.offsetTop + (line.offsetHeight - lyricsScroll.clientHeight) / 2,
-          behavior: 'smooth'
-        });
-      }
-      function stopLyricBrowse() {
-        clearTimeout(lyricBrowseTimer);
-        lyricsScroll.classList.remove('is-browsing');
-      }
-      function browseLyrics() {
-        lyricsScroll.classList.add('is-browsing');
-        clearTimeout(lyricBrowseTimer);
-        lyricBrowseTimer = setTimeout(() => {
-          stopLyricBrowse();
-          centerActiveLyric();
-        }, 2400);
-      }
-      ['wheel', 'touchmove'].forEach(type => lyricsScroll.addEventListener(type, browseLyrics, {passive:true}));
-      lyricsScroll.addEventListener('scroll', () => {
-        if (lyricsScroll.classList.contains('is-browsing')) browseLyrics();
-      }, {passive:true});
-      lyricsScroll.addEventListener('keydown', event => {
-        if (/^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End)$/.test(event.key)) browseLyrics();
-      });
-
       function updateActiveLyricHighlight(forceScroll) {
         const track = ALBUM_TRACKS[currentTrackIdx];
         if (!track || !track.lyrics.length || !lyricsScroll) return;
         const idx = findActiveLyricIndex(track, currentTimeSec);
         if (idx === activeLyricIdx && !forceScroll) return;
-        lyricsScroll.children[activeLyricIdx]?.classList.remove('active');
-        lyricsScroll.children[idx]?.classList.add('active');
         activeLyricIdx = idx;
-        if (forceScroll) stopLyricBrowse();
-        if (!lyricsScroll.classList.contains('is-browsing')) centerActiveLyric();
-        if (typeof window.triggerSpatialLyric === 'function') {
-          window.triggerSpatialLyric(track.lyrics[idx], track.color || '#e40012', currentTrackIdx, idx);
+
+        const children = lyricsScroll.children;
+        for (let i = 0; i < children.length; i++) {
+          const el = children[i];
+          const dist = Math.abs(i - idx);
+          if (i === idx) {
+            el.classList.add('active');
+            el.style.filter = 'blur(0px)';
+            el.style.opacity = '1';
+            el.style.transform = 'scale(1.035) translateX(2px)';
+            const targetTop = el.offsetTop - lyricsScroll.clientHeight / 2 + el.clientHeight / 2;
+            lyricsScroll.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+            if (typeof window.triggerSpatialLyric === 'function') {
+              window.triggerSpatialLyric(track.lyrics[idx], track.color || '#e40012', currentTrackIdx, idx);
+            }
+          } else {
+            el.classList.remove('active');
+            // Apple Music Live Lyrics optical depth-of-field blur falloff
+            if (dist === 1) {
+              el.style.filter = 'blur(0.65px)';
+              el.style.opacity = '0.72';
+              el.style.transform = 'scale(1) translateX(0px)';
+            } else if (dist === 2) {
+              el.style.filter = 'blur(1.4px)';
+              el.style.opacity = '0.48';
+              el.style.transform = 'scale(0.992) translateX(0px)';
+            } else if (dist === 3) {
+              el.style.filter = 'blur(2.2px)';
+              el.style.opacity = '0.32';
+              el.style.transform = 'scale(0.985) translateX(0px)';
+            } else {
+              el.style.filter = 'blur(3.1px)';
+              el.style.opacity = '0.20';
+              el.style.transform = 'scale(0.98) translateX(0px)';
+            }
+          }
         }
       }
 
