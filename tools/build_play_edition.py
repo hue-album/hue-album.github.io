@@ -3476,6 +3476,13 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
               </button>"""
     html = html.replace(dock_knolling_old, dock_knolling_old + extra_dock_btns, 1)
 
+    projection = "        camera.aspect = w / h;\n"
+    assert html.count(projection) == 1
+    html = html.replace(projection, projection + (
+        "        camera.zoom = !document.body.classList.contains('music-mode') && (w <= 430 || (w < 768 && h <= 680))"
+        " ? (w <= 360 || h <= 680 ? 0.86 : 0.9) : 1;\n"
+    ), 1)
+
     mob_modes_old = "const mobilePresetModes = ['assembled', 'pullout', 'unfold', 'exploded', 'exploded_h', 'petfold', 'knolling'];"
     assert html.count(mob_modes_old) == 1
     html = html.replace(
@@ -4711,6 +4718,15 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     with open(os.path.join(os.path.dirname(__file__), "screensaver_runtime.js"), encoding="utf-8-sig") as f:
         saver_js = f.read()
     html = html.replace(body_close, build_controls_html(html) + "\n" + build_play_runtime_js() + '\n<script id="hueScreensaverRuntime">' + saver_js + "</script>\n</body>", 1)
+
+    home_mode_paths = {
+        "unfold": "M8 5h8v14H8zM8 5 2.5 8v8l5.5 3m8-14 5.5 3v8L16 19",
+        "petfold": "M4 18V4h5v8m-5 6L12 6l4 3-5 7m-7 2 15-5 1.5 5-15 4a1.5 1.5 0 0 1-1.5-4Z",
+    }
+    for mode, path in home_mode_paths.items():
+        pattern = rf'(<button[^>]*\bdata-mode="{mode}"[^>]*>\s*<svg[^>]*><path[^>]*\bd=")[^"]+'
+        html, count = re.subn(pattern, lambda match: match.group(1) + path, html)
+        assert count == 1, (mode, count)
 
     # Noncritical guide module is deferred and content-addressed; the gate stays immediately interactive.
     guide_js = open(os.path.join(TOOLS_DIR, "onboarding.js"), encoding="utf-8").read()

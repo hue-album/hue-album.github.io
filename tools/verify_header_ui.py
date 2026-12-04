@@ -104,6 +104,8 @@ def main():
             else:
                 v.type_gate_chars(c, 'RGB')
             v.wait_gate_hidden(c)
+            home_zoom = 0.86 if label == 'small' else 0.9 if mob else 1
+            assert c.eval_js('window.hueViewer.camera.zoom') == home_zoom
             if mob:
                 c.call('Emulation.setTouchEmulationEnabled', {'enabled': False})
             home_handle_center = c.eval_js("(() => { const r=document.getElementById('btnBottomShelfToggle').getBoundingClientRect(); return r.top+r.height/2; })()")
@@ -111,10 +113,13 @@ def main():
                 click('#btnBottomShelfToggle')
                 wait_expr("document.body.classList.contains('bottom-bar-open') && !document.getElementById('playBottomControls').getAnimations().some(a=>a.pending || a.playState==='running')")
                 home_shelf = c.eval_js("(() => { const r=document.getElementById('floatingDock').getBoundingClientRect(); return {center:r.top+r.height/2,height:r.height}; })()")
+                paths = c.eval_js("[...document.querySelectorAll('#floatingDock [data-mode=unfold] path,#floatingDock [data-mode=petfold] path')].map(path=>path.getAttribute('d'))")
+                assert len(paths) == 2 and paths[0] != paths[1], paths
             v.save_shot(c, str(out), label + '_home.png')
             wait_expr('!audioPlayer.paused && audioPlayer.readyState >= 1')
             click('#btnEnterMusicPlayer')
             wait_expr("document.body.classList.contains('music-mode') && !audioPlayer.paused")
+            assert c.eval_js('window.hueViewer.camera.zoom') == 1
             click('#btnPlayerPlayPause')
             wait_expr('audioPlayer.paused && !window.__hueIsMusicPlaying')
             c.eval_js("window.__entryPlayCalls=0;const originalPlay=audioPlayer.play;audioPlayer.play=function(){window.__entryPlayCalls++;return originalPlay.apply(this,arguments)}")
@@ -122,6 +127,7 @@ def main():
                 c.eval_js(f'window.__huePlayControls.seekToTime({position})')
                 click('#btnBackToAlbumHome')
                 wait_expr("!document.body.classList.contains('music-mode') && !audioPlayer.seeking")
+                assert c.eval_js('window.hueViewer.camera.zoom') == home_zoom
                 click('#btnEnterMusicPlayer')
                 wait_expr("document.body.classList.contains('music-mode')")
                 assert c.eval_js(f'audioPlayer.paused && !window.__hueIsMusicPlaying && window.__entryPlayCalls===0 && Math.abs(audioPlayer.currentTime-{position})<0.05'), (label, position)
@@ -163,17 +169,15 @@ def main():
                         return ['transitionProperty','transitionDuration','transitionTimingFunction'].map(key=>style[key]);
                     })
                 );
-                const icons = [['back_cd', 'cd'], ['unfold', 'pet']].map(([mode, view]) => {
-                    const source=document.querySelector('#floatingDock [data-mode='+mode+'] svg');
-                    const icon=document.querySelector('#mobileViewSwitcher [data-view='+view+'] svg');
-                    return source.innerHTML===icon.innerHTML &&
-                        ['viewBox','stroke','stroke-width','fill'].every(key=>source.getAttribute(key)===icon.getAttribute(key));
-                });
-                return {transitions, icons};
+                const source = document.querySelector('#floatingDock [data-mode=back_cd] svg');
+                const cd = document.querySelector('#mobileViewSwitcher [data-view=cd] svg');
+                const cdIcon = source.innerHTML === cd.innerHTML &&
+                    ['viewBox','stroke','stroke-width','fill'].every(key => source.getAttribute(key) === cd.getAttribute(key));
+                return {transitions, cdIcon};
             })()""")
             for home, player in shelf_comparison['transitions']:
                 assert all(a == b or a.startswith(b + ',') for a, b in zip(home, player)), shelf_comparison
-            assert all(shelf_comparison['icons']), shelf_comparison
+            assert shelf_comparison['cdIcon'], shelf_comparison
             c.eval_js('window.__viewShelfMotion = []')
             click('#btnPlayerPlayPause')
             wait_expr("audioPlayer.paused && document.getElementById('mobileViewSwitcher').inert && getComputedStyle(document.getElementById('mobileViewSwitcher')).opacity==='0'")
