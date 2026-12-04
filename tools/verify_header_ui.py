@@ -152,6 +152,13 @@ def main():
                 }
             """)
             open_view_switcher()
+            if mob:
+                lyric_gap = c.eval_js("""(() => {
+                    const scroll = document.getElementById('playerLyricsScroll').getBoundingClientRect();
+                    const shelf = document.getElementById('mobileViewSwitcher').getBoundingClientRect();
+                    return shelf.top - scroll.bottom;
+                })()""")
+                assert lyric_gap >= 11.5, (label, lyric_gap)
             shelf_motion = {(target, prop) for target in ['btnMusicViewHandle', 'mobileViewSwitcher'] for prop in ['opacity', 'transform']}
             assert shelf_motion <= {tuple(event) for event in c.eval_js('window.__viewShelfMotion')}
             motion = c.eval_js("""(() => {
@@ -276,7 +283,20 @@ def main():
                 c.eval_js("document.getElementById('viewSeekTarget').removeAttribute('id')")
                 lyric_checks.append(st)
             print('[LYRIC_SEEK_STATE_PASSED]', label, flush=True)
-            c.eval_js('audioPlayer.pause()')
+            c.eval_js('window.__huePlayControls.setPlayingState(false);window.__huePlayControls.seekToTime(window.__hueCurrentTrack.lyricTimes[8])')
+            wait_expr("document.querySelectorAll('.ig-lyric-line')[8].classList.contains('active')")
+            visible_lyrics = "[...document.querySelectorAll('.ig-lyric-line')].filter(el=>Number(getComputedStyle(el).opacity)>0).length"
+            wait_expr(visible_lyrics + '===3')
+            scroll_origin = c.eval_js("""(() => {
+                const s = document.getElementById('playerLyricsScroll'), r = s.getBoundingClientRect();
+                return {x:r.x+r.width/2,y:r.y+r.height/2,top:s.scrollTop};
+            })()""")
+            c.call('Input.dispatchMouseEvent', {'type':'mouseWheel','x':scroll_origin['x'],'y':scroll_origin['y'],'deltaX':0,'deltaY':120})
+            wait_expr("document.getElementById('playerLyricsScroll').classList.contains('is-browsing') && document.getElementById('playerLyricsScroll').scrollTop>" + str(scroll_origin['top']))
+            wait_expr(visible_lyrics + '>3')
+            wait_expr("!document.getElementById('playerLyricsScroll').classList.contains('is-browsing')")
+            wait_expr('audioPlayer.paused')
+            wait_expr(visible_lyrics + '===3')
             calls = c.eval_js('window.__viewPlayCalls')
             open_view_switcher()
             click('#mobileViewSwitcher [data-view=pet]')
