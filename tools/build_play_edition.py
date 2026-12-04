@@ -3221,7 +3221,6 @@ def build_play_runtime_js():
           attach3DRuntimeHooks();
           startHomeAutoRotate();
           document.body.classList.replace("gate-locked", "gate-revealing");
-          requestAnimationFrame(() => setTimeout(() => document.body.classList.remove("gate-revealing"), 560));
           window.__huePlayControls.scheduleNextPreload();
           scheduleRgbDiscoveryHint();
           if (gateEl) gateEl.classList.add("is-unlocked");
@@ -3232,6 +3231,11 @@ def build_play_runtime_js():
           if (typeof window.__syncMusicLoopState === "function") {{
             window.__syncMusicLoopState();
           }}
+          const canvas = document.getElementById("canvasContainer");
+          const reveal = canvas?.getAnimations?.().find(animation => animation.animationName === "hueHomeReveal");
+          const finishReveal = () => document.body.classList.remove("gate-revealing");
+          if (reveal) reveal.finished.then(finishReveal, finishReveal);
+          else finishReveal();
         }}
 
         // 讓入場動畫與引擎初始化並行，初始化完成後不再重等一次。

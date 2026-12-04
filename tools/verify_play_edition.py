@@ -294,32 +294,35 @@ def watch_gate_home_transition(cdp, reduced_motion):
         new MutationObserver(() => {
             const style = getComputedStyle(canvas);
             window.__gateHomeTransitions.push([document.body.className, style.animationName, style.opacity]);
-        }).observe(document.body, {attributes:true, attributeFilter:['class']});
-        canvas.addEventListener('animationstart', event => {
-            if (event.target !== canvas || event.animationName !== 'hueHomeReveal') return;
-            const gate = document.getElementById('hueRgbGate');
-            const style = getComputedStyle(canvas);
+            if (!document.body.classList.contains('gate-revealing') || window.__gateHomeTransitionTest) return;
+            const reveal = canvas.getAnimations().find(a => a.animationName === 'hueHomeReveal');
+            if (!reveal) return;
+            const frames = reveal.effect.getKeyframes();
             const controls = getComputedStyle(document.getElementById('musicModeBottomBar'));
-            window.__gateHomeTransitionTest = {
-                gateLeaving: gate.classList.contains('is-unlocked'),
-                opacity: Number(style.opacity), transform: style.transform,
+            const st = window.__gateHomeTransitionTest = {
+                gateLeaving: document.getElementById('hueRgbGate').classList.contains('is-unlocked'),
+                firstOpacity: Number(frames[0].opacity), lastOpacity: Number(frames.at(-1).opacity),
+                transform: frames[0].transform,
                 controls: controls.animationName, delay: controls.animationDelay,
-                sceneReady: !!window.hueViewer
+                sceneReady: !!window.hueViewer, finished: false
             };
-        });
+            reveal.finished.then(() => { st.finished = true; }, () => { st.cancelled = true; });
+        }).observe(document.body, {attributes:true, attributeFilter:['class']});
     })()""")
 
 
 def assert_gate_home_transition(cdp, reduced_motion):
     st = cdp.eval_js("window.__gateHomeTransitionTest")
-    assert st and st["gateLeaving"] and st["sceneReady"] and st["opacity"] < 1, cdp.eval_js("({test:window.__gateHomeTransitionTest, transitions:window.__gateHomeTransitions})")
+    assert st and st["gateLeaving"] and st["sceneReady"] and st["firstOpacity"] == 0 and st["lastOpacity"] == 1, cdp.eval_js("({test:window.__gateHomeTransitionTest, transitions:window.__gateHomeTransitions})")
     assert st["controls"] == "hueHomeUiIn" and st["delay"] == "0.14s", st
     assert (st["transform"] == "none") == reduced_motion, st
-    deadline = time.monotonic() + 2
+    deadline = time.monotonic() + 4
     while time.monotonic() < deadline:
         if cdp.eval_js("!document.body.classList.contains('gate-revealing') && getComputedStyle(document.getElementById('canvasContainer')).opacity==='1'"):
+            completed = cdp.eval_js("window.__gateHomeTransitionTest")
+            assert completed["finished"] and not completed.get("cancelled"), completed
             cdp.call("Emulation.setEmulatedMedia", {"features": []})
-            print(f"[GATE_HOME_TRANSITION] reducedMotion={reduced_motion} {st}", flush=True)
+            print(f"[GATE_HOME_TRANSITION] reducedMotion={reduced_motion} {completed}", flush=True)
             return
         time.sleep(0.05)
     raise AssertionError("Home entry animation did not settle")
