@@ -284,6 +284,47 @@ def wait_gate_hidden(cdp):
     raise TimeoutError(f'Gate exit transition did not finish: {diagnostic}')
 
 
+def watch_gate_home_transition(cdp, reduced_motion):
+    cdp.call("Emulation.setEmulatedMedia", {"features": [
+        {"name": "prefers-reduced-motion", "value": "reduce" if reduced_motion else "no-preference"}
+    ]})
+    cdp.eval_js("""(() => {
+        const canvas = document.getElementById('canvasContainer');
+        window.__gateHomeTransitions = [];
+        new MutationObserver(() => {
+            const style = getComputedStyle(canvas);
+            window.__gateHomeTransitions.push([document.body.className, style.animationName, style.opacity]);
+        }).observe(document.body, {attributes:true, attributeFilter:['class']});
+        canvas.addEventListener('animationstart', event => {
+            if (event.target !== canvas || event.animationName !== 'hueHomeReveal') return;
+            const gate = document.getElementById('hueRgbGate');
+            const style = getComputedStyle(canvas);
+            const controls = getComputedStyle(document.getElementById('musicModeBottomBar'));
+            window.__gateHomeTransitionTest = {
+                gateLeaving: gate.classList.contains('is-unlocked'),
+                opacity: Number(style.opacity), transform: style.transform,
+                controls: controls.animationName, delay: controls.animationDelay,
+                sceneReady: !!window.hueViewer
+            };
+        });
+    })()""")
+
+
+def assert_gate_home_transition(cdp, reduced_motion):
+    st = cdp.eval_js("window.__gateHomeTransitionTest")
+    assert st and st["gateLeaving"] and st["sceneReady"] and st["opacity"] < 1, cdp.eval_js("({test:window.__gateHomeTransitionTest, transitions:window.__gateHomeTransitions})")
+    assert st["controls"] == "hueHomeUiIn" and st["delay"] == "0.14s", st
+    assert (st["transform"] == "none") == reduced_motion, st
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        if cdp.eval_js("!document.body.classList.contains('gate-revealing') && getComputedStyle(document.getElementById('canvasContainer')).opacity==='1'"):
+            cdp.call("Emulation.setEmulatedMedia", {"features": []})
+            print(f"[GATE_HOME_TRANSITION] reducedMotion={reduced_motion} {st}", flush=True)
+            return
+        time.sleep(0.05)
+    raise AssertionError("Home entry animation did not settle")
+
+
 def wait_scene_settled(cdp, timeout=45):
     """Wait for the stationary fixture's camera easing; never force its rAF loop off."""
     deadline = time.monotonic() + timeout
@@ -708,12 +749,14 @@ def main():
         save_shot(cdp, out_dir, "play_gate_rg.png")
 
         # 輸入 B 完成 rgB 混大小寫解鎖
+        watch_gate_home_transition(cdp, reduced_motion=False)
         type_gate_chars(cdp, "B")
         time.sleep(0.16)
         save_shot(cdp, out_dir, "play_gate_rgb_burst.png")
         time.sleep(0.72)
         pump_frames(cdp, 25)
         wait_gate_hidden(cdp)
+        assert_gate_home_transition(cdp, reduced_motion=False)
 
         unlocked_st = cdp.eval_js(
             f"""
@@ -1187,11 +1230,13 @@ def main():
         save_shot(cdp, out_dir, "play_mobile_gate_memory.png")
 
         # 記憶進入手機 3D 首頁
+        watch_gate_home_transition(cdp, reduced_motion=True)
         cdp.eval_js("document.getElementById('btnPlayGateAction').click();")
         time.sleep(0.85)
         pump_frames(cdp, 30)
         time.sleep(0.32)
         wait_gate_hidden(cdp)
+        assert_gate_home_transition(cdp, reduced_motion=True)
         mob_tucked = cdp.eval_js(
             """
             (() => {

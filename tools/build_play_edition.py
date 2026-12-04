@@ -1455,7 +1455,22 @@ def build_head_css():
       overflow: hidden;
       user-select: none;
     }
-    #hueRgbGate.is-unlocked { opacity: 0; transform: scale(1.03); visibility: hidden; pointer-events: none; transition-duration: 0.38s; }
+    #hueRgbGate.is-unlocked { opacity: 0; transform: scale(1.015); visibility: hidden; pointer-events: none; transition-duration: 0.52s; }
+    body.gate-revealing #canvasContainer {
+      animation: hueHomeReveal .56s cubic-bezier(.22, 1, .36, 1) both;
+    }
+    body.gate-revealing :is(#musicModeLyricsFloat, #musicModeBottomBar, #btnTopShelfToggle, #musicTopRightControls, #btnBottomShelfToggle) {
+      animation: hueHomeUiIn .32s ease-out .14s backwards;
+    }
+    @keyframes hueHomeReveal {
+      from { opacity: 0; transform: var(--hue-home-reveal-transform, translateY(6px) scale(.985)); }
+      to { opacity: 1; transform: none; }
+    }
+    @keyframes hueHomeUiIn { from { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) {
+      body { --hue-home-reveal-transform: none; }
+      #hueRgbGate.is-unlocked { transform: none; }
+    }
     #hueRgbGate:not(.is-entered) .rgb-gate-card { opacity: 0; transform: translateY(16px) scale(0.985); filter: blur(12px); will-change: opacity, transform, filter; }
     #hueRgbGate:not(.is-entered) .rgb-slots-wrap { opacity: 0; transform: translateY(14px); }
     #hueRgbGate:not(.is-entered) #rgbMemoryActions { opacity: 0; transform: translateY(10px); }
@@ -3173,7 +3188,8 @@ def build_play_runtime_js():
           window.__hueUnlockWaitMs = Number((performance.now() - unlockStartTs).toFixed(1));
           attach3DRuntimeHooks();
           startHomeAutoRotate();
-          document.body.classList.remove("gate-locked");
+          document.body.classList.replace("gate-locked", "gate-revealing");
+          requestAnimationFrame(() => setTimeout(() => document.body.classList.remove("gate-revealing"), 560));
           window.__huePlayControls.scheduleNextPreload();
           scheduleRgbDiscoveryHint();
           if (gateEl) gateEl.classList.add("is-unlocked");
@@ -4714,7 +4730,10 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     with open(os.path.join(os.path.dirname(__file__), "screensaver.css"), encoding="utf-8-sig") as f:
         saver_css = f.read()
     saver_key_guard = '<script>["keydown","keyup"].forEach(type=>window.addEventListener(type,e=>{if(window.__hueFullscreenKeyGuard&&window.__hueFullscreenKeyGuard(e))return;if(window.__hueScreensaver)window.__hueScreensaver.wakeKey(e);},true));</script>'
-    play_css = "\n".join(line.lstrip() for line in build_head_css().splitlines())
+    play_css = "\n".join(
+        line for line in map(str.strip, build_head_css().splitlines())
+        if line and not re.fullmatch(r"/\*.*?\*/", line)
+    )
     html = html.replace(head_close, play_css + '\n<style id="hueScreensaverStyles">' + saver_css + "</style>\n" + saver_key_guard + "\n</head>", 1)
 
     body_open = '<body class="h-[100dvh] w-screen overflow-hidden flex flex-col bg-slate-950 text-slate-100 select-none">'
