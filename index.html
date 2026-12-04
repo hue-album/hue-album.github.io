@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>hue · 3D Album Player</title>
-  <link rel="icon" href="data:," />
+  <link rel="icon" href="assets/lentImg1.webp" type="image/webp" sizes="768x768" />
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -14141,7 +14141,7 @@ if (uMusicOpticMix > 0.001) {
 
       window.__onHueTrackChanged = function (trackIdx, track) {
         syncHomePlayingDotColor(track);
-        if (!document.body.classList.contains("gate-locked")) updateMediaSession();
+        if (!document.body.classList.contains("gate-locked")) updateTrackPresentation();
         // 若該曲對應之歌詞貼圖尚未載入，立即插隊優先載入
         if (typeof window.__prioritizeLyricSheetForTrack === "function") {
           window.__prioritizeLyricSheetForTrack(trackIdx);
@@ -14450,24 +14450,27 @@ if (uMusicOpticMix > 0.001) {
         }
       }
 
-      // 4. 同步 Media Session API
-      const mediaArtworkByTrackColor = {
+      // 4. 同步頁籤圖示與 Media Session
+      const artworkByTrackColor = {
         "#e40012": "lentImg1.webp",
         "#009744": "lentImg3.webp",
         "#1d1f86": "lentImg2.webp"
       };
-      function updateMediaSession() {
-        if (!("mediaSession" in navigator) || typeof window.MediaMetadata !== "function") return;
+      const trackFavicon = document.querySelector('link[rel="icon"]');
+      function updateTrackPresentation() {
         const track = window.__hueCurrentTrack;
         if (!track) return;
+        const artworkFile = artworkByTrackColor[track.color] || "lentImg1.webp";
+        const artworkUrl = new URL("assets/" + artworkFile, document.baseURI).href;
+        if (trackFavicon && trackFavicon.href !== artworkUrl) trackFavicon.href = artworkUrl;
+        if (!("mediaSession" in navigator) || typeof window.MediaMetadata !== "function") return;
         const title = track.num + " " + track.zh + (track.en ? " (" + track.en + ")" : "");
-        const artworkFile = mediaArtworkByTrackColor[track.color] || "lentImg1.webp";
         navigator.mediaSession.metadata = new MediaMetadata({
           title: title,
           artist: "hue",
           album: "hue 2.0",
           artwork: [{
-            src: new URL("assets/" + artworkFile, document.baseURI).href,
+            src: artworkUrl,
             sizes: "768x768",
             type: "image/webp"
           }]
@@ -14529,13 +14532,13 @@ if (uMusicOpticMix > 0.001) {
           if (p && typeof p.then === "function") {
             p.then(function () {
               if (unlockPill) unlockPill.style.display = "none";
-              updateMediaSession();
+              updateTrackPresentation();
             }).catch(function () {
               if (unlockPill) unlockPill.style.display = "inline-flex";
             });
           }
         }
-        updateMediaSession();
+        updateTrackPresentation();
       }
       if (btnEnterMusic) {
         btnEnterMusic.addEventListener("click", function () {
@@ -14562,7 +14565,7 @@ if (uMusicOpticMix > 0.001) {
           window.audioPlayer.addEventListener(event, syncMediaPosition);
         }
         window.audioPlayer.addEventListener("play", function () {
-          updateMediaSession();
+          updateTrackPresentation();
           syncHomePlayingDotColor(window.__hueCurrentTrack);
           if (unlockPill) unlockPill.style.display = "none";
           if (homePlayingDot) homePlayingDot.classList.remove("hidden");
@@ -14701,7 +14704,7 @@ if (uMusicOpticMix > 0.001) {
         spawnPrismBurst();
         // 立刻啟動音樂（優先載入當首，不等待 3D）並加速背景 3D 初始化
         startRealPlayback();
-        updateMediaSession();
+        updateTrackPresentation();
         let revealDone = false;
         let minDelayPassed = false;
         let sceneReady = !!(threeReadyResolved && window.hueViewer);
