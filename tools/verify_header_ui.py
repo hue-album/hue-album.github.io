@@ -58,6 +58,19 @@ def main():
             };
             return {logo:r('rgbGateLogo'), input:r('rgbPassInput'), code:rgbPassInput.value};
         })()"""
+        # The gate is interactive while its entrance still transforms these bounds.
+        gate_settled = """(() => {
+            const gate = document.getElementById('hueRgbGate');
+            const card = gate.querySelector('.rgb-gate-card');
+            const slots = gate.querySelector('.rgb-slots-wrap');
+            return gate.classList.contains('is-entered')
+                && !gate.classList.contains('is-keyboard-open')
+                && [card, slots].every(el => {
+                    const style = getComputedStyle(el);
+                    return style.transform === 'none' && style.opacity === '1';
+                });
+        })()"""
+        wait_expr(gate_settled)
         normal = c.eval_js(bounds)
         v.type_gate_chars(c, 'r')
         c.eval_js('window.__setTestKeyboard(300, 40)')
@@ -76,9 +89,9 @@ def main():
         assert short['input']['top'] >= 72 and short['input']['bottom'] <= 168 and short['input']['height'] >= 44, short
         # Android can dismiss the keyboard without blurring the text field.
         c.eval_js('window.__setTestKeyboard(innerHeight)')
-        wait_expr("!document.getElementById('hueRgbGate').classList.contains('is-keyboard-open')")
+        wait_expr(gate_settled)
         restored = c.eval_js(bounds)
-        assert restored['logo'] == normal['logo'] and restored['code'] == 'r', restored
+        assert restored == {**normal, 'code': 'r'}, {'before': normal, 'after': restored}
         c.eval_js('window.__setTestKeyboard(300, 40)')
         wait_expr("document.getElementById('hueRgbGate').classList.contains('is-keyboard-open')")
         v.type_gate_chars(c, 'GB')
