@@ -14451,17 +14451,23 @@ if (uMusicOpticMix > 0.001) {
       }
 
       // 4. 同步 Media Session API
+      const mediaArtworkByTrackColor = {
+        "#e40012": "lentImg1.webp",
+        "#009744": "lentImg3.webp",
+        "#1d1f86": "lentImg2.webp"
+      };
       function updateMediaSession() {
         if (!("mediaSession" in navigator) || typeof window.MediaMetadata !== "function") return;
         const track = window.__hueCurrentTrack;
         if (!track) return;
         const title = track.num + " " + track.zh + (track.en ? " (" + track.en + ")" : "");
+        const artworkFile = mediaArtworkByTrackColor[track.color] || "lentImg1.webp";
         navigator.mediaSession.metadata = new MediaMetadata({
           title: title,
           artist: "hue",
           album: "hue 2.0",
           artwork: [{
-            src: new URL("assets/lentImg1.webp", document.baseURI).href,
+            src: new URL("assets/" + artworkFile, document.baseURI).href,
             sizes: "768x768",
             type: "image/webp"
           }]
