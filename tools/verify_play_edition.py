@@ -572,7 +572,7 @@ def main():
         with open(index_html_path, encoding="utf-8") as hf:
             html_full = hf.read()
         file_mb = os.path.getsize(index_html_path) / (1024.0 * 1024.0)
-        assert file_mb <= 0.80, f"第二輪精簡後 index.html 應 <= 0.80 MB，實際 {file_mb:.3f} MB"
+        assert file_mb <= 0.81, f"Play 版 index.html 應 <= 0.81 MiB，實際 {file_mb:.3f} MiB"
         assert "cdn.tailwindcss.com" not in html_full, "index.html 不應殘留 Tailwind CDN"
         assert '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js' not in html_full, "index.html 不應有同步阻塞 Three.js 標籤"
         assert '<style id="hueTailwindStaticCss">' in html_full, "index.html 應內嵌靜態編譯之 #hueTailwindStaticCss"

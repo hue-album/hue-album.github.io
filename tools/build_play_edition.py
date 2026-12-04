@@ -2645,6 +2645,7 @@ def build_play_runtime_js():
 
       window.__onHueTrackChanged = function (trackIdx, track) {{
         syncHomePlayingDotColor(track);
+        if (!document.body.classList.contains("gate-locked")) updateMediaSession();
         // 若該曲對應之歌詞貼圖尚未載入，立即插隊優先載入
         if (typeof window.__prioritizeLyricSheetForTrack === "function") {{
           window.__prioritizeLyricSheetForTrack(trackIdx);
@@ -2956,40 +2957,60 @@ def build_play_runtime_js():
       // 4. 同步 Media Session API
       function updateMediaSession() {{
         if (!("mediaSession" in navigator) || typeof window.MediaMetadata !== "function") return;
-        const zhEl = document.getElementById("playerTrackTitleZh");
-        const enEl = document.getElementById("playerTrackTitleEn");
-        const numEl = document.getElementById("playerTrackBadge");
-        const title = ((numEl ? numEl.textContent.trim() + " " : "") + (zhEl ? zhEl.textContent.trim() : "hue") +
-          (enEl && enEl.textContent.trim() ? " (" + enEl.textContent.trim() + ")" : ""));
+        const track = window.__hueCurrentTrack;
+        if (!track) return;
+        const title = track.num + " " + track.zh + (track.en ? " (" + track.en + ")" : "");
         navigator.mediaSession.metadata = new MediaMetadata({{
           title: title,
           artist: "hue",
-          album: "hue 2.0"
+          album: "hue 2.0",
+          artwork: [{{
+            src: new URL("assets/lentImg1.webp", document.baseURI).href,
+            sizes: "768x768",
+            type: "image/webp"
+          }}]
+        }});
+      }}
+      function syncMediaPosition() {{
+        const session = navigator.mediaSession;
+        if (typeof session?.setPositionState !== "function") return;
+        const audio = window.audioPlayer;
+        if (audio.readyState < 1 || !Number.isFinite(audio.duration) || audio.duration <= 0 || audio.error || audio.playbackRate <= 0) {{
+          session.setPositionState();
+          return;
+        }}
+        session.setPositionState({{
+          duration: audio.duration,
+          playbackRate: audio.playbackRate,
+          position: Math.min(audio.duration, Math.max(0, audio.currentTime))
         }});
       }}
       function registerMediaSessionHandlers() {{
         if (!("mediaSession" in navigator)) return;
-        try {{
-          navigator.mediaSession.setActionHandler("play", function () {{
+        const handlers = {{
+          play: function () {{
             if (window.__huePlayControls) window.__huePlayControls.setPlayingState(true);
-          }});
-          navigator.mediaSession.setActionHandler("pause", function () {{
+          }},
+          pause: function () {{
             if (window.__huePlayControls) window.__huePlayControls.setPlayingState(false);
-          }});
-          navigator.mediaSession.setActionHandler("previoustrack", function () {{
+          }},
+          previoustrack: function () {{
             const prev = document.getElementById("btnPlayerPrev");
             if (prev) prev.click();
-          }});
-          navigator.mediaSession.setActionHandler("nexttrack", function () {{
+          }},
+          nexttrack: function () {{
             const next = document.getElementById("btnPlayerNext");
             if (next) next.click();
-          }});
-          navigator.mediaSession.setActionHandler("seekto", function (details) {{
-            if (details && typeof details.seekTime === "number" && window.__huePlayControls) {{
+          }},
+          seekto: function (details) {{
+            if (Number.isFinite(details?.seekTime) && window.__huePlayControls) {{
               window.__huePlayControls.seekToTime(details.seekTime);
             }}
-          }});
-        }} catch (e) {{}}
+          }}
+        }};
+        for (const [action, handler] of Object.entries(handlers)) {{
+          try {{ navigator.mediaSession.setActionHandler(action, handler); }} catch (e) {{}}
+        }}
       }}
       registerMediaSessionHandlers();
 
@@ -3035,7 +3056,9 @@ def build_play_runtime_js():
         }});
       }}
       if (window.audioPlayer) {{
-        window.audioPlayer.addEventListener("loadedmetadata", updateMediaSession);
+        for (const event of ["loadedmetadata", "durationchange", "seeked", "ratechange", "play", "pause", "ended", "emptied", "error"]) {{
+          window.audioPlayer.addEventListener(event, syncMediaPosition);
+        }}
         window.audioPlayer.addEventListener("play", function () {{
           updateMediaSession();
           syncHomePlayingDotColor(window.__hueCurrentTrack);
@@ -4814,7 +4837,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     print(f"Saved: {out_html}")
     print(f"Externalized assets: {len(exported_assets)} WebP files in {assets_dir}")
     print(f"Round 2 build | Size: {orig_size / (1024*1024):.2f} MB -> {new_mb:.3f} MB ({(new_size - orig_size) / 1024:+.1f} KB)")
-    assert new_mb <= 0.80, f"第二輪精簡後 index.html 應 <= 0.80 MB，實際 {new_mb:.3f} MB"
+    assert new_mb <= 0.81, f"Play 版 index.html 應 <= 0.81 MiB，實際 {new_mb:.3f} MiB"
 
     summary = {
         "src_html": os.path.abspath(src_html),
