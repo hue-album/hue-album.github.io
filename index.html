@@ -3811,6 +3811,16 @@ html body #btnPlayerToggleTracks:focus-visible {
         depthWrite: false
       });
       installStickerDomingShader(stickerMaterial);
+      // 晶貼接觸環境遮蔽陰影層（真實投影至下方壓克力板表面）
+      const stickerShadowMat = new THREE.MeshBasicMaterial({
+        map: stickerShadowTex,
+        transparent: true,
+        opacity: 0.48,
+        depthWrite: false
+      });
+      const stickerShadowMesh = new THREE.Mesh(new THREE.PlaneGeometry(131.0, 131.0).translate(0.40, -0.55, -0.06), stickerShadowMat);
+      stickerGroup.add(stickerShadowMesh);
+
       const stickerVectorMesh = new THREE.Mesh(stickerVectorGeometry, stickerMaterial);
       stickerVectorMesh.userData.artworkSource = '水晶貼.ai [正確檔] 圖層 (依 131x131mm 封面參照精確定位，斜向手寫 hue 簽名三色錯位立體滴膠)';
       stickerVectorMesh.castShadow = true;
@@ -3850,17 +3860,6 @@ html body #btnPlayerToggleTracks:focus-visible {
           }
         }
       };
-      // 晶貼接觸環境遮蔽陰影層（真實投影至下方壓克力板表面）
-      const stickerShadowMat = new THREE.MeshBasicMaterial({
-        map: stickerShadowTex,
-        transparent: true,
-        opacity: 0.48,
-        depthWrite: false
-      });
-      const stickerShadowMesh = new THREE.Mesh(new THREE.PlaneGeometry(131.0, 131.0), stickerShadowMat);
-      stickerShadowMesh.position.set(0.40, -0.55, -0.06);
-      stickerGroup.add(stickerShadowMesh);
-
       registerPickable(stickerVectorMesh, 'hueSticker'); stickerGroup.add(stickerVectorMesh);
       stickerGroup.position.set(0, 0, 8.25);
       // ============================================================================

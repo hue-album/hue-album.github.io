@@ -470,6 +470,32 @@ def assert_reading_halo(cdp, label):
     print(f'[READING_HALO] {label}: {st}', flush=True)
 
 
+def assert_sticker_layer_order(cdp, label):
+    samples = cdp.eval_js("""(() => {
+        const {componentGroups, camera, scene, renderer} = window.hueViewer;
+        const group = componentGroups.hueSticker;
+        const sticker = group.children.find(mesh => mesh.castShadow);
+        const shadow = group.children.find(mesh => mesh.material.isMeshBasicMaterial);
+        const probe = camera.clone();
+        group.updateWorldMatrix(true, false);
+        const center = group.getWorldPosition(new THREE.Vector3());
+        const results = [];
+        for (const angle of [-65, -35, 0, 35, 50, 65]) {
+            const theta = THREE.MathUtils.degToRad(angle);
+            probe.position.copy(group.localToWorld(new THREE.Vector3(325 * Math.sin(theta), 110, 325 * Math.cos(theta))));
+            probe.lookAt(center);
+            renderer.render(scene, probe);
+            const layers = renderer.renderLists.get(scene, 0).transparent
+                .filter(entry => entry.object === sticker || entry.object === shadow);
+            results.push({angle, order: layers.map(entry => entry.object === shadow ? 'shadow' : 'sticker')});
+        }
+        renderer.render(scene, camera);
+        return results;
+    })()""")
+    assert all(sample["order"] == ["shadow", "sticker"] for sample in samples), (label, samples)
+    print(f"[STICKER_LAYER_ORDER] {label}: {samples}", flush=True)
+
+
 def assert_text_textures(cdp, label, mobile=False):
     pet = cdp.eval_js("""(() => {const v=window.hueViewer;
         return [v.petRedPrintMesh,v.petGreenPrintMesh,v.petBluePrintMesh].map(x=>({order:x.renderOrder,opacity:x.material.opacity,depthWrite:x.material.depthWrite}));})()""")
@@ -862,6 +888,7 @@ def main():
         assert unlocked_st["groundVisible"] is True and unlocked_st["cycloramaVisible"] is False and unlocked_st["shadowVisible"] is False
         assert unlocked_st["causticMix"] <= 0.001
         assert_text_textures(cdp, "desktop")
+        assert_sticker_layer_order(cdp, "desktop")
         save_shot(cdp, out_dir, "play_desktop_home_tucked.png")
         assert_cd_spinning(cdp, 'DESKTOP_HOME')
 
@@ -1292,6 +1319,7 @@ def main():
         assert mob_tucked["isMusic"] is False and mob_tucked["paused"] is False
         assert mob_tucked["enterBelowHandle"] and mob_tucked["titleBelowHandle"] and mob_tucked["botHandleAboveMusicBar"]
         assert_text_textures(cdp, "mobile", mobile=True)
+        assert_sticker_layer_order(cdp, "mobile")
         save_shot(cdp, out_dir, "play_mobile_home_tucked.png")
         assert_cd_spinning(cdp, 'MOBILE_HOME')
 

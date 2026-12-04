@@ -3387,6 +3387,28 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         1,
     )
 
+    # Keep the shadow and decal coincident for Three r128's transparent sort.
+    # Preserve the physical offset in geometry, with the shadow's mesh ID first.
+    sticker_shadow = re.search(
+        r"      // 晶貼接觸環境遮蔽陰影層[^\n]*\n.*?      stickerGroup\.add\(stickerShadowMesh\);\n\n",
+        html, re.DOTALL,
+    )
+    assert sticker_shadow is not None
+    shadow_block = sticker_shadow.group()
+    shadow_offset = (
+        "new THREE.PlaneGeometry(131.0, 131.0), stickerShadowMat);\n"
+        "      stickerShadowMesh.position.set(0.40, -0.55, -0.06);"
+    )
+    assert shadow_block.count(shadow_offset) == 1
+    sorted_shadow = shadow_block.replace(
+        shadow_offset,
+        "new THREE.PlaneGeometry(131.0, 131.0).translate(0.40, -0.55, -0.06), stickerShadowMat);",
+    )
+    html = html.replace(shadow_block, "", 1)
+    sticker_mesh = "      const stickerVectorMesh = new THREE.Mesh(stickerVectorGeometry, stickerMaterial);"
+    assert html.count(sticker_mesh) == 1
+    html = html.replace(sticker_mesh, sorted_shadow + sticker_mesh, 1)
+
     # 4.6 音樂模式中滑鼠滾輪改為 3D 相機放大縮小
     music_wheel_old = """      // Enhancement 5: Tactile 3D CD Turntable Jog-Wheel & Shift-Drag Scrubbing in Music Mode
       if (typeof renderer !== 'undefined' && renderer && renderer.domElement) {
