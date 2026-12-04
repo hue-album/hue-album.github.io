@@ -37,6 +37,52 @@ def main():
                 raise AssertionError((expr, diagnostic))
             time.sleep(0.1)
 
+    def check_gate_keyboard(label):
+        c.eval_js("""(() => {
+            const viewport = window.visualViewport;
+            let height = innerHeight, top = 0;
+            Object.defineProperties(viewport, {
+                height: {get: () => height},
+                offsetTop: {get: () => top}
+            });
+            window.__setTestKeyboard = (nextHeight, nextTop = 0, event = 'resize') => {
+                height = nextHeight;
+                top = nextTop;
+                viewport.dispatchEvent(new Event(event));
+            };
+        })()""")
+        bounds = """(() => {
+            const r = id => {
+                const box = document.getElementById(id).getBoundingClientRect();
+                return {top:box.top, bottom:box.bottom, width:box.width, height:box.height};
+            };
+            return {logo:r('rgbGateLogo'), input:r('rgbPassInput'), code:rgbPassInput.value};
+        })()"""
+        normal = c.eval_js(bounds)
+        v.type_gate_chars(c, 'r')
+        c.eval_js('window.__setTestKeyboard(300, 40)')
+        wait_expr("document.getElementById('hueRgbGate').classList.contains('is-keyboard-open')")
+        compact = c.eval_js(bounds)
+        assert compact['logo']['width'] < normal['logo']['width'], compact
+        assert compact['logo']['top'] >= 52 and compact['input']['bottom'] <= 328, compact
+        c.eval_js("window.__setTestKeyboard(300, 75, 'scroll')")
+        wait_expr("getComputedStyle(document.getElementById('hueRgbGate')).getPropertyValue('--gate-view-top').trim()==='75px'")
+        shifted = c.eval_js(bounds)
+        assert abs(shifted['logo']['top'] - compact['logo']['top'] - 35) < 1, shifted
+        v.save_shot(c, str(out), label + '_gate_keyboard.png')
+        c.eval_js('window.__setTestKeyboard(96, 72)')
+        wait_expr("document.getElementById('rgbGateLogo').getBoundingClientRect().width===0")
+        short = c.eval_js(bounds)
+        assert short['input']['top'] >= 72 and short['input']['bottom'] <= 168 and short['input']['height'] >= 44, short
+        # Android can dismiss the keyboard without blurring the text field.
+        c.eval_js('window.__setTestKeyboard(innerHeight)')
+        wait_expr("!document.getElementById('hueRgbGate').classList.contains('is-keyboard-open')")
+        restored = c.eval_js(bounds)
+        assert restored['logo'] == normal['logo'] and restored['code'] == 'r', restored
+        c.eval_js('window.__setTestKeyboard(300, 40)')
+        wait_expr("document.getElementById('hueRgbGate').classList.contains('is-keyboard-open')")
+        v.type_gate_chars(c, 'GB')
+
     def layout():
         return c.eval_js("(() => {const r=id=>{let e=document.getElementById(id),x=e.getBoundingClientRect();return {x:x.x,y:x.y,right:x.right,bottom:x.bottom,w:x.width,h:x.height};};const h=r('albumTrackHeader'),sw=r('mobileViewSwitcher'),title=r('btnPlayerToggleTracks'),play=r('btnPlayerPlayPause'),right=r('musicTopRightControls'),rgb=r('btnTopShelfToggle');const buttons=[...document.querySelectorAll('#mobileViewSwitcher button,#musicTopRightControls button')].filter(x=>getComputedStyle(x).display!=='none');const homeButtonSize=parseFloat(getComputedStyle(document.querySelector('#floatingDock .mode-btn')).width),active=document.querySelector('.mobile-view-btn.is-active'),activeInset=parseFloat(getComputedStyle(active,'::before').left);return {h,sw,title,play,right,rgb,homeButtonSize,activeDiscSize:active.getBoundingClientRect().width-2*activeInset,homeIconSize:['width','height'].map(key=>getComputedStyle(document.querySelector('#floatingDock .mode-btn svg'))[key]),viewIconSizes:[...document.querySelectorAll('#mobileViewSwitcher svg')].map(svg=>[getComputedStyle(svg).width,getComputedStyle(svg).height]),parent:document.getElementById('mobileViewSwitcher').parentElement.id,buttons:buttons.map(x=>({id:x.id||x.dataset.view,w:x.getBoundingClientRect().width,h:x.getBoundingClientRect().height})),scrollW:document.documentElement.scrollWidth,windowW:innerWidth};})()")
     try:
@@ -48,12 +94,18 @@ def main():
             if args.profile and args.profile != label:
                 continue
             c.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': height, 'deviceScaleFactor': 2 if mob else 1, 'mobile': mob})
+            c.call('Emulation.setTouchEmulationEnabled', {'enabled': mob})
             c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html'})
             c.call('Page.bringToFront')
             v.wait_gate_interactive(c)
             v.wait_ready(c)
-            v.type_gate_chars(c, 'RGB')
+            if mob:
+                check_gate_keyboard(label)
+            else:
+                v.type_gate_chars(c, 'RGB')
             v.wait_gate_hidden(c)
+            if mob:
+                c.call('Emulation.setTouchEmulationEnabled', {'enabled': False})
             home_handle_center = c.eval_js("(() => { const r=document.getElementById('btnBottomShelfToggle').getBoundingClientRect(); return r.top+r.height/2; })()")
             if not mob:
                 click('#btnBottomShelfToggle')

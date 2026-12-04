@@ -1589,6 +1589,21 @@ def build_head_css():
       cursor: text;
       transition: opacity 0.78s cubic-bezier(0.22, 1, 0.36, 1) 0.28s, transform 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.28s;
     }
+    #hueRgbGate.is-keyboard-open .rgb-gate-card {
+      position: absolute;
+      inset-inline: 0;
+      top: calc(var(--gate-view-top) + var(--gate-view-height) / 2);
+      translate: 0 -50%;
+    }
+    #hueRgbGate.is-keyboard-open #rgbGateLogo {
+      width: min(76vw, 460px, calc(max(0px, var(--gate-view-height) - 108px) * 2.4975));
+      flex-shrink: 0;
+    }
+    #hueRgbGate.is-keyboard-open .rgb-slots-wrap {
+      margin-top: clamp(0px, calc((var(--gate-view-height) - 88px) * 0.15), 20px);
+      padding-block: 5px;
+    }
+    #hueRgbGate.is-keyboard-open .rgb-slot { height: clamp(44px, calc(var(--gate-view-height) / 4), 58px); }
     .rgb-slots-wrap.is-error { animation: hueRgbShake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
     .rgb-slots-wrap.is-error .rgb-slot { color: #e11d48; }
     .rgb-slots-wrap.is-error .rgb-slot::after { height: 2.5px; background: rgba(244, 63, 94, 0.85); box-shadow: 0 0 16px rgba(244, 63, 94, 0.38); }
@@ -3037,6 +3052,42 @@ def build_play_runtime_js():
       let prevValue = "";
       let isMemoryView = false;
 
+      const viewport = window.visualViewport;
+      let gateViewportFrame = 0;
+      let gateWidth = window.innerWidth;
+      let restingHeight = window.innerHeight;
+
+      function updateGateViewport() {{
+        gateViewportFrame = 0;
+        if (gateWidth !== window.innerWidth) {{
+          gateWidth = window.innerWidth;
+          restingHeight = window.innerHeight;
+        }}
+        const height = viewport ? viewport.height : window.innerHeight;
+        const editing = document.activeElement === passInput;
+        const wasCompact = gateEl.classList.contains("is-keyboard-open");
+        if (!editing && !wasCompact) restingHeight = window.innerHeight;
+        const occluded = Math.max(restingHeight, window.innerHeight) - height > 100;
+        const compact = (editing || wasCompact) && occluded && (!viewport || Math.abs(viewport.scale - 1) < 0.02);
+        if (compact) {{
+          gateEl.style.setProperty("--gate-view-height", height + "px");
+          gateEl.style.setProperty("--gate-view-top", (viewport ? viewport.offsetTop : 0) + "px");
+        }}
+        gateEl.classList.toggle("is-keyboard-open", compact);
+      }}
+
+      function scheduleGateViewport() {{
+        if (!gateViewportFrame) gateViewportFrame = requestAnimationFrame(updateGateViewport);
+      }}
+
+      const gateViewportEvents = [
+        [window, "resize"], [passInput, "focus"], [passInput, "blur"],
+        [viewport, "resize"], [viewport, "scroll"]
+      ];
+      if (navigator.maxTouchPoints || matchMedia("(any-pointer: coarse)").matches) {{
+        gateViewportEvents.forEach(([target, type]) => target?.addEventListener(type, scheduleGateViewport));
+      }}
+
       function ensureGateEntered() {{
         if (gateEl && !gateEl.classList.contains("is-entered")) {{
           gateEl.classList.add("is-entered");
@@ -3101,6 +3152,8 @@ def build_play_runtime_js():
       function completeUnlock() {{
         if (unlockedDone) return;
         unlockedDone = true;
+        gateViewportEvents.forEach(([target, type]) => target?.removeEventListener(type, scheduleGateViewport));
+        cancelAnimationFrame(gateViewportFrame);
         const unlockStartTs = performance.now();
         try {{ localStorage.setItem(STORAGE_KEY, "1"); }} catch (e) {{}}
         if (slotsWrap) slotsWrap.classList.add("is-fused");
@@ -3167,7 +3220,7 @@ def build_play_runtime_js():
           if (passInput) {{
             passInput.style.pointerEvents = "auto";
             passInput.value = "";
-            setTimeout(function () {{ passInput.focus(); }}, 40);
+            setTimeout(function () {{ passInput.focus({{ preventScroll: true }}); }}, 40);
           }}
           if (memActionsEl) memActionsEl.classList.add("hidden");
           if (slotsWrap) slotsWrap.style.cursor = "text";
@@ -3203,7 +3256,7 @@ def build_play_runtime_js():
                 passInput.value = "";
                 prevValue = "";
                 renderSlots("", -1);
-                passInput.focus();
+                passInput.focus({{ preventScroll: true }});
               }}, 550);
             }}
           }}
@@ -3216,7 +3269,7 @@ def build_play_runtime_js():
           if (isMemoryView) {{
             completeUnlock();
           }} else {{
-            passInput.focus();
+            passInput.focus({{ preventScroll: true }});
           }}
         }});
       }}
