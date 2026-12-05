@@ -99,25 +99,29 @@
     const reduced = reduce.matches;
     const spread = spreadFrom + (spreadTo - spreadFrom) * mix;
     const warmth = warmthFrom + (warmthTo - warmthFrom) * mix;
-    const shade = (cue === 'void' ? mix : previousCue === 'void' ? 1 - mix : 0) * .20;
-    const pulse = reduced ? .05 * Math.sin(time * .24) : bass * .22;
-    const drift = reduced ? 0 : Math.sin(time * .38) * .11;
-    const centre = width * (.45 + drift);
-    const horizon = height * (.50 + drift * .55);
-    const wide = width * (.48 + spread * .47 + pulse);
-    ctx.fillStyle = '#fcf9f9';
+    const shade = (cue === 'void' ? mix : previousCue === 'void' ? 1 - mix : 0) * .36;
+    const pulse = reduced ? .045 * Math.sin(time * .24) : bass * .34;
+    const sweep = reduced ? 0 : Math.sin(time * .76) * .27;
+    const lift = reduced ? 0 : Math.sin(time * .59 + .65) * .14;
+    const wide = width * (.61 + spread * .39 + pulse);
+    const tint = ctx.createLinearGradient(0, 0, width, height);
+    tint.addColorStop(0, '#e8b6d2');
+    tint.addColorStop(.51, '#f8e3ed');
+    tint.addColorStop(1, '#cbb8e5');
+    ctx.fillStyle = tint;
     ctx.fillRect(0, 0, width, height);
-    glassLayer(ctx, centre - width * .29, horizon - height * .30, wide, height * .56,
-      -.35, '214,167,191', .26 + warmth * .20);
-    glassLayer(ctx, centre + width * .29, horizon + height * .04, wide, height * .54,
-      -.54, '194,191,221', .28 + (1 - warmth) * .20);
-    glassLayer(ctx, centre - width * .13, horizon + height * .23, wide, height * .39,
-      -.65, '225,133,144', .14 + warmth * .28 + pulse * .21);
-    glassLayer(ctx, centre + width * .20, horizon - height * .16, wide * .83, height * .22,
-      -.54 + drift, '255,255,255', .58 + pulse * .32);
-    glassLayer(ctx, centre + width * .13, horizon + height * .24, wide * .91, height * .13,
-      -.66 - drift, '255,242,235', .43 + warmth * .22);
-    if (shade > 0) glassLayer(ctx, centre, horizon, wide * .62, height * .26, -.35, '124,105,151', shade);
+    glassLayer(ctx, width * (.18 + sweep), height * (.23 + lift), wide, height * .57,
+      -.45, '192,70,123', .54 + warmth * .26);
+    glassLayer(ctx, width * (.84 - sweep), height * (.43 - lift), wide, height * .59,
+      -.56, '111,91,179', .49 + (1 - warmth) * .22);
+    glassLayer(ctx, width * (.36 - sweep * .80), height * (.82 - lift * .48), wide, height * .42,
+      -.64, '218,85,113', .35 + warmth * .37 + pulse * .23);
+    glassLayer(ctx, width * (.40 - sweep), height * (.22 - lift), wide * 1.08, height * .15,
+      -.56 + sweep, '255,251,249', .46 + pulse * .24);
+    glassLayer(ctx, width * (.69 + sweep), height * (.69 + lift), wide, height * .19,
+      -.62 - sweep, '255,234,224', .51 + warmth * .20);
+    if (shade > 0) glassLayer(ctx, width * (.48 + sweep), height * (.46 + lift),
+      wide * .68, height * .32, -.35, '94,68,124', shade);
   }
   function tickPrism(now, bass, mobile) {
     if (!playbackIdle() || window.__hueCurrentTrack?.num !== '01') { stopPrism(); return; }
