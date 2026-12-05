@@ -213,7 +213,20 @@ def main():
             c.eval_js(f'window.loadTrack({original}, false)')
         if label == 'mobile':
             c.eval_js('window.__volumeFrames=[]')
+        c.eval_js("""window.__volumeTestCalls=[];
+            window.__originalVolumeSetter=window.__hueSetVolume;
+            window.__hueSetVolume=level=>{window.__volumeTestCalls.push(level);window.__originalVolumeSetter(level);};""")
         click('#btnPlayerVolume')
+        assert c.eval_js("!hueVolumePanel.hidden && playerVolumeSlider.value==='0' && btnPlayerVolume.getAttribute('aria-label')==='恢復音量' && !btnPlayerVolume.querySelector('[data-mute]').hasAttribute('hidden') && audioPlayer.paused")
+        if label == 'mobile':
+            wait_expr("getComputedStyle(hueVolumeControl.querySelector('.hue-volume-fill')).opacity==='0'")
+            v.save_shot(c, str(out), label + '_volume_muted.png')
+        click('#btnPlayerVolume')
+        assert c.eval_js("!hueVolumePanel.hidden && playerVolumeSlider.value==='42' && btnPlayerVolume.getAttribute('aria-label')==='靜音' && audioPlayer.paused")
+        assert c.eval_js('window.__volumeTestCalls') == [0, 0.42]
+        c.eval_js('window.__hueSetVolume=window.__originalVolumeSetter')
+        for kind in ('keyDown', 'keyUp'):
+            c.call('Input.dispatchKeyEvent', {'type': kind, 'key': 'Escape', 'code': 'Escape', 'windowsVirtualKeyCode': 27})
         wait_expr(f'hueVolumePanel.hidden && {glass_bounds}.height===28')
         assert c.eval_js(glass_bounds) == closed
         if label == 'mobile':

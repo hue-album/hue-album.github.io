@@ -53,6 +53,9 @@
   const button = control.querySelector('button');
   const panel = control.querySelector('#hueVolumePanel');
   const slider = panel.querySelector('input');
+  const soundIcon = button.querySelector('[data-sound]');
+  const muteIcon = button.querySelector('[data-mute]');
+  let lastAudiblePercent = Number(slider.value);
   function syncColor(track) {
     control.style.setProperty('--volume-color', track?.color || '#e40012');
   }
@@ -61,32 +64,41 @@
   function setOpen(open) {
     panel.hidden = !open;
     button.setAttribute('aria-expanded', String(open));
+    syncButtonLabel();
   }
-  button.addEventListener('click', () => {
-    setOpen(panel.hidden);
-    if (!panel.hidden) {
-      window.__setMusicViewShelfOpen?.(false);
-      slider.focus({preventScroll:true});
-    }
-  });
-  slider.addEventListener('input', () => {
-    const level = Number(slider.value) / 100;
-    const percent = slider.value + '%';
+  function syncButtonLabel() {
+    button.setAttribute('aria-label', panel.hidden ? '音量' : slider.value === '0' ? '恢復音量' : '靜音');
+  }
+  function applyVolume() {
+    const percent = Number(slider.value);
+    const level = percent / 100;
+    if (percent > 0) lastAudiblePercent = percent;
     window.__hueSetVolume(level);
-    slider.setAttribute('aria-valuetext', percent);
+    slider.setAttribute('aria-valuetext', `${percent}%`);
     control.style.setProperty('--volume-level', level);
     control.toggleAttribute('data-empty', level === 0);
-    control.querySelector('[data-sound]').toggleAttribute('hidden', level === 0);
-    control.querySelector('[data-mute]').toggleAttribute('hidden', level !== 0);
+    soundIcon.toggleAttribute('hidden', level === 0);
+    muteIcon.toggleAttribute('hidden', level !== 0);
+    syncButtonLabel();
+  }
+  button.addEventListener('click', () => {
+    if (panel.hidden) {
+      setOpen(true);
+      window.__setMusicViewShelfOpen?.(false);
+      slider.focus({preventScroll:true});
+    } else {
+      slider.value = slider.value === '0' ? lastAudiblePercent : 0;
+      applyVolume();
+    }
   });
+  slider.addEventListener('input', applyVolume);
   document.addEventListener('pointerdown', e => {
     if (!panel.hidden && !control.contains(e.target)) setOpen(false);
   });
-  window.addEventListener('keydown', e => {
-    if (e.key !== 'Escape' || panel.hidden) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
+  window.__hueDismissVolume = () => {
+    if (panel.hidden) return false;
     setOpen(false);
     button.focus({preventScroll:true});
-  }, true);
+    return true;
+  };
 })();

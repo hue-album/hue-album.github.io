@@ -4936,7 +4936,15 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     assert head_close in html
     with open(os.path.join(os.path.dirname(__file__), "screensaver.css"), encoding="utf-8-sig") as f:
         saver_css = f.read()
-    saver_key_guard = '<script>["keydown","keyup"].forEach(type=>window.addEventListener(type,e=>{if(window.__hueFullscreenKeyGuard&&window.__hueFullscreenKeyGuard(e))return;if(window.__hueScreensaver)window.__hueScreensaver.wakeKey(e);},true));</script>'
+    saver_key_guard = """<script>
+    ["keydown","keyup"].forEach(type=>window.addEventListener(type,e=>{
+      if(window.__hueFullscreenKeyGuard?.(e))return;
+      window.__hueScreensaver?.wakeKey(e);
+      if(!e.defaultPrevented&&type==="keydown"&&e.key==="Escape"&&window.__hueDismissVolume?.()){
+        e.preventDefault();e.stopImmediatePropagation();
+      }
+    },true));
+    </script>"""
     play_css = "\n".join(
         line for line in map(str.strip, build_head_css().splitlines())
         if line and not re.fullmatch(r"/\*.*?\*/", line)

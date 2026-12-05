@@ -2217,7 +2217,15 @@ body.hue-prism-layer #canvasContainer > canvas:not(#huePrismVisual) {
   body.hue-idle-ui .hue-saver-control { transition: opacity .2s ease, visibility 0s linear .2s !important; }
 }
 </style>
-<script>["keydown","keyup"].forEach(type=>window.addEventListener(type,e=>{if(window.__hueFullscreenKeyGuard&&window.__hueFullscreenKeyGuard(e))return;if(window.__hueScreensaver)window.__hueScreensaver.wakeKey(e);},true));</script>
+<script>
+    ["keydown","keyup"].forEach(type=>window.addEventListener(type,e=>{
+      if(window.__hueFullscreenKeyGuard?.(e))return;
+      window.__hueScreensaver?.wakeKey(e);
+      if(!e.defaultPrevented&&type==="keydown"&&e.key==="Escape"&&window.__hueDismissVolume?.()){
+        e.preventDefault();e.stopImmediatePropagation();
+      }
+    },true));
+    </script>
 <style id="hueGuideStyles">html body button:focus-visible,
 html body input:focus-visible,
 html body #btnPlayerToggleTracks:focus-visible {
@@ -2227,7 +2235,7 @@ html body #btnPlayerToggleTracks:focus-visible {
 }
 #dotShuffleActive, #dotRepeatActive { visibility: hidden; }
 </style>
-<script defer src="assets/play-ui-2691187c88c9.js"></script>
+<script defer src="assets/play-ui-97e5f4192205.js"></script>
 </head>
 <body class="gate-locked h-[100dvh] w-screen overflow-hidden flex flex-col bg-white text-slate-100 select-none">
 
