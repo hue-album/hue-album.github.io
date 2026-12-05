@@ -166,6 +166,9 @@ def main():
                         introBeatRays.push(Math.max(0, ...beatRays));
                     }
                     const entries = introLevels.map(ray => ray.x / canvas.width);
+                    const quietEntries = [];
+                    for (let time = 218; time <= 221; time += .125)
+                        quietEntries.push(draw(time, false)[0].x / canvas.width);
                     const accentsVisible = introBeatRays.filter(opacity => opacity > .35).length;
                     const accentsHidden = introBeatRays.filter(opacity => opacity === 0).length;
                     introLevels.sort((a, b) => a.width - b.width);
@@ -173,7 +176,8 @@ def main():
                         introLevels[0], introLevels.at(-1), {
                             frames: introGlints.length, left: Math.min(...introGlints) / canvas.width,
                             right: Math.max(...introGlints) / canvas.width, maxChroma, darkest,
-                            entryTravel: Math.max(...entries) - Math.min(...entries), accentsVisible, accentsHidden
+                            entryTravel: Math.max(...entries) - Math.min(...entries),
+                            quietTravel: Math.max(...quietEntries) - Math.min(...quietEntries), accentsVisible, accentsHidden
                         }];
                 } finally {
                     HUE_MORE_BASS_EVENTS.push(...saved);
@@ -193,7 +197,7 @@ def main():
             assert glints['right'] - glints['left'] >= .22, glints
             # Check visible separation between the subtle warm and cool rays.
             assert 10 <= glints['maxChroma'] <= 24 and glints['darkest'] < 230, glints
-            assert glints['entryTravel'] >= .23, glints
+            assert glints['entryTravel'] >= .32 and glints['quietTravel'] >= .13, glints
             assert glints['accentsVisible'] >= 4 and glints['accentsHidden'] >= 4, glints
             print('[MORE_MEASURED_BASS_AND_WAVEFORM]', {'beat': normal[0], 'without_beat': baseline[0],
                   'soft_intro': quiet, 'loud_intro': loud, 'traveling_intro_light': glints}, flush=True)

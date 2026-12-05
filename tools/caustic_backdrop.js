@@ -165,7 +165,7 @@ const HUE_MORE_MELODY =
     for (let x = 0; x < canvas.width; x++) {
       const along = x / (canvas.width - 1);
       const taper = soften(along / .073) * (1 - soften((along - .32) / .68));
-      const spread = .10 + .30 * along;
+      const spread = .091 + .28 * along;
       for (let y = 0; y < canvas.height; y++) {
         const across = 2 * y / (canvas.height - 1) - 1;
         const lit = .94 * bell(across / spread);
@@ -231,6 +231,11 @@ const HUE_MORE_MELODY =
     return audioCurveAt(HUE_MORE_MELODY, time) * 2 - 1;
   }
 
+  // Keep the sunbeams moving during sustained notes and gaps between beats.
+  function swayAt(time) {
+    return .79 * Math.sin(time * .86) + .21 * Math.sin(time * .49 + .42);
+  }
+
   function lightEnergyAt(time) {
     const current = envelopeAt(time);
     // Emphasize changes from the recent level so a steady verse visibly breathes too.
@@ -281,8 +286,8 @@ const HUE_MORE_MELODY =
 
   window.__drawHueCaustic = function (ctx, width, height, time, _bass, reduced) {
     textures ??= {
-      shaft: makeShaft(), accent: makeShaft(160, 64, true), mist: fog('cecece'), shadow: fog('989898'),
-      glow: fog('ffffff'), glint: fog('fff8ed', 96)
+      shaft: makeShaft(), accent: makeShaft(160, 64, true), mist: fog('cecece'), shadow: fog('8b8b8b'),
+      glow: fog('ffffff'), glint: fog('fffbf1', 96)
     };
     let index = cues.length - 1;
     while (index > 0 && time < cues[index][0]) index--;
@@ -296,8 +301,8 @@ const HUE_MORE_MELODY =
     const beat = beatAt(time, reduced);
     const energy = lightEnergyAt(time);
     const trailingEnergy = lightEnergyAt(time - .15);
-    const drift = reduced ? 0 : .74 * Math.sin(time * .43) + .26 * Math.sin(time * .91);
-    const flow = reduced ? 0 : .88 * (energy - .5) + .39 * drift;
+    const sway = reduced ? 0 : swayAt(time);
+    const flow = reduced ? 0 : .88 * (energy - .5) + .43 * sway;
     const floorY = height * (window.__huePrismFloor?.() ?? .72);
     const span = Math.min(width, floorY);
     const rays = width < height ? portraitRays : landscapeRays;
@@ -305,10 +310,10 @@ const HUE_MORE_MELODY =
     ctx.fillRect(0, 0, width, height);
 
     drawTexture(ctx, textures.shadow, width * (.47 + flow * .20), floorY * (.19 + flow * .064),
-      width * 1.52, floorY * .86, .34 + opening * .22 + .12 * energy);
+      width * 1.52, floorY * .86, .39 + opening * .23 + .12 * energy);
     drawTexture(ctx, textures.mist, width * (.63 - flow * .16), floorY * (.33 + flow * .08),
       width * 1.31, floorY * .82, .14 + haze * .18 + .11 * trailingEnergy);
-    drawTexture(ctx, textures.glow, width * (.79 + flow * .08 + melody * .17), -floorY * .03,
+    drawTexture(ctx, textures.glow, width * (.79 + flow * .08 + melody * .17 + sway * .17), -floorY * .03,
       width * 1.39, floorY * .72, opening * (.14 + haze * .15 + energy * .17));
 
     for (const [rayIndex, [entry, slope, length, widthRatio, strength, threshold, fan]] of rays.entries()) {
@@ -321,10 +326,11 @@ const HUE_MORE_MELODY =
       const wave = reduced ? mix(.5, level, .43) : level;
       const spread = reduced ? 0 : fan * (.098 * level + .047 * pulse);
       // Keep shallow rays aimed into the canvas even at their widest sweep.
-      const angle = Math.min(Math.PI - .10, Math.atan2(floorY * slope, -width) + drift * .055 + spread);
+      const raySway = reduced ? 0 : swayAt(time - rayIndex * .23);
+      const angle = Math.min(Math.PI - .10, Math.atan2(floorY * slope, -width) + raySway * .091 + spread);
       const originOffset = span * .34;
       const pitch = reduced ? 0 : rayIndex === 0 ? melody : melodyAt(time - delay);
-      const originX = width * (entry + pitch * .21 + flow * .035) - Math.cos(angle) * originOffset;
+      const originX = width * (entry + pitch * .21 + raySway * (.18 + .028 * pulse) + flow * .035) - Math.cos(angle) * originOffset;
       const originY = -Math.sin(angle) * originOffset;
       const shaftLength = Math.hypot(width, floorY * slope) * length * reach * (.56 + .61 * wave + .17 * pulse) + originOffset;
       const shaftWidth = span * widthRatio * (.31 + opening * .17 + wave * 1.01 + pulse * .79);
@@ -342,7 +348,7 @@ const HUE_MORE_MELODY =
           const visibleLength = Math.max(0, endDistance - entryDistance);
           const center = entryDistance + visibleLength * (.13 + .70 * travel.progress);
           drawTexture(ctx, textures.glint, center, 0, visibleLength * (.47 + wave * .24),
-            shaftWidth * (.26 + wave * .18), travel.opacity * presence * (.54 + pulse * .18));
+            shaftWidth * (.26 + wave * .18), travel.opacity * presence * (.65 + pulse * .17));
         }
       }
       ctx.restore();
