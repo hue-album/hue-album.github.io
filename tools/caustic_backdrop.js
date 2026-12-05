@@ -41,6 +41,30 @@ const HUE_MORE_BASS_EVENTS = [
     [21445,65], [21523,68], [21554,48], [21585,44], [21618,48]
 ];
 
+// Continuous RMS envelope from audio/01.mp3: 8 samples/s, centered 250 ms windows,
+// 95–3400 Hz band, -47 to -15 dBFS quantized into 64 ordered levels.
+const HUE_MORE_ENVELOPE =
+  '000000000000004adaYVXYWWYZXWYYWYYZYWYaaZXXXYYZZYXXXYZZYXYYYXWXXXYYYXWXYYXXXXYZYZYXXYZZYXXYYYYZZY' +
+  'ddabZhkeaZbeecYYlmabdecYYXklZZadfcZZkleacfdZYXjkbZZbcdcYckjZYdljddaegihgklnoqsrprqoqpqrutqqpootu' +
+  'pttqqrtrrrrruvssrqvvrruvuupqqppovvppqqssqruvsrtusqrruvrqponuwtsvwtyzvrqpqvurqrsuurrutqquvtrrrvvs' +
+  'srrrttrrutturrqrrqvvqppqtusstvtsttsrrruvsutrruuruuqqpqroligmnfaZgkhZTklYUbhifefmnhcYgibRSkmcUVhm' +
+  'mjhmngYZffedVRlmZabilieanpkjknomigooecchlmlknngacghhfWhlgbZfnnghkpqhbchjfVQkmdXZfhdfgmpkfjmkdegl' +
+  'mfghhkkgXfooonfimnjfnpjedhgbbaZZYZabaYYZYabZYYZaaZajmmjfmqonkknmkgjpqomidaYYYZYaakqqqprrooopqsts' +
+  'tuuuvwvsponvywvvyxstwyzywuxytsvxxwvuxwqtvxyyvvyxsxzxtrqpuyzzzzz--xsxzwvvvwwsqy---z---yvxyvwvvyyw' +
+  'vxxutuxyyxwvwwtuuwxxwtxzwuuvwxxwyzwxyxutsrw-ywxyz-zwtyyvvvvutsty_-yz---yvxzyyyyusqqvwrrsrqqpruur' +
+  'qrtsssssuussrqvvrquvuurrrqrquvqqststsswxsqrsssssuurrrpowwqttvxxututtstpfeilmlmorroonprsrsuupghkl' +
+  'ihjqtssroprtrorronpqppqqsrnqoptrqqstssrrvwtqttqsroqrtuutojggklnnpsronoqsssuvtmihmmkinuvsssrpnsuu' +
+  'tpmnssnrvxxvuuuvvvupruwxvvxyxtuxyxtspgdbZbaZaaaYYaZZZZZZbcbZZhllnllqqonqttrnprpomkigecaXXaabqvup' +
+  'glnnopqrtuvvvvwwxwrpowywvvyxuuwy-zxwwyvttvyxvvxywtwzzzxvuwvuxwuusqry-zzzz--yvxzxvwxwvsqwz---z-_-' +
+  'xwzyyzyyyxwxyvuxz--yxvwxuuuwywvsvxwuxyzxvwxzyxzwtutrvzzxxy--zytxzwxxvvussy-zzz-__yvy-yyzzzzywyxu' +
+  'rrsppqrvvustwusssttssrqpvvrrtuqprrqqpquvtsqpqqqqtvsrvurrttuurrsrrvvtruvstuuttsrvvrstrrstruwursut' +
+  'rrruvrssrqtussvvvvrrrqruusuurruusruurrrrvxvsvvrqstrrtuty-ywusobQ4YZQXdebXYTOUWaXXcaQFIZZTadebYUO' +
+  'QOYaTWSCFEYdZRXaTF0002JQPQPF00quruutuwyzyz-yy-zxxwzzttxzz_-xvxzwuux-ywwyxttwyzyvuxywyxvtrqquyzzz' +
+  'zz_-vvyzxvwvwvrqx--z-__--z-_-zwwwttswxstwxy-zwvwvrtwwxxurwwuvxzzywvz-zyxwxxtrx_zwy--_zwwzyzzxywt' +
+  'rx_-z_-zzz-z____--zyyyxvqprrrrolrrjiloooppuupopssqnlrrmmnqwyxywwvrqrrrqomrsnnopnmoouvpoonsttuwwt' +
+  'z_--wmaB000000000000000000000000000000000000';
+const HUE_MORE_ENVELOPE_LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_';
+
 (() => {
   'use strict';
 
@@ -60,18 +84,18 @@ const HUE_MORE_BASS_EVENTS = [
     [201.67, 'embrace', .75, .88, .87, 5],
     [207, 'afterglow', .18, .57, .80, 11],
   ];
-  // Where each ray crosses the top edge, slope, length, width, opacity and opening threshold.
+  // Top entry, slope, length, width, opacity, opening threshold and fan direction.
   const landscapeRays = [
-    [.87, .48, 1.15, .35, .91, 0],
-    [.73, .44, .95, .22, .71, .27],
-    [1.02, .60, 1.06, .29, .64, .35],
-    [.59, .39, .79, .16, .52, .42],
-    [1.17, .69, 1.11, .20, .48, .48],
+    [.87, .50, 1.32, .44, .96, 0, -.3],
+    [.69, .38, 1.10, .29, .77, .27, .8],
+    [1.07, .70, 1.24, .38, .73, .35, -.8],
+    [.50, .33, .97, .22, .60, .42, 1],
+    [1.23, .76, 1.28, .27, .57, .48, -1],
   ];
   const portraitRays = [
-    [.84, .27, 1.21, .39, .93, 0],
-    [.63, .23, .91, .24, .74, .28],
-    [1.03, .36, 1.14, .29, .70, .41],
+    [.84, .29, 1.40, .49, .97, 0, -.3],
+    [.55, .22, 1.06, .32, .81, .28, .9],
+    [1.10, .43, 1.27, .39, .78, .41, -.9],
   ];
   const clamp = value => Math.max(0, Math.min(1, value));
   const soften = value => {
@@ -153,6 +177,15 @@ const HUE_MORE_BASS_EVENTS = [
     return response * (reduced ? .39 : 1);
   }
 
+  function envelopeAt(time) {
+    const sample = Math.max(0, Math.min(HUE_MORE_ENVELOPE.length - 1, time * 8));
+    const index = Math.floor(sample);
+    const next = Math.min(index + 1, HUE_MORE_ENVELOPE.length - 1);
+    const level = mix(HUE_MORE_ENVELOPE_LEVELS.indexOf(HUE_MORE_ENVELOPE[index]),
+      HUE_MORE_ENVELOPE_LEVELS.indexOf(HUE_MORE_ENVELOPE[next]), sample - index);
+    return clamp((level - 16) / 47);
+  }
+
   window.__drawHueCaustic = function (ctx, width, height, time, _bass, reduced) {
     textures ??= {shaft: makeShaft(), rose: fog('c59ba9'), shadow: fog('a6a1b4'), glow: fog('f9dcc0')};
     let index = cues.length - 1;
@@ -165,34 +198,42 @@ const HUE_MORE_BASS_EVENTS = [
     const tint = mix(tintFrom, tintTo, blend);
     const beat = beatAt(time, reduced);
     const echo = beatAt(time - .075, reduced);
-    const drift = reduced ? 0 : Math.sin(time * .34);
+    const energy = envelopeAt(time);
+    const trailingEnergy = envelopeAt(time - .15);
+    const drift = reduced ? 0 : .74 * Math.sin(time * .43) + .26 * Math.sin(time * .91);
+    const flow = reduced ? 0 : .65 * (energy - .5) + .35 * drift;
     const floorY = height * (window.__huePrismFloor?.() ?? .72);
     const span = Math.min(width, floorY);
     const rays = width < height ? portraitRays : landscapeRays;
     ctx.fillStyle = '#fcfafb';
     ctx.fillRect(0, 0, width, height);
 
-    drawTexture(ctx, textures.shadow, width * (.47 + drift * .035), floorY * .17,
-      width * 1.48, floorY * .84, .31 + opening * .20);
-    drawTexture(ctx, textures.rose, width * (.63 - drift * .027), floorY * .30,
-      width * 1.11, floorY * .77, .17 + tint * .13);
-    drawTexture(ctx, textures.glow, width * .79, -floorY * .03,
-      width * 1.18, floorY * .58, opening * (.17 + tint * .29));
+    drawTexture(ctx, textures.shadow, width * (.47 + flow * .15), floorY * (.17 + flow * .045),
+      width * 1.52, floorY * .89, .31 + opening * .19 + .07 * energy);
+    drawTexture(ctx, textures.rose, width * (.63 - flow * .13), floorY * (.31 + flow * .06),
+      width * 1.24, floorY * .81, .16 + tint * .16 + .10 * trailingEnergy);
+    drawTexture(ctx, textures.glow, width * (.79 + flow * .08), -floorY * .03,
+      width * 1.34, floorY * .66, opening * (.15 + tint * .24 + energy * .13));
 
-    for (const [rayIndex, [entry, slope, length, widthRatio, strength, threshold]] of rays.entries()) {
+    for (const [rayIndex, [entry, slope, length, widthRatio, strength, threshold, fan]] of rays.entries()) {
       const presence = soften((opening - threshold) / .29);
       if (presence <= .01) continue;
       const pulse = rayIndex === 0 ? beat : echo;
-      const angle = Math.atan2(floorY * slope, -width) + drift * (.021 + rayIndex * .002);
+      // The recorded volume moves the rays between bass hits, with a short delay on their neighbors.
+      const level = rayIndex === 0 ? energy : trailingEnergy;
+      const wave = reduced ? mix(.5, level, .43) : level;
+      const spread = reduced ? 0 : fan * (.05 * level + .035 * pulse);
+      // Keep shallow rays aimed into the canvas even at their widest sweep.
+      const angle = Math.min(Math.PI - .10, Math.atan2(floorY * slope, -width) + drift * .048 + spread);
       const originOffset = span * .34;
-      const originX = width * entry - Math.cos(angle) * originOffset;
+      const originX = width * (entry + flow * .035) - Math.cos(angle) * originOffset;
       const originY = -Math.sin(angle) * originOffset;
-      const shaftLength = Math.hypot(width, floorY * slope) * length * reach + originOffset;
-      const shaftWidth = span * widthRatio * (.81 + opening * .19 + pulse * .34);
+      const shaftLength = Math.hypot(width, floorY * slope) * length * reach * (.83 + .23 * wave + .12 * pulse) + originOffset;
+      const shaftWidth = span * widthRatio * (.58 + opening * .17 + wave * .45 + pulse * .57);
       ctx.save();
       ctx.translate(originX, originY);
       ctx.rotate(angle);
-      ctx.globalAlpha = strength * presence * clamp(.52 + opening * .38 + pulse * .18);
+      ctx.globalAlpha = strength * presence * clamp(.36 + opening * .24 + wave * .25 + pulse * .26);
       ctx.drawImage(textures.shaft, 0, -shaftWidth / 2, shaftLength, shaftWidth);
       ctx.restore();
     }

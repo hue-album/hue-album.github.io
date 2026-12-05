@@ -109,7 +109,7 @@ def main():
                 while state()['prismCue'] != cue or abs(c.eval_js('audioPlayer.currentTime') - position) > 2:
                     assert time.monotonic() < deadline, (cue, state())
                     time.sleep(.1)
-                if cue in ('mist', 'wake', 'ember', 'return'):
+                if cue in ('mist', 'wake', 'reach', 'ember', 'return'):
                     v.save_shot(c, str(out), label + '_' + cue + '.png')
             response = c.eval_js("""(() => {
                 const canvas = document.createElement('canvas');
@@ -123,7 +123,7 @@ def main():
                 ctx.drawImage = function(img, x, y, width, height) {
                     if (img.width === 256 && img.height === 96) {
                         const transform = this.getTransform();
-                        rays.push({width: height, alpha: this.globalAlpha, x: transform.e, y: transform.f,
+                        rays.push({width: height, reach: width, alpha: this.globalAlpha, x: transform.e, y: transform.f,
                             dx: transform.a, dy: transform.b});
                     }
                     return drawImage.call(this, img, x, y, width, height);
@@ -142,18 +142,31 @@ def main():
                 canvas.width = 224; canvas.height = 380;
                 const saved = HUE_MORE_BASS_EVENTS.splice(0);
                 try {
-                    return [normal, reduced, draw(time, false), intro, ember, desktop];
+                    const baseline = draw(time, false);
+                    const reducedBaseline = draw(time, true);
+                    // Isolate the continuous waveform in the intro by removing all bass events.
+                    const introLevels = [];
+                    for (let centisecond = 2000; centisecond < 4000; centisecond += 25)
+                        introLevels.push(draw(centisecond / 100, false)[0]);
+                    introLevels.sort((a, b) => a.width - b.width);
+                    return [normal, reduced, baseline, reducedBaseline, intro, ember, desktop,
+                        introLevels[0], introLevels.at(-1)];
                 } finally {
                     HUE_MORE_BASS_EVENTS.push(...saved);
                 }
             })()""")
-            normal, reduced, baseline, intro, ember, desktop = response
+            normal, reduced, baseline, reduced_baseline, intro, ember, desktop, quiet, loud = response
             assert len(intro) == len(normal) == 3 and len(desktop) == 5 and len(ember) == 1, response
             for ray in intro + normal + desktop + ember:
                 assert ray['y'] < 0 and ray['x'] > 0 and ray['dx'] < 0 and ray['dy'] > 0, ray
-            assert baseline[0]['width'] < reduced[0]['width'] < normal[0]['width'], response
-            assert baseline[0]['alpha'] < reduced[0]['alpha'] < normal[0]['alpha'], response
-            print('[MORE_MEASURED_BASS_CHANGES_SHAFT]', [r[0] for r in (normal, reduced, baseline)], flush=True)
+            for dimension in ('width', 'alpha', 'reach'):
+                assert reduced[0][dimension] > reduced_baseline[0][dimension], response
+                assert normal[0][dimension] - baseline[0][dimension] > reduced[0][dimension] - reduced_baseline[0][dimension], response
+            assert normal[0]['width'] > baseline[0]['width'] * 1.27, response
+            assert loud['width'] > quiet['width'] * 1.10 and loud['reach'] > quiet['reach'] * 1.04, (quiet, loud)
+            assert loud['alpha'] > quiet['alpha'] + .04, (quiet, loud)
+            print('[MORE_MEASURED_BASS_AND_WAVEFORM]', {'beat': normal[0], 'without_beat': baseline[0],
+                  'soft_intro': quiet, 'loud_intro': loud}, flush=True)
         if label == 'mobile_iris':
             for position, cue in ((53, 'distance'), (90, 'field'), (172, 'thorn'), (212, 'absence'), (343, 'garden')):
                 c.eval_js(f'window.__huePlayControls.seekToTime({position})')
