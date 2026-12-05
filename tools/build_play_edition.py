@@ -3618,7 +3618,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
       window.__hueWakeUntil = performance.now() + 2600;
       let __animateRafId = null;
       function __scheduleAnimate() {
-        if (__animateRafId !== null) return;
+        if (__animateRafId !== null || document.body.classList.contains('hue-prism-active')) return;
         __animateRafId = requestAnimationFrame(animate);
       }
       window.__sleepHue3D = function() {
@@ -4804,7 +4804,12 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
 
     saver_tick = "window.tickSpatialLyrics(nowSec, bassVal);\n        }\n      };"
     assert html.count(saver_tick) == 1
-    html = html.replace(saver_tick, "window.tickSpatialLyrics(nowSec, bassVal);\n        }\n        if (window.__hueScreensaver) window.__hueScreensaver.tick(nowSec, playing, bassVal);\n      };", 1)
+    html = html.replace(saver_tick, "window.tickSpatialLyrics(nowSec, bassVal);\n        }\n        if (window.__hueScreensaver) window.__hueScreensaver.tick(nowSec, playing, bassVal, spectrum);\n      };", 1)
+    sway_signature = "window.tickMusicTrackSway = function (nowSec, playing, audioBass)"
+    sway_call = "window.tickMusicTrackSway(now / 1000, isPlaying, smoothedBass);"
+    assert html.count(sway_signature) == html.count(sway_call) == 1
+    html = html.replace(sway_signature, "window.tickMusicTrackSway = function (nowSec, playing, audioBass, spectrum)", 1)
+    html = html.replace(sway_call, "window.tickMusicTrackSway(now / 1000, isPlaying, smoothedBass, usingRealAudio ? freqBins : null);", 1)
 
     # 非同步載入 <img> 貼圖完成後主動喚醒 3D 渲染
     draw_img_anchor = "ctx.drawImage(el, 0, 0, c.width, c.height);"
@@ -4849,7 +4854,8 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     html = html.replace(header_anchor, header_anchor.replace('<div ', '<div id="albumTrackHeader" '), 1)
     with open(os.path.join(os.path.dirname(__file__), "screensaver_runtime.js"), encoding="utf-8-sig") as f:
         saver_js = f.read()
-    html = html.replace(body_close, build_controls_html(html) + "\n" + build_play_runtime_js() + '\n<script id="hueScreensaverRuntime">' + saver_js + "</script>\n</body>", 1)
+    prism_canvas = '<canvas id="huePrismVisual" width="1" height="1" aria-hidden="true"></canvas>'
+    html = html.replace(body_close, build_controls_html(html) + "\n" + build_play_runtime_js() + '\n' + prism_canvas + '\n<script id="hueScreensaverRuntime">' + saver_js + "</script>\n</body>", 1)
 
     home_mode_paths = {
         "unfold": "M8 5h8v14H8zM8 5 2.5 8v8l5.5 3m8-14 5.5 3v8L16 19",

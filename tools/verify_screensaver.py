@@ -98,10 +98,28 @@ def main():
                             assert sample['active'] and sample['controlsHidden'] and (sample['stage'] == min(3, int(fraction * 4))), (track, fraction, sample)
                             samples.append({'track': track + 1, 'fraction': fraction, 'progress': sample['progress'], 'stage': sample['stage']})
                     (out / 'all-track-stages.json').write_text(json.dumps(samples, indent=2), encoding='utf-8')
+                    assert not state()['prismActive'], 'Prism is only available for track 01'
+                if label == 'mobile':
+                    while state()['idleFor'] < 39000:
+                        time.sleep(0.25)
+                    early_prism = state()
+                    assert not early_prism['prismActive'] or early_prism['idleFor'] >= 40000, early_prism
+                    deadline = time.monotonic() + 8
+                    while not state()['prismActive']:
+                        assert time.monotonic() < deadline, state()
+                        time.sleep(0.1)
+                    assert state()['idleFor'] >= 40000
+                    assert c.eval_js("Math.max(huePrismVisual.width, huePrismVisual.height)") <= 640
+                    audio_time = c.eval_js('audioPlayer.currentTime')
+                    sleep = v.measure_true_sleep(c, 1.2)
+                    assert sleep['frameDelta'] == 0, sleep
+                    assert c.eval_js('audioPlayer.currentTime') > audio_time + 0.4
+                    assert c.eval_js("!audioPlayer.paused && getComputedStyle(huePrismVisual).visibility === 'visible'")
+                    v.save_shot(c, str(out), 'mobile_01_prism.png')
                 c.eval_js('window.__huePlayControls.setPlayingState(false)')
                 time.sleep(0.3)
                 paused = state()
-                assert not paused['active'] and paused['controlsHidden'], paused
+                assert not paused['active'] and not paused['prismActive'] and paused['controlsHidden'], paused
                 t = c.eval_js('window.audioPlayer.currentTime')
                 time.sleep(0.4)
                 assert abs(c.eval_js('window.audioPlayer.currentTime') - t) < 0.05
@@ -148,7 +166,10 @@ def main():
         if c:
             c.close()
         proc.terminate()
-        proc.wait(timeout=10)
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
