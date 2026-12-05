@@ -4808,22 +4808,32 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
 
     render_scene_anchor = "function renderSceneWithOpticalFilters() {"
     assert html.count(render_scene_anchor) == 1
-    html = html.replace(render_scene_anchor, """function renderHuePrismLayer() {
+    html = html.replace(render_scene_anchor, """const prismGroundPoint = new THREE.Vector3();
+      window.__huePrismFloor = function () {
+        prismGroundPoint.set(0, groundGroup.position.y, 0).project(camera);
+        return THREE.MathUtils.clamp((1 - prismGroundPoint.y) * 0.5, 0.47, 0.84);
+      };
+      function renderHuePrismLayer() {
         if (!document.body.classList.contains('hue-prism-layer')) {
           renderSceneWithOpticalFilters();
           return;
         }
         const background = scene.background;
-        const floorVisible = cycloramaMesh.visible;
+        const shadowVisible = shadowMesh.visible;
+        const shadowOpacity = shadowMesh.material.opacity;
         const clearAlpha = renderer.getClearAlpha();
         try {
           scene.background = null;
-          cycloramaMesh.visible = false;
+          if (!shadowVisible && camera.position.y > groundGroup.position.y + 4) {
+            shadowMesh.visible = true;
+            shadowMesh.material.opacity = 0.16 * window.__hueScreensaver.prismOpacity();
+          }
           renderer.setClearAlpha(0);
           renderSceneWithOpticalFilters();
         } finally {
           scene.background = background;
-          cycloramaMesh.visible = floorVisible;
+          shadowMesh.visible = shadowVisible;
+          shadowMesh.material.opacity = shadowOpacity;
           renderer.setClearAlpha(clearAlpha);
         }
       }

@@ -76,6 +76,14 @@ def main():
             assert abs(after['radius'] - before['radius']) > 0.01 or abs(after['theta'] - before['theta']) > 0.001, (before, after)
         assert c.eval_js('audioPlayer.currentTime') > audio_time + 0.4
         assert first_frame != c.eval_js('huePrismVisual.toDataURL()'), 'Backdrop is stationary'
+        floor_pixels = c.eval_js("""(() => {
+            const canvas = document.getElementById('huePrismVisual');
+            const ctx = canvas.getContext('2d');
+            return [.12, .5, .88].map(x => [...ctx.getImageData(
+                Math.floor(canvas.width * x), Math.floor(canvas.height * .92), 1, 1
+            ).data]);
+        })()""")
+        assert all(pixel == [255, 255, 255, 255] for pixel in floor_pixels), floor_pixels
         deadline = time.monotonic() + 8
         while float(c.eval_js('getComputedStyle(huePrismVisual).opacity')) < .99:
             assert time.monotonic() < deadline

@@ -99,29 +99,31 @@
     const reduced = reduce.matches;
     const spread = spreadFrom + (spreadTo - spreadFrom) * mix;
     const warmth = warmthFrom + (warmthTo - warmthFrom) * mix;
-    const shade = (cue === 'void' ? mix : previousCue === 'void' ? 1 - mix : 0) * .36;
-    const pulse = reduced ? .045 * Math.sin(time * .24) : bass * .34;
-    const sweep = reduced ? 0 : Math.sin(time * .76) * .27;
-    const lift = reduced ? 0 : Math.sin(time * .59 + .65) * .14;
-    const wide = width * (.61 + spread * .39 + pulse);
-    const tint = ctx.createLinearGradient(0, 0, width, height);
-    tint.addColorStop(0, '#e8b6d2');
-    tint.addColorStop(.51, '#f8e3ed');
-    tint.addColorStop(1, '#cbb8e5');
-    ctx.fillStyle = tint;
+    const shade = (cue === 'void' ? mix : previousCue === 'void' ? 1 - mix : 0) * .22;
+    const towardCentre = name => name === 'hunger' ? -.19 : name === 'embrace' ? -.13 : .06;
+    const opening = towardCentre(previousCue) + (towardCentre(cue) - towardCentre(previousCue)) * mix;
+    const pulse = reduced ? .035 * Math.sin(time * .24) : bass * .23;
+    const sweep = reduced ? 0 : Math.sin(time * 1.46) * .43;
+    const drift = reduced ? 0 : Math.sin(time * 1.12 + 1.3) * .36;
+    const wide = width * (.43 + spread * .29 + pulse - shade * .46);
+    const floorY = height * (window.__huePrismFloor?.() ?? .72);
+    ctx.fillStyle = '#fffdfd';
     ctx.fillRect(0, 0, width, height);
-    glassLayer(ctx, width * (.18 + sweep), height * (.23 + lift), wide, height * .57,
-      -.45, '192,70,123', .54 + warmth * .26);
-    glassLayer(ctx, width * (.84 - sweep), height * (.43 - lift), wide, height * .59,
-      -.56, '111,91,179', .49 + (1 - warmth) * .22);
-    glassLayer(ctx, width * (.36 - sweep * .80), height * (.82 - lift * .48), wide, height * .42,
-      -.64, '218,85,113', .35 + warmth * .37 + pulse * .23);
-    glassLayer(ctx, width * (.40 - sweep), height * (.22 - lift), wide * 1.08, height * .15,
-      -.56 + sweep, '255,251,249', .46 + pulse * .24);
-    glassLayer(ctx, width * (.69 + sweep), height * (.69 + lift), wide, height * .19,
-      -.62 - sweep, '255,234,224', .51 + warmth * .20);
-    if (shade > 0) glassLayer(ctx, width * (.48 + sweep), height * (.46 + lift),
-      wide * .68, height * .32, -.35, '94,68,124', shade);
+    glassLayer(ctx, width * (.27 - opening + sweep), floorY * (.37 + drift * .28), wide, floorY * .24,
+      -.42, '218,132,167', .29 + warmth * .19 + pulse * .32);
+    glassLayer(ctx, width * (.73 + opening - drift), floorY * (.58 - sweep * .30), wide, floorY * .22,
+      .39, '153,136,208', .28 + (1 - warmth) * .16);
+    glassLayer(ctx, width * (.40 - sweep), floorY * (.25 + drift * .35), wide * .96, floorY * .14,
+      -.55 + shade, '255,255,255', .69);
+    glassLayer(ctx, width * (.62 + drift), floorY * (.72 - sweep * .22),
+      wide * .91, floorY * .13, .34 - shade, '255,223,231', .51);
+    if (shade > 0) glassLayer(ctx, width * (.48 + sweep * .23), floorY * .55,
+      wide * .58, floorY * .28, -.35, '132,113,165', shade);
+    const floor = ctx.createLinearGradient(0, floorY * .71, 0, floorY * .99);
+    floor.addColorStop(0, 'rgba(255,255,255,0)');
+    floor.addColorStop(1, '#ffffff');
+    ctx.fillStyle = floor;
+    ctx.fillRect(0, floorY * .71, width, height);
   }
   function tickPrism(now, bass, mobile) {
     if (!playbackIdle() || window.__hueCurrentTrack?.num !== '01') { stopPrism(); return; }
@@ -234,7 +236,7 @@
     v.targetSpherical.theta=pose.theta;v.targetSpherical.phi=pose.phi;v.targetSpherical.radius=pose.radius;
     window.__musicCamShiftTarget=pose.x;window.__musicCamShiftYTarget=pose.y;
   }
-  window.__hueScreensaver={activity,tick,wakeKey:e=>{if(hidden||eatKey!==null)input(e);},getState:()=>({idleMs:IDLE_MS,idleFor:performance.now()-lastActivity,
+  window.__hueScreensaver={activity,tick,prismOpacity:()=>Number(getComputedStyle(prism).opacity),wakeKey:e=>{if(hidden||eatKey!==null)input(e);},getState:()=>({idleMs:IDLE_MS,idleFor:performance.now()-lastActivity,
     controlsHidden:hidden,active,progress,stage,prismActive,prismCue,reducedMotion:reduce.matches,pose:pose?{...pose}:null})};
   activity();
 })();
