@@ -4,9 +4,15 @@
   const IDLE_MS = 20000, body = document.body;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const prism = document.getElementById('huePrismVisual');
-  const PRISM_DELAY = 20;
-  const spectrum = [[225, 39, 51], [255, 77, 109], [255, 156, 105], [255, 226, 177], [220, 111, 181], [132, 122, 255], [80, 190, 236]];
+  const PRISM_DELAY = 20, PRISM_FADE_MS = 5000;
+  // Cue times follow lyrics/01.lrc: first light, reaching, hunger, darkness, and the final embrace.
+  const cues = [
+    [0, 'glimmer', .28, .22], [43.16, 'light', .50, .36], [73.34, 'reach', .68, .55],
+    [89.26, 'hunger', .87, .72], [104.27, 'void', .32, .48], [132.85, 'reach', .70, .57],
+    [150.73, 'hunger', .88, .76], [175.67, 'reach', .68, .55], [201.67, 'embrace', .79, .86]
+  ];
   let prismContext, prismSince = null, prismFrame = -Infinity, prismActive = false;
+  let prismCue = null, prismFadeTimer = null;
   const selector = 'button,#musicModeBottomBar,#musicTopRightControls,#mobileViewSwitcher,#floatingDock,#playBottomControls,#rgbLightboxBar,#mobileCoverTiltHint';
   let timer = null, lastActivity = performance.now(), hidden = false, active = false;
   let base = null, pose = null, audio = null, lastTick = null, progress = 0, stage = 0;
@@ -59,82 +65,80 @@
     prismSince = null;
     if (!prismActive) return;
     prismActive = false;
+    prismCue = null;
     prismFrame = -Infinity;
     body.classList.remove('hue-prism-active');
-    window.__wakeHue3D?.(1000);
+    prismFadeTimer = setTimeout(() => {
+      body.classList.remove('hue-prism-layer');
+      prismFadeTimer = null;
+      window.__wakeHue3D?.(1000);
+    }, PRISM_FADE_MS);
   }
-  function drawPrism(ctx, width, height, phase, bass, treble, mobile) {
-    const still = reduce.matches;
-    const pivotX = width * ((mobile ? .40 : .48) + (still ? 0 : .07 * Math.sin(phase * .83)));
-    const pivotY = height * (.43 + (still ? 0 : .085 * Math.sin(phase * 1.08)));
-    const length = Math.hypot(width, height) * 1.15;
-    const glow = ctx.createRadialGradient(pivotX, pivotY, 0, pivotX, pivotY, length * .62);
-    glow.addColorStop(0, '#471521');
-    glow.addColorStop(.50, '#190e23');
-    glow.addColorStop(1, '#080913');
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = glow;
+  function glassLayer(ctx, x, y, rx, ry, angle, rgb, opacity) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.scale(rx, ry);
+    const light = ctx.createRadialGradient(-.16, -.14, 0, 0, 0, 1);
+    light.addColorStop(0, `rgba(${rgb},${opacity})`);
+    light.addColorStop(.58, `rgba(${rgb},${opacity * .64})`);
+    light.addColorStop(.82, `rgba(${rgb},${opacity * .32})`);
+    light.addColorStop(1, `rgba(${rgb},0)`);
+    ctx.fillStyle = light;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  }
+  function drawPrism(ctx, width, height, time, bass) {
+    let index = cues.length - 1;
+    while (index > 0 && time < cues[index][0]) index--;
+    const [start, cue, spreadTo, warmthTo] = cues[index];
+    const [, previousCue, spreadFrom, warmthFrom] = cues[Math.max(0, index - 1)];
+    const t = Math.min(1, (time - start) / 5);
+    const mix = t * t * (3 - 2 * t);
+    prismCue = cue;
+    const reduced = reduce.matches;
+    const spread = spreadFrom + (spreadTo - spreadFrom) * mix;
+    const warmth = warmthFrom + (warmthTo - warmthFrom) * mix;
+    const shade = (cue === 'void' ? mix : previousCue === 'void' ? 1 - mix : 0) * .20;
+    const pulse = reduced ? .05 * Math.sin(time * .24) : bass * .22;
+    const drift = reduced ? 0 : Math.sin(time * .38) * .11;
+    const centre = width * (.45 + drift);
+    const horizon = height * (.50 + drift * .55);
+    const wide = width * (.48 + spread * .47 + pulse);
+    ctx.fillStyle = '#fcf9f9';
     ctx.fillRect(0, 0, width, height);
-    ctx.globalCompositeOperation = 'screen';
-    const drift = still ? 0 : Math.sin(phase * 1.35) * .35;
-    const power = still ? .22 + .055 * Math.sin(phase * .45) : Math.min(1, .08 + bass * 1.7);
-    for (const [index, rgb] of spectrum.entries()) {
-      const angle = -.50 + (index - 3) * (.10 + .10 * power) + drift;
-      const pin = Math.max(1, length * (.006 + power * .012));
-      const x = pivotX + Math.cos(angle) * length;
-      const y = pivotY + Math.sin(angle) * length;
-      const light = ctx.createLinearGradient(pivotX, pivotY, x, y);
-      light.addColorStop(0, `rgba(${rgb.join(',')},.09)`);
-      light.addColorStop(.34, `rgba(${rgb.join(',')},${.32 + .38 * power})`);
-      light.addColorStop(1, `rgba(${rgb.join(',')},.03)`);
-      ctx.fillStyle = light;
-      ctx.beginPath();
-      ctx.moveTo(pivotX, pivotY);
-      ctx.lineTo(x - Math.sin(angle) * pin, y + Math.cos(angle) * pin);
-      ctx.lineTo(x + Math.sin(angle) * pin, y - Math.cos(angle) * pin);
-      ctx.fill();
-    }
-    const flare = ctx.createLinearGradient(pivotX - length, pivotY, pivotX, pivotY);
-    flare.addColorStop(0, 'rgba(175,32,60,0)');
-    flare.addColorStop(1, `rgba(255,192,172,${.28 + .30 * power})`);
-    ctx.strokeStyle = flare;
-    ctx.lineWidth = 1 + 2 * power;
-    ctx.beginPath();
-    ctx.moveTo(pivotX - length, pivotY + length * .15);
-    ctx.lineTo(pivotX, pivotY);
-    ctx.stroke();
-    if (!still && treble > .025) {
-      ctx.fillStyle = `rgba(255,221,209,${Math.min(.7, treble * 1.7)})`;
-      for (let i = 0; i < 18; i++) {
-        const reach = (.07 + ((i * 17) % 19) / 50) * width;
-        const spread = ((i * 7) % 23 - 11) * height * .018;
-        ctx.fillRect(pivotX + reach, pivotY + spread + Math.sin(phase * .8 + i) * 5, i % 3 === 0 ? 2 : 1, 1);
-      }
-    }
-    ctx.globalCompositeOperation = 'source-over';
+    glassLayer(ctx, centre - width * .29, horizon - height * .30, wide, height * .56,
+      -.35, '214,167,191', .26 + warmth * .20);
+    glassLayer(ctx, centre + width * .29, horizon + height * .04, wide, height * .54,
+      -.54, '194,191,221', .28 + (1 - warmth) * .20);
+    glassLayer(ctx, centre - width * .13, horizon + height * .23, wide, height * .39,
+      -.65, '225,133,144', .14 + warmth * .28 + pulse * .21);
+    glassLayer(ctx, centre + width * .20, horizon - height * .16, wide * .83, height * .22,
+      -.54 + drift, '255,255,255', .58 + pulse * .32);
+    glassLayer(ctx, centre + width * .13, horizon + height * .24, wide * .91, height * .13,
+      -.66 - drift, '255,242,235', .43 + warmth * .22);
+    if (shade > 0) glassLayer(ctx, centre, horizon, wide * .62, height * .26, -.35, '124,105,151', shade);
   }
-  function tickPrism(now, bass, bins, mobile) {
+  function tickPrism(now, bass, mobile) {
     if (!playbackIdle() || window.__hueCurrentTrack?.num !== '01') { stopPrism(); return; }
     if (prismSince === null) prismSince = now;
     if (now - prismSince < PRISM_DELAY) return;
     if (prismContext === undefined) prismContext = prism.getContext('2d', {alpha:false});
     if (!prismContext) return;
     if (!prismActive) {
-      const scale = Math.min(1, (mobile ? 640 : 960) / Math.max(innerWidth, innerHeight));
+      const scale = Math.min(1, (mobile ? 480 : 960) / Math.max(innerWidth, innerHeight));
       prism.width = Math.round(innerWidth * scale);
       prism.height = Math.round(innerHeight * scale);
     }
-    const interval = reduce.matches ? .125 : mobile ? 1 / 24 : 1 / 30;
+    const interval = reduce.matches ? .125 : mobile ? 1 / 20 : 1 / 30;
     if (now - prismFrame >= interval) {
-      const treble = bins ? (bins[12] + bins[18] + bins[24]) / 765 : 0;
-      drawPrism(prismContext, prism.width, prism.height, audio.currentTime, Math.max(0, Math.min(1, bass || 0)), treble, mobile);
+      drawPrism(prismContext, prism.width, prism.height, audio.currentTime, Math.max(0, Math.min(1, bass || 0)));
       prismFrame = Number.isFinite(prismFrame) ? now - (now - prismFrame) % interval : now;
     }
     if (!prismActive) {
-      window.__drawHuePrismForeground();
+      clearTimeout(prismFadeTimer);
       prismActive = true;
-      body.classList.add('hue-prism-active');
-      window.__sleepHue3D?.();
+      body.classList.add('hue-prism-layer', 'hue-prism-active');
     }
   }
   function reconcile() {
@@ -203,17 +207,16 @@
       radius:t.radius,x:window.__musicCamShiftTarget||0,y:window.__musicCamShiftYTarget||0};
     pose={theta:t.theta,phi:t.phi,radius:t.radius,x:base.x,y:base.y};
   }
-  function tick(now, bass, bins) {
+  function tick(now, bass) {
     attachAudio();
     const mobile=!!window.__isHueMobileDevice || innerWidth<768;
-    tickPrism(now, bass, bins, mobile);
+    tickPrism(now, bass, mobile);
     if (!playbackIdle() || !body.classList.contains('music-mode')) { if (active) stop(false); return; }
     const v=window.hueViewer;
     if (!base || base.track!==window.__hueCurrentTrackIdx || base.view!==window.__mobileMusicView) captureBase(v);
     if (!active) { active=true; body.classList.add('hue-screensaver'); }
     progress=Math.max(0,Math.min(1,(audio.currentTime||0)/Math.max(1,audio.duration||window.__hueCurrentTrack?.duration||1)));
     const p=progress*4; stage=Math.min(3,Math.floor(p));
-    if (prismActive) return;
     const u=p-stage, smooth=u*u*(3-2*u), a=keys[stage], b=keys[stage+1];
     const values=a.map((value,i)=>value+(b[i]-value)*smooth);
     const calm=reduce.matches, gain=calm?0:(mobile?.45:1), ch=window.__musicCurrentChoreo||{}, time=audio.currentTime||0;
@@ -228,6 +231,6 @@
     window.__musicCamShiftTarget=pose.x;window.__musicCamShiftYTarget=pose.y;
   }
   window.__hueScreensaver={activity,tick,wakeKey:e=>{if(hidden||eatKey!==null)input(e);},getState:()=>({idleMs:IDLE_MS,idleFor:performance.now()-lastActivity,
-    controlsHidden:hidden,active,progress,stage,prismActive,reducedMotion:reduce.matches,pose:pose?{...pose}:null})};
+    controlsHidden:hidden,active,progress,stage,prismActive,prismCue,reducedMotion:reduce.matches,pose:pose?{...pose}:null})};
   activity();
 })();

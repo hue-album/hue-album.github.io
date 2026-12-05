@@ -3618,7 +3618,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
       window.__hueWakeUntil = performance.now() + 2600;
       let __animateRafId = null;
       function __scheduleAnimate() {
-        if (__animateRafId !== null || document.body.classList.contains('hue-prism-active')) return;
+        if (__animateRafId !== null) return;
         __animateRafId = requestAnimationFrame(animate);
       }
       window.__sleepHue3D = function() {
@@ -4276,7 +4276,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         }
         if (window.__hueIdleFrames < 25) {
           updateLyricSheetRenderOrders();
-          renderSceneWithOpticalFilters();
+          renderHuePrismLayer();
           if (typeof window.__updateCoverTiltHintVisibility === 'function') {
             window.__updateCoverTiltHintVisibility(false);
           }
@@ -4804,25 +4804,29 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
 
     sway_call = "window.tickMusicTrackSway(now / 1000, isPlaying, smoothedBass);\n        }"
     assert html.count(sway_call) == 1
-    html = html.replace(sway_call, sway_call + "\n        window.__hueScreensaver?.tick(now / 1000, smoothedBass, usingRealAudio ? freqBins : null);", 1)
+    html = html.replace(sway_call, sway_call + "\n        window.__hueScreensaver?.tick(now / 1000, smoothedBass);", 1)
 
     render_scene_anchor = "function renderSceneWithOpticalFilters() {"
     assert html.count(render_scene_anchor) == 1
-    html = html.replace(render_scene_anchor, """window.__drawHuePrismForeground = function () {
+    html = html.replace(render_scene_anchor, """function renderHuePrismLayer() {
+        if (!document.body.classList.contains('hue-prism-layer')) {
+          renderSceneWithOpticalFilters();
+          return;
+        }
         const background = scene.background;
-        const floorVisible = groundGroup.visible;
+        const floorVisible = cycloramaMesh.visible;
         const clearAlpha = renderer.getClearAlpha();
         try {
           scene.background = null;
-          groundGroup.visible = false;
+          cycloramaMesh.visible = false;
           renderer.setClearAlpha(0);
           renderSceneWithOpticalFilters();
         } finally {
           scene.background = background;
-          groundGroup.visible = floorVisible;
+          cycloramaMesh.visible = floorVisible;
           renderer.setClearAlpha(clearAlpha);
         }
-      };
+      }
 
       """ + render_scene_anchor, 1)
 

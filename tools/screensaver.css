@@ -15,21 +15,16 @@ body.hue-idle-ui #mobileCoverTiltHint { opacity: 0 !important; }
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
-  transition: opacity .45s ease, visibility 0s linear .45s;
+  transition: opacity 5s ease-in-out, visibility 0s linear 5s;
 }
 body.hue-prism-active #huePrismVisual {
   opacity: 1;
   visibility: visible;
-  transition: opacity 1s ease, visibility 0s;
+  transition: opacity 5s ease-in-out, visibility 0s;
 }
-body.hue-prism-active #canvasContainer > canvas:not(#huePrismVisual) {
+body.hue-prism-layer #canvasContainer > canvas:not(#huePrismVisual) {
   position: relative;
   z-index: 1;
-}
-body.hue-prism-active #playerLyricsScroll .ig-lyric-line { color: #d6d4de !important; }
-body.hue-prism-active #playerLyricsScroll .ig-lyric-line.active {
-  color: #fff !important;
-  text-shadow: 0 2px 12px #110813;
 }
 @media (prefers-reduced-motion: reduce) {
   body.hue-idle-ui .hue-saver-control { transition: opacity .2s ease, visibility 0s linear .2s !important; }

@@ -60,17 +60,34 @@ def main():
                 backdropZ: Number(getComputedStyle(backdrop).zIndex),
                 frontZ: Number(getComputedStyle(front).zIndex),
                 alpha: hueViewer.renderer.getContext().getContextAttributes().alpha,
-                size: Math.max(backdrop.width, backdrop.height) };
+                size: Math.max(backdrop.width, backdrop.height),
+                fade: parseFloat(getComputedStyle(backdrop).transitionDuration) };
         })()""")
         assert layer['sameParent'] and layer['frontZ'] > layer['backdropZ'] and layer['alpha'], layer
-        assert layer['size'] <= 640, layer
+        assert layer['size'] <= 480 and layer['fade'] >= 5, layer
         audio_time = c.eval_js('audioPlayer.currentTime')
         first_frame = c.eval_js('huePrismVisual.toDataURL()')
-        sleep = v.measure_true_sleep(c, 1.2)
-        assert sleep['frameDelta'] == 0, sleep
+        pose = '({spin:hueViewer.getCDSpinAngle(), radius:hueViewer.camSpherical.radius, theta:hueViewer.camSpherical.theta})'
+        before = c.eval_js(pose)
+        time.sleep(1.2)
+        after = c.eval_js(pose)
+        assert abs(after['spin'] - before['spin']) > 0.02, (before, after)
+        if label == 'mobile_lyrics':
+            assert abs(after['radius'] - before['radius']) > 0.01 or abs(after['theta'] - before['theta']) > 0.001, (before, after)
         assert c.eval_js('audioPlayer.currentTime') > audio_time + 0.4
         assert first_frame != c.eval_js('huePrismVisual.toDataURL()'), 'Backdrop is stationary'
+        deadline = time.monotonic() + 8
+        while float(c.eval_js('getComputedStyle(huePrismVisual).opacity')) < .99:
+            assert time.monotonic() < deadline
+            time.sleep(.1)
         v.save_shot(c, str(out), label + '_01_prism.png')
+        if label == 'mobile_lyrics':
+            for position, cue in ((46, 'light'), (92, 'hunger'), (109, 'void'), (206, 'embrace')):
+                c.eval_js(f'window.__huePlayControls.seekToTime({position})')
+                deadline = time.monotonic() + 8
+                while state()['prismCue'] != cue:
+                    assert time.monotonic() < deadline, (cue, state())
+                    time.sleep(.1)
         print('[PRISM_PROFILE_PASSED]', label, layer, flush=True)
     try:
         c = v.CDPClient(v.wait_for_cdp(cp))
@@ -171,6 +188,7 @@ def main():
         verify_prism('mobile_home')
         click_play(False)
         assert not state()['prismActive'] and not state()['controlsHidden'] and c.eval_js('!audioPlayer.paused')
+        assert c.eval_js("getComputedStyle(huePrismVisual).visibility === 'visible' && parseFloat(getComputedStyle(huePrismVisual).transitionDuration) >= 5")
         c.eval_js('window.__huePlayControls.setPlayingState(false)')
         c.eval_js("document.getElementById('btnPlayerToggleTracks').click();")
         time.sleep(20.4)
