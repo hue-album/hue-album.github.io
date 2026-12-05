@@ -1175,6 +1175,12 @@ def main():
         music_play_st = cdp.eval_js("(() => ({ isMusic: document.body.classList.contains('music-mode'), paused: Boolean(window.audioPlayer.paused), currentTime: Number(window.audioPlayer.currentTime), backVisible: getComputedStyle(document.getElementById('btnBackToAlbumHome')).display !== 'none', causticMix: Number(window.__causticFloorUniforms.uFloorCausticMix.value) }))()")
         assert music_play_st["isMusic"] is True and music_play_st["paused"] is False and music_play_st["backVisible"] is True and music_play_st["causticMix"] > 0.5
         assert_reading_halo(cdp, 'desktop_music')
+        # Capture the active player for the white-edge check, even after a slow halo probe.
+        cdp.eval_js("window.__hueScreensaver.activity()")
+        deadline = time.monotonic() + 8
+        while cdp.eval_js("document.body.classList.contains('hue-prism-layer')"):
+            assert time.monotonic() < deadline, 'Idle backdrop did not finish fading out'
+            time.sleep(0.1)
         save_shot(cdp, out_dir, "play_desktop_playing.png")
         assert_cd_spinning(cdp, 'DESKTOP_MUSIC')
 

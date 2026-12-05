@@ -44,21 +44,34 @@ const HUE_MORE_BASS_EVENTS = [
 (() => {
   'use strict';
 
-  // Playback time, cue, source glow, shaft length, warm tint, transition seconds.
+  // Playback time, cue, opening of the rays, reach, warm tint, transition seconds.
   const cues = [
-    [0, 'mist', 0, 0, .15, 1],
-    [43.16, 'light', .94, 0, .24, .9],
-    [47.44, 'wake', .90, .76, .36, 5],
-    [73.34, 'reach', 1, .92, .47, 5],
-    [89.26, 'hunger', .94, .86, .56, 5],
-    [104.27, 'void', .72, .42, .72, 5],
-    [114.25, 'absorb', .50, .018, .88, 5],
-    [119.09, 'ember', .67, 0, .92, 2],
-    [132.85, 'return', .95, .88, .70, 5],
-    [150.73, 'hunger', .92, .82, .76, 5],
-    [175.67, 'reach', 1, .94, .79, 5],
-    [201.67, 'embrace', .86, .71, .84, 5],
-    [207, 'afterglow', .36, 0, .80, 9],
+    [0, 'mist', .66, .87, .19, 1],
+    [43.16, 'light', .71, .91, .30, 1.4],
+    [47.44, 'wake', .94, 1, .48, 5],
+    [73.34, 'reach', 1, 1.05, .55, 5],
+    [89.26, 'hunger', .90, 1.02, .62, 5],
+    [104.27, 'void', .56, .82, .65, 5],
+    [114.25, 'absorb', .24, .63, .76, 5],
+    [119.09, 'ember', .23, .60, .88, 2],
+    [132.85, 'return', .95, 1, .72, 5],
+    [150.73, 'hunger', .88, .98, .78, 5],
+    [175.67, 'reach', 1, 1.04, .83, 5],
+    [201.67, 'embrace', .75, .88, .87, 5],
+    [207, 'afterglow', .18, .57, .80, 11],
+  ];
+  // Where each ray crosses the top edge, slope, length, width, opacity and opening threshold.
+  const landscapeRays = [
+    [.87, .48, 1.15, .35, .91, 0],
+    [.73, .44, .95, .22, .71, .27],
+    [1.02, .60, 1.06, .29, .64, .35],
+    [.59, .39, .79, .16, .52, .42],
+    [1.17, .69, 1.11, .20, .48, .48],
+  ];
+  const portraitRays = [
+    [.84, .27, 1.21, .39, .93, 0],
+    [.63, .23, .91, .24, .74, .28],
+    [1.03, .36, 1.14, .29, .70, .41],
   ];
   const clamp = value => Math.max(0, Math.min(1, value));
   const soften = value => {
@@ -141,53 +154,55 @@ const HUE_MORE_BASS_EVENTS = [
   }
 
   window.__drawHueCaustic = function (ctx, width, height, time, _bass, reduced) {
-    textures ??= {shaft: makeShaft(), rose: fog('c88e9d'), shadow: fog('b1a9b9'), glow: fog('fff9eb'), core: fog('fffef6')};
+    textures ??= {shaft: makeShaft(), rose: fog('c59ba9'), shadow: fog('a6a1b4'), glow: fog('f9dcc0')};
     let index = cues.length - 1;
     while (index > 0 && time < cues[index][0]) index--;
-    const [start, cue, pointTo, lengthTo, tintTo, duration] = cues[index];
-    const [, , pointFrom, lengthFrom, tintFrom] = cues[Math.max(0, index - 1)];
+    const [start, cue, openingTo, reachTo, tintTo, duration] = cues[index];
+    const [, , openingFrom, reachFrom, tintFrom] = cues[Math.max(0, index - 1)];
     const blend = soften((time - start) / duration);
-    const point = mix(pointFrom, pointTo, blend);
-    const length = mix(lengthFrom, lengthTo, blend);
+    const opening = mix(openingFrom, openingTo, blend);
+    const reach = mix(reachFrom, reachTo, blend);
     const tint = mix(tintFrom, tintTo, blend);
     const beat = beatAt(time, reduced);
-    const drift = reduced ? 0 : Math.sin(time * .29);
+    const echo = beatAt(time - .075, reduced);
+    const drift = reduced ? 0 : Math.sin(time * .34);
     const floorY = height * (window.__huePrismFloor?.() ?? .72);
     const span = Math.min(width, floorY);
-    // Leave the primary shaft above the CD case in portrait layouts.
-    const portrait = width < height;
-    const slope = portrait ? .14 : .29;
-    const x = width * .23;
-    const y = floorY * (portrait ? .147 : .24);
+    const rays = width < height ? portraitRays : landscapeRays;
     ctx.fillStyle = '#fcfafb';
     ctx.fillRect(0, 0, width, height);
 
-    drawTexture(ctx, textures.shadow, width * (.47 + drift * .07), floorY * .37, width * 1.06, floorY * .78, .25 + length * .22);
-    drawTexture(ctx, textures.rose, width * (.34 - drift * .038), floorY * .48, width * .86, floorY * .64, .17 + tint * .19);
-    if (point > 0) {
-      drawTexture(ctx, textures.shadow, x + span * .07, y + span * .035, span * .59, span * .40, point * .33);
-      if (length > .005) {
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(Math.atan2(floorY * slope, width * .64) + drift * .013);
-        const shaftLength = Math.hypot(width * .71, floorY * (slope + .03)) * length;
-        const shaftWidth = span * (.143 + .067 * beat);
-        ctx.globalAlpha = clamp(.80 + .19 * beat);
-        ctx.drawImage(textures.shaft, 0, -shaftWidth / 2, shaftLength, shaftWidth);
-        ctx.restore();
-      }
-      const pulse = 1 + .19 * beat;
-      drawTexture(ctx, textures.rose, x, y, span * .18 * pulse, span * .18 * pulse, point * (.24 + tint * .46));
-      drawTexture(ctx, textures.glow, x, y, span * .098 * pulse, span * .098 * pulse, point * (.78 + .16 * beat));
-      drawTexture(ctx, textures.core, x, y, span * .021 * pulse, span * .021 * pulse, point);
+    drawTexture(ctx, textures.shadow, width * (.47 + drift * .035), floorY * .17,
+      width * 1.48, floorY * .84, .31 + opening * .20);
+    drawTexture(ctx, textures.rose, width * (.63 - drift * .027), floorY * .30,
+      width * 1.11, floorY * .77, .17 + tint * .13);
+    drawTexture(ctx, textures.glow, width * .79, -floorY * .03,
+      width * 1.18, floorY * .58, opening * (.17 + tint * .29));
+
+    for (const [rayIndex, [entry, slope, length, widthRatio, strength, threshold]] of rays.entries()) {
+      const presence = soften((opening - threshold) / .29);
+      if (presence <= .01) continue;
+      const pulse = rayIndex === 0 ? beat : echo;
+      const angle = Math.atan2(floorY * slope, -width) + drift * (.021 + rayIndex * .002);
+      const originOffset = span * .34;
+      const originX = width * entry - Math.cos(angle) * originOffset;
+      const originY = -Math.sin(angle) * originOffset;
+      const shaftLength = Math.hypot(width, floorY * slope) * length * reach + originOffset;
+      const shaftWidth = span * widthRatio * (.81 + opening * .19 + pulse * .34);
+      ctx.save();
+      ctx.translate(originX, originY);
+      ctx.rotate(angle);
+      ctx.globalAlpha = strength * presence * clamp(.52 + opening * .38 + pulse * .18);
+      ctx.drawImage(textures.shaft, 0, -shaftWidth / 2, shaftLength, shaftWidth);
+      ctx.restore();
     }
 
     ctx.globalAlpha = 1;
-    const floor = ctx.createLinearGradient(0, floorY * .58, 0, floorY * .96);
+    const floor = ctx.createLinearGradient(0, floorY * .50, 0, floorY * .96);
     floor.addColorStop(0, '#ffffff00');
     floor.addColorStop(1, '#fff');
     ctx.fillStyle = floor;
-    ctx.fillRect(0, floorY * .58, width, height);
+    ctx.fillRect(0, floorY * .50, width, height);
     return cue;
   };
 })();

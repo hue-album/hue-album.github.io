@@ -5,7 +5,7 @@ import verify_play_edition as v
 from browser_test_support import render_scale_preload
 
 CONTROLS_IDLE_MS = 10000
-BACKDROP_IDLE_MS = 20000
+BACKDROP_IDLE_MS = 15000
 
 def main():
     p = argparse.ArgumentParser()
@@ -52,6 +52,7 @@ def main():
         while state()['idleFor'] < BACKDROP_IDLE_MS - 1000:
             time.sleep(0.25)
         early = state()
+        assert early['controlsHidden'], early
         assert not early['prismActive'] or early['idleFor'] >= BACKDROP_IDLE_MS, early
         deadline = time.monotonic() + 8
         while not state()['prismActive']:
@@ -101,14 +102,14 @@ def main():
             time.sleep(.1)
         v.save_shot(c, str(out), label + f'_{track}_prism.png')
         if label in ('desktop_more', 'mobile_lyrics'):
-            for position, cue in ((44.8, 'light'), (54, 'wake'), (77, 'reach'), (111, 'void'),
+            for position, cue in ((23, 'mist'), (44.8, 'light'), (54, 'wake'), (77, 'reach'), (111, 'void'),
                                   (121, 'ember'), (138, 'return'), (206, 'embrace'), (217, 'afterglow')):
                 c.eval_js(f'window.__huePlayControls.seekToTime({position})')
                 deadline = time.monotonic() + 8
                 while state()['prismCue'] != cue or abs(c.eval_js('audioPlayer.currentTime') - position) > 2:
                     assert time.monotonic() < deadline, (cue, state())
                     time.sleep(.1)
-                if cue in ('light', 'wake', 'ember', 'return'):
+                if cue in ('mist', 'wake', 'ember', 'return'):
                     v.save_shot(c, str(out), label + '_' + cue + '.png')
             response = c.eval_js("""(() => {
                 const canvas = document.createElement('canvas');
@@ -118,31 +119,41 @@ def main():
                 if (!event) return [];
                 const time = event[0] / 100 + .22;
                 const drawImage = ctx.drawImage;
-                let shaft;
+                let rays;
                 ctx.drawImage = function(img, x, y, width, height) {
-                    if (img.width === 256 && img.height === 96) shaft = [height, this.globalAlpha];
+                    if (img.width === 256 && img.height === 96) {
+                        const transform = this.getTransform();
+                        rays.push({width: height, alpha: this.globalAlpha, x: transform.e, y: transform.f,
+                            dx: transform.a, dy: transform.b});
+                    }
                     return drawImage.call(this, img, x, y, width, height);
                 };
                 const draw = (at, reduced) => {
-                    shaft = null;
+                    rays = [];
                     __drawHueCaustic(ctx, canvas.width, canvas.height, at, 0, reduced);
-                    return shaft;
+                    return rays;
                 };
                 const normal = draw(time, false);
                 const reduced = draw(time, true);
-                const noShaftAtPoint = draw(44.8, false) === null;
-                const noShaftAtEmber = draw(122, false) === null;
+                const intro = draw(0, false);
+                const ember = draw(122, false);
+                canvas.width = 480; canvas.height = 270;
+                const desktop = draw(time, false);
+                canvas.width = 224; canvas.height = 380;
                 const saved = HUE_MORE_BASS_EVENTS.splice(0);
                 try {
-                    return [normal, reduced, draw(time, false), noShaftAtPoint, noShaftAtEmber];
+                    return [normal, reduced, draw(time, false), intro, ember, desktop];
                 } finally {
                     HUE_MORE_BASS_EVENTS.push(...saved);
                 }
             })()""")
-            normal, reduced, baseline, point_only, ember_only = response
-            assert point_only and ember_only and baseline[0] < reduced[0] < normal[0], response
-            assert baseline[1] < reduced[1] < normal[1], response
-            print('[MORE_MEASURED_BASS_CHANGES_SHAFT]', response, flush=True)
+            normal, reduced, baseline, intro, ember, desktop = response
+            assert len(intro) == len(normal) == 3 and len(desktop) == 5 and len(ember) == 1, response
+            for ray in intro + normal + desktop + ember:
+                assert ray['y'] < 0 and ray['x'] > 0 and ray['dx'] < 0 and ray['dy'] > 0, ray
+            assert baseline[0]['width'] < reduced[0]['width'] < normal[0]['width'], response
+            assert baseline[0]['alpha'] < reduced[0]['alpha'] < normal[0]['alpha'], response
+            print('[MORE_MEASURED_BASS_CHANGES_SHAFT]', [r[0] for r in (normal, reduced, baseline)], flush=True)
         if label == 'mobile_iris':
             for position, cue in ((53, 'distance'), (90, 'field'), (172, 'thorn'), (212, 'absence'), (343, 'garden')):
                 c.eval_js(f'window.__huePlayControls.seekToTime({position})')

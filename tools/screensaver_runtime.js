@@ -1,10 +1,11 @@
 /* Idle UI and audio-time driven camera choreography. No independent render loop. */
 (() => {
   'use strict';
-  const IDLE_MS = 10000, PRISM_IDLE_MS = 20000, body = document.body;
+  const IDLE_MS = 10000, PRISM_AFTER_CONTROLS_MS = 5000, body = document.body;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const prism = document.getElementById('huePrismVisual');
-  const PRISM_DELAY = (PRISM_IDLE_MS - IDLE_MS) / 1000, PRISM_FADE_MS = 5000;
+  const PRISM_IDLE_MS = IDLE_MS + PRISM_AFTER_CONTROLS_MS;
+  const PRISM_DELAY = PRISM_AFTER_CONTROLS_MS / 1000, PRISM_FADE_MS = 5000;
   let prismContext, prismSince = null, prismFrame = -Infinity, prismActive = false;
   let prismTrack = null, prismCue = null, prismFadeTimer = null;
   const selector = 'button,#musicModeBottomBar,#musicTopRightControls,#mobileViewSwitcher,#floatingDock,#playBottomControls,#rgbLightboxBar,#mobileCoverTiltHint';
