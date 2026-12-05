@@ -65,6 +65,29 @@ const HUE_MORE_ENVELOPE =
   'z_--wmaB000000000000000000000000000000000000';
 const HUE_MORE_ENVELOPE_LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_';
 
+// Dominant melodic pitch estimated from the harmonic spectrogram of audio/01.mp3.
+// Smoothed and normalized from the 12th to 88th percentile at the same 8 Hz as the RMS curve.
+const HUE_MORE_MELODY =
+  '_______________________________-xpcNB3000000000000000001110000000000000000000000000000000127GSem' +
+  'qtuwxvqgTH86AKWgkjcSH942211110000149EGE941000000000028JWhmjcRG720015BJRXbddedbWOG831001111000001' +
+  '11111111001111111001112358ACDEFFGGHHHHHHHHHHGFEDDCCCCCB9645CLUZbbaZVOG84221111111111111111111111' +
+  '11112235788779BEGHHGEA6446BGNTYbcbbaaaaZWTQPPNJE9646DPcox_______-z-_____________________________' +
+  '____xriXLFEKTbfhhhiknqtvvwwwvurniecdegjpv___________________________________-xpdRKLTdntvqfRGDHQY' +
+  'dfgilosuvwwwwwvurniecbabbdfjnswz-___________________-___________________________________________' +
+  '______vZKB6311111111111111111111111111111111111000259DFHHHHHHHHIIIJKJGB63222236CHLLHC63211000000' +
+  '00000011111110000000000000000000000147BEGHHILTix__paQKIIIIJMOQRSSSSSQMG8200000000011111111111111' +
+  '111111111110011123579BCEFGHHIIJMRWabbYUQNMOSWYXSLD7203BMUacdcaWPG8421000000000000000001111222222' +
+  '46BFKNQSWadgkosrkXLCABCDC9669HPVaejpttofTLILQVWTMD6113BNbllcOB300000000003BNbllbNC78DIMPQSWZdfhk' +
+  'ptvtoifddddccbbaaabbcddbVMB2019JTcjrw-_____________-yqfTNTfry___________________________________' +
+  '________________qRB42111111111111110000001110000000001122358BDFGHHIJNUgu___ugUMIGEA6311136BHNQSS' +
+  'SSQMF8200111111111111111111111111224677520001248BEGHIJMRWbeghiiiheZTPOPRSSSRPLF8200005BED9531100' +
+  '0011110011111100000000001111111236AEGGGGGGHHHHHHHHGEB743211100148CDBADIMOMG941000000001111111000' +
+  '000000000000000136AGKLKJIILPUWUQLIGFFFGIKPVbhkkgZQH810000029HMOKE72002467510000018EJJE710037ABB9' +
+  '51000028GOUXXVSOLIE9500000259EILNPQRSTUVXacdZSI942211111111110000000111111111111122357ADFHHHHHHI' +
+  'IIKOUZefebXTRRRRRSSSSSTVYbdcYSORgy__tbLB532111111111111001111111112368BDFGHHHHHHHHHHHHHHIJMOPQRS' +
+  'SRRTZp_______xfSI94236CGGC7421000123322126DKNKE730000123458BFIKNQQNLIHFDA9BEILMOPRSUURLC62112222' +
+  '2211249FJLMNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN';
+
 (() => {
   'use strict';
 
@@ -97,6 +120,14 @@ const HUE_MORE_ENVELOPE_LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij
     [.55, .23, 1.37, .41, .83, .28, .9],
     [1.11, .55, 1.61, .49, .81, .41, -.9],
   ];
+  // Strong measured hits are spaced out to keep the short rays readable.
+  const accentHits = [];
+  for (const event of HUE_MORE_BASS_EVENTS) {
+    if (event[1] < 64) continue;
+    if (accentHits.length && event[0] - accentHits.at(-1)[0] < 48) continue;
+    accentHits.push(event);
+  }
+  const accents = [[.79, .54], [1.02, .66], [.60, .33]];
   const clamp = value => Math.max(0, Math.min(1, value));
   const soften = value => {
     const t = clamp(value);
@@ -127,8 +158,8 @@ const HUE_MORE_ENVELOPE_LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij
     return canvas;
   }
 
-  function makeShaft() {
-    const canvas = buffer(256, 96);
+  function makeShaft(width = 256, height = 96, cool = false) {
+    const canvas = buffer(width, height);
     const ctx = canvas.getContext('2d');
     const image = ctx.createImageData(canvas.width, canvas.height);
     for (let x = 0; x < canvas.width; x++) {
@@ -143,9 +174,9 @@ const HUE_MORE_ENVELOPE_LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij
           + .035 * Math.sin(along * 51 - across * 13);
         const i = (y * canvas.width + x) * 4;
         const daylight = 255 - 19 * scatter / (lit + scatter);
-        image.data[i] = daylight;
-        image.data[i + 1] = daylight;
-        image.data[i + 2] = daylight;
+        image.data[i] = daylight - (cool ? 7 : 0);
+        image.data[i + 1] = daylight - (cool ? 3 : 4);
+        image.data[i + 2] = daylight - (cool ? 0 : 10);
         image.data[i + 3] = 255 * clamp((lit + scatter) * taper * texture)
           * (1 - soften((Math.abs(across) - .78) / .22));
       }
@@ -159,17 +190,21 @@ const HUE_MORE_ENVELOPE_LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij
     ctx.drawImage(texture, x - width / 2, y - height / 2, width, height);
   }
 
-  function beatAt(time, reduced) {
-    let start = 0, end = HUE_MORE_BASS_EVENTS.length;
+  function lastHitAt(hits, time) {
+    let start = 0, end = hits.length;
     while (start < end) {
       const middle = (start + end) >>> 1;
-      if (HUE_MORE_BASS_EVENTS[middle][0] <= time * 100) start = middle + 1;
+      if (hits[middle][0] <= time * 100) start = middle + 1;
       else end = middle;
     }
+    return start - 1;
+  }
+
+  function beatAt(time, reduced) {
     const attack = reduced ? .21 : .10;
     const decay = reduced ? .61 : .46;
     let response = 0;
-    for (let i = start - 1; i >= 0; i--) {
+    for (let i = lastHitAt(HUE_MORE_BASS_EVENTS, time); i >= 0; i--) {
       const [at, strength] = HUE_MORE_BASS_EVENTS[i];
       const elapsed = time - at / 100;
       if (elapsed >= attack + decay) break;
@@ -179,13 +214,21 @@ const HUE_MORE_ENVELOPE_LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij
     return response * (reduced ? .39 : 1);
   }
 
-  function envelopeAt(time) {
-    const sample = Math.max(0, Math.min(HUE_MORE_ENVELOPE.length - 1, time * 8));
+  function audioCurveAt(samples, time) {
+    const sample = Math.max(0, Math.min(samples.length - 1, time * 8));
     const index = Math.floor(sample);
-    const next = Math.min(index + 1, HUE_MORE_ENVELOPE.length - 1);
-    const level = mix(HUE_MORE_ENVELOPE_LEVELS.indexOf(HUE_MORE_ENVELOPE[index]),
-      HUE_MORE_ENVELOPE_LEVELS.indexOf(HUE_MORE_ENVELOPE[next]), sample - index);
-    return clamp((level - 16) / 47);
+    const next = Math.min(index + 1, samples.length - 1);
+    const level = mix(HUE_MORE_ENVELOPE_LEVELS.indexOf(samples[index]),
+      HUE_MORE_ENVELOPE_LEVELS.indexOf(samples[next]), sample - index);
+    return level / 63;
+  }
+
+  function envelopeAt(time) {
+    return clamp((audioCurveAt(HUE_MORE_ENVELOPE, time) * 63 - 16) / 47);
+  }
+
+  function melodyAt(time) {
+    return audioCurveAt(HUE_MORE_MELODY, time) * 2 - 1;
   }
 
   function lightEnergyAt(time) {
@@ -213,10 +256,33 @@ const HUE_MORE_ENVELOPE_LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij
     return energy > .025 ? {opacity: clamp(energy), progress: distance / energy} : null;
   }
 
+  function drawBeatRays(ctx, width, floorY, span, time, melody, opening) {
+    const visibility = soften((opening - .36) / .39);
+    if (visibility === 0) return;
+    for (let i = lastHitAt(accentHits, time); i >= 0; i--) {
+      const [at, strength] = accentHits[i];
+      const age = time - at / 100;
+      if (age >= .74) break;
+      const opacity = soften(age / .14) * (1 - soften((age - .20) / .54)) * visibility * (.76 + strength * .002);
+      if (opacity < .018) continue;
+      const [entry, slope] = accents[i % accents.length];
+      const angle = Math.atan2(floorY * slope, -width);
+      const offset = span * .27;
+      const length = Math.hypot(width, floorY * slope) * (.57 + .16 * soften(age / .25)) + offset;
+      const shaftWidth = span * (.14 + .055 * opacity);
+      ctx.save();
+      ctx.translate(width * (entry + melody * .12) - Math.cos(angle) * offset, -Math.sin(angle) * offset);
+      ctx.rotate(angle);
+      ctx.globalAlpha = opacity;
+      ctx.drawImage(textures.accent, 0, -shaftWidth / 2, length, shaftWidth);
+      ctx.restore();
+    }
+  }
+
   window.__drawHueCaustic = function (ctx, width, height, time, _bass, reduced) {
     textures ??= {
-      shaft: makeShaft(), mist: fog('cecece'), shadow: fog('a1a1a1'),
-      glow: fog('ffffff'), glint: fog('ffffff', 96)
+      shaft: makeShaft(), accent: makeShaft(160, 64, true), mist: fog('cecece'), shadow: fog('a1a1a1'),
+      glow: fog('ffffff'), glint: fog('fffbf5', 96)
     };
     let index = cues.length - 1;
     while (index > 0 && time < cues[index][0]) index--;
@@ -226,6 +292,7 @@ const HUE_MORE_ENVELOPE_LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij
     const opening = mix(openingFrom, openingTo, blend);
     const reach = mix(reachFrom, reachTo, blend);
     const haze = mix(hazeFrom, hazeTo, blend);
+    const melody = reduced ? 0 : melodyAt(time);
     const beat = beatAt(time, reduced);
     const energy = lightEnergyAt(time);
     const trailingEnergy = lightEnergyAt(time - .15);
@@ -241,7 +308,7 @@ const HUE_MORE_ENVELOPE_LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij
       width * 1.52, floorY * .86, .28 + opening * .21 + .12 * energy);
     drawTexture(ctx, textures.mist, width * (.63 - flow * .16), floorY * (.33 + flow * .08),
       width * 1.31, floorY * .82, .14 + haze * .18 + .11 * trailingEnergy);
-    drawTexture(ctx, textures.glow, width * (.79 + flow * .08), -floorY * .03,
+    drawTexture(ctx, textures.glow, width * (.79 + flow * .08 + melody * .17), -floorY * .03,
       width * 1.39, floorY * .72, opening * (.14 + haze * .15 + energy * .17));
 
     for (const [rayIndex, [entry, slope, length, widthRatio, strength, threshold, fan]] of rays.entries()) {
@@ -256,7 +323,8 @@ const HUE_MORE_ENVELOPE_LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij
       // Keep shallow rays aimed into the canvas even at their widest sweep.
       const angle = Math.min(Math.PI - .10, Math.atan2(floorY * slope, -width) + drift * .055 + spread);
       const originOffset = span * .34;
-      const originX = width * (entry + flow * .035) - Math.cos(angle) * originOffset;
+      const pitch = reduced ? 0 : rayIndex === 0 ? melody : melodyAt(time - delay);
+      const originX = width * (entry + pitch * .21 + flow * .035) - Math.cos(angle) * originOffset;
       const originY = -Math.sin(angle) * originOffset;
       const shaftLength = Math.hypot(width, floorY * slope) * length * reach * (.56 + .61 * wave + .17 * pulse) + originOffset;
       const shaftWidth = span * widthRatio * (.31 + opening * .17 + wave * 1.01 + pulse * .79);
@@ -279,6 +347,8 @@ const HUE_MORE_ENVELOPE_LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij
       }
       ctx.restore();
     }
+
+    if (!reduced) drawBeatRays(ctx, width, floorY, span, time, melody, opening);
 
     ctx.globalAlpha = 1;
     const floor = ctx.createLinearGradient(0, floorY * .56, 0, floorY * .96);

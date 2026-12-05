@@ -119,13 +119,14 @@ def main():
                 if (!event) return [];
                 const time = event[0] / 100 + .22;
                 const drawImage = ctx.drawImage;
-                let rays, glints;
+                let rays, glints, beatRays;
                 ctx.drawImage = function(img, x, y, width, height) {
                     if (img.width === 256 && img.height === 96) {
                         const transform = this.getTransform();
                         rays.push({width: height, reach: width, alpha: this.globalAlpha, x: transform.e, y: transform.f,
                             dx: transform.a, dy: transform.b});
                     }
+                    if (img.width === 160 && img.height === 64) beatRays.push(this.globalAlpha);
                     if (img.width === 96 && img.height === 96 && width > 0 && this.globalAlpha > .12) {
                         const transform = this.getTransform();
                         glints.push(transform.e + transform.a * (x + width / 2));
@@ -135,6 +136,7 @@ def main():
                 const draw = (at, reduced) => {
                     rays = [];
                     glints = [];
+                    beatRays = [];
                     __drawHueCaustic(ctx, canvas.width, canvas.height, at, 0, reduced);
                     return rays;
                 };
@@ -157,16 +159,21 @@ def main():
                     const baseline = draw(time, false);
                     const reducedBaseline = draw(time, true);
                     // Isolate the continuous waveform in the intro by removing all bass events.
-                    const introLevels = [], introGlints = [];
+                    const introLevels = [], introGlints = [], introBeatRays = [];
                     for (let centisecond = 2000; centisecond < 4000; centisecond += 25) {
                         introLevels.push(draw(centisecond / 100, false)[0]);
                         introGlints.push(...glints);
+                        introBeatRays.push(Math.max(0, ...beatRays));
                     }
+                    const entries = introLevels.map(ray => ray.x / canvas.width);
+                    const accentsVisible = introBeatRays.filter(opacity => opacity > .35).length;
+                    const accentsHidden = introBeatRays.filter(opacity => opacity === 0).length;
                     introLevels.sort((a, b) => a.width - b.width);
                     return [normal, reduced, baseline, reducedBaseline, intro, ember, desktop,
                         introLevels[0], introLevels.at(-1), {
                             frames: introGlints.length, left: Math.min(...introGlints) / canvas.width,
-                            right: Math.max(...introGlints) / canvas.width, maxChroma, darkest
+                            right: Math.max(...introGlints) / canvas.width, maxChroma, darkest,
+                            entryTravel: Math.max(...entries) - Math.min(...entries), accentsVisible, accentsHidden
                         }];
                 } finally {
                     HUE_MORE_BASS_EVENTS.push(...saved);
@@ -184,7 +191,10 @@ def main():
             assert loud['alpha'] > quiet['alpha'] + .28, (quiet, loud)
             assert glints['frames'] >= 10 and .10 < glints['left'] < glints['right'] < .94, glints
             assert glints['right'] - glints['left'] >= .22, glints
-            assert glints['maxChroma'] <= 1 and glints['darkest'] < 241, glints
+            # Allow rounding when several near-white 8-bit layers overlap.
+            assert 4 <= glints['maxChroma'] <= 14 and glints['darkest'] < 241, glints
+            assert glints['entryTravel'] >= .23, glints
+            assert glints['accentsVisible'] >= 4 and glints['accentsHidden'] >= 4, glints
             print('[MORE_MEASURED_BASS_AND_WAVEFORM]', {'beat': normal[0], 'without_beat': baseline[0],
                   'soft_intro': quiet, 'loud_intro': loud, 'traveling_intro_light': glints}, flush=True)
         if label == 'mobile_iris':
