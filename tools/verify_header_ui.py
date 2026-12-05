@@ -561,7 +561,7 @@ def main():
                 wait_expr('!document.fullscreenElement')
                 assert c.eval_js("document.body.classList.contains('music-mode') && !window.audioPlayer.paused")
                 c.eval_js('window.__hueScreensaver.activity()')
-                time.sleep(21)
+                time.sleep(11)
                 assert c.eval_js('window.__hueScreensaver.getState().controlsHidden')
                 click('#btnHueFullscreen')
                 time.sleep(0.4)

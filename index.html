@@ -2212,7 +2212,7 @@ html body #btnPlayerToggleTracks:focus-visible {
 }
 #dotShuffleActive, #dotRepeatActive { visibility: hidden; }
 </style>
-<script defer src="assets/play-ui-b8221691993f.js"></script>
+<script defer src="assets/play-ui-014f53be4db5.js"></script>
 </head>
 <body class="gate-locked h-[100dvh] w-screen overflow-hidden flex flex-col bg-white text-slate-100 select-none">
 
@@ -14965,10 +14965,10 @@ if (uMusicOpticMix > 0.001) {
 <script id="hueScreensaverRuntime">/* Idle UI and audio-time driven camera choreography. No independent render loop. */
 (() => {
   'use strict';
-  const IDLE_MS = 20000, body = document.body;
+  const IDLE_MS = 10000, PRISM_IDLE_MS = 20000, body = document.body;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const prism = document.getElementById('huePrismVisual');
-  const PRISM_DELAY = 20, PRISM_FADE_MS = 5000;
+  const PRISM_DELAY = (PRISM_IDLE_MS - IDLE_MS) / 1000, PRISM_FADE_MS = 5000;
   let prismContext, prismSince = null, prismFrame = -Infinity, prismActive = false;
   let prismTrack = null, prismCue = null, prismFadeTimer = null;
   const selector = 'button,#musicModeBottomBar,#musicTopRightControls,#mobileViewSwitcher,#floatingDock,#playBottomControls,#rgbLightboxBar,#mobileCoverTiltHint';
@@ -15039,7 +15039,7 @@ if (uMusicOpticMix > 0.001) {
     if (!playbackIdle() || !draw) { stopPrism(); return; }
     if (track !== prismTrack) { stopPrism(); prismTrack = track; }
     if (prismSince === null) prismSince = now;
-    if (now - prismSince < PRISM_DELAY) return;
+    if (performance.now() - lastActivity < PRISM_IDLE_MS || now - prismSince < PRISM_DELAY) return;
     if (prismContext === undefined) prismContext = prism.getContext('2d', {alpha:false});
     if (!prismContext) return;
     if (!prismActive) {

@@ -84,12 +84,12 @@
     const ctx = canvas.getContext('2d');
     ctx.translate(143, 138);
     // A three-quarter view separates the low falls from the upright standards.
-    petal(ctx, fall,  1.00 + flex * .12, 101, 124, .78);
+    petal(ctx, fall,  1.00 + flex * .26, 101, 124, .78);
     petal(ctx, standard, -.69, 42, 64, .88);
     petal(ctx, standard, -.08 + flex * .05, 48, 81, .91);
     petal(ctx, standard,  .52, 36, 64, .84);
-    petal(ctx, fall, -1.38 - flex * .23, 110, 133, .90);
-    petal(ctx, fall,  2.75 - flex * .20, 116, 106, .97);
+    petal(ctx, fall, -1.38 - flex * .43, 110, 133, .90);
+    petal(ctx, fall,  2.75 - flex * .39, 116, 106, .97);
     const throat = ctx.createRadialGradient(-3, -4, 0, -3, -4, 20);
     throat.addColorStop(0, 'rgba(250,231,184,.38)');
     throat.addColorStop(1, 'rgba(250,231,184,0)');
@@ -116,14 +116,14 @@
     const pink = makePetal([127, 73, 117], [225, 168, 193], 'fall');
     const ivory = makePetal([140, 150, 148], [234, 223, 190], 'fall');
     return {
-      bend: [0, .25, .50, .75].map(flex => makeIris(blue, standards, flex)),
+      bend: [0, .25, .50, .75, 1].map(flex => makeIris(blue, standards, flex)),
       rose: makeIris(pink, standards),
       ivory: makeIris(ivory, standards),
       leaf: makePetal([72, 111, 101], [166, 200, 166], 'leaf'),
       sage: makeVeil('#b2d9cc'),
       violet: makeVeil('#c2b5e5'),
       amber: makeVeil('#f6dfb0'),
-      glint: makeVeil('#ffe6a1'),
+      glint: makeVeil('#f6bf65'),
     };
   }
 
@@ -166,7 +166,7 @@
     const [bloom, distance, rose, warm] = to.map((value, i) => lerp(from[i + 2], value, blend));
     const phase = reduced ? 0 : time * .12;
     const bendStrength = reduced ? 0 : response(HUE_IRIS_AUDIO_EVENTS.low, time, .22, .75, 2.1);
-    const glintStrength = reduced ? 0 : response(HUE_IRIS_AUDIO_EVENTS.high, time, .11, .34, 1.1);
+    const glintStrength = response(HUE_IRIS_AUDIO_EVENTS.high, time, reduced ? .36 : .16, reduced ? .88 : .49, reduced ? 2.4 : 1.6);
     const floor = height * (window.__huePrismFloor?.() ?? .72);
     ctx.fillStyle = '#fafbf9';
     ctx.fillRect(0, 0, width, height);
@@ -193,17 +193,18 @@
       petal(ctx, textures.leaf,  .37 + rise * .055, size * .29, size * .56, opacity * .51);
       ctx.restore();
       const base = opacity * (1 - rose * .29);
-      const bend = index < 2 ? bendStrength * (index ? .39 : .57) * 4 : 0;
+      const bend = index < 2 ? 4 * soften(bendStrength * (index ? 1.02 : 1.34)) : 0;
       const lower = Math.floor(bend), blendPose = bend - lower;
       drift(ctx, textures.bend[lower], x, y, size, size * .89, angle, base * (1 - blendPose));
       if (blendPose > 0) drift(ctx, textures.bend[lower + 1], x, y, size, size * .89, angle, base * blendPose);
-      if (index < 2 && glintStrength > .02) {
-        drift(ctx, textures.glint, x, y + size * .03, size * .30, size * .22, angle, base * glintStrength * .70);
-      }
       drift(ctx, textures.rose, x + size * .15, y + size * .04, size * .91, size * .82,
         angle + .24, opacity * rose * .69);
       drift(ctx, textures.ivory, x + size * .12, y - size * .07, size * .88, size * .79,
         angle - .19, opacity * warm * .63);
+      if (index < 2 && glintStrength > .02) {
+        drift(ctx, textures.glint, x, y + size * .03, size * .49, size * .34,
+          angle, opacity * glintStrength * (reduced ? .80 : 1.04));
+      }
     }
 
     // Turn the image back into a clean white floor before it meets the album.

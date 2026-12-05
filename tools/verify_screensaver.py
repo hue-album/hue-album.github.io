@@ -1,8 +1,11 @@
-"""Real 20-second idle / wake / audio-time choreography tests via Edge CDP."""
+"""Real idle / wake / audio-time choreography tests via Edge CDP."""
 import argparse, json, os, subprocess, time, shutil, tempfile
 from pathlib import Path
 import verify_play_edition as v
 from browser_test_support import render_scale_preload
+
+CONTROLS_IDLE_MS = 10000
+BACKDROP_IDLE_MS = 20000
 
 def main():
     p = argparse.ArgumentParser()
@@ -24,14 +27,14 @@ def main():
 
     def wait_idle(label):
         c.eval_js('window.__hueScreensaver.activity()')
-        time.sleep(19)
+        time.sleep(CONTROLS_IDLE_MS / 1000 - 1)
         early = state()
-        assert not early['controlsHidden'] or early['idleFor'] >= 20000, (label, 'controls hid before 20s', early)
+        assert not early['controlsHidden'] or early['idleFor'] >= CONTROLS_IDLE_MS, (label, 'controls hid early', early)
         deadline = time.monotonic() + 6
         while not state()['controlsHidden']:
             assert time.monotonic() < deadline, (label, 'idle timeout', state())
             time.sleep(0.2)
-        assert state()['idleFor'] >= 20000, (label, 'premature idle state', state())
+        assert CONTROLS_IDLE_MS <= state()['idleFor'] < CONTROLS_IDLE_MS + 3000, (label, 'late or premature idle state', state())
         time.sleep(0.9)
 
     def click_play(mobile):
@@ -45,15 +48,15 @@ def main():
         time.sleep(0.4)
 
     def verify_prism(label, track='01'):
-        while state()['idleFor'] < 39000:
+        while state()['idleFor'] < BACKDROP_IDLE_MS - 1000:
             time.sleep(0.25)
         early = state()
-        assert not early['prismActive'] or early['idleFor'] >= 40000, early
+        assert not early['prismActive'] or early['idleFor'] >= BACKDROP_IDLE_MS, early
         deadline = time.monotonic() + 8
         while not state()['prismActive']:
             assert time.monotonic() < deadline, state()
             time.sleep(0.1)
-        assert state()['idleFor'] >= 40000 and state()['prismTrack'] == track, state()
+        assert BACKDROP_IDLE_MS <= state()['idleFor'] < BACKDROP_IDLE_MS + 4000 and state()['prismTrack'] == track, state()
         layer = c.eval_js("""(() => {
             const backdrop = document.getElementById('huePrismVisual');
             const front = hueViewer.renderer.domElement;
@@ -108,30 +111,27 @@ def main():
             reaction = c.eval_js("""(() => {
                 const canvas=document.createElement('canvas'); canvas.width=224; canvas.height=380;
                 const context=canvas.getContext('2d');
-                function compare(events, offset) {
+                function compare(events, offset, reduced) {
                     const event=events.find(([at,strength])=>at>=10140 && at<11300 && strength>=70);
-                    if(!event) return false;
+                    if(!event) return -1;
                     const time=event[0]/100+offset;
-                    __drawHueIris(context,canvas.width,canvas.height,time,0,false);
-                    const withSignal=canvas.toDataURL();
+                    __drawHueIris(context,canvas.width,canvas.height,time,0,reduced);
+                    const before=context.getImageData(0,0,canvas.width,canvas.height).data;
                     const saved=events.splice(0);
                     try {
-                        __drawHueIris(context,canvas.width,canvas.height,time,0,false);
-                        return withSignal!==canvas.toDataURL();
+                        __drawHueIris(context,canvas.width,canvas.height,time,0,reduced);
+                        const after=context.getImageData(0,0,canvas.width,canvas.height).data;
+                        let maxDifference=0;
+                        for(let i=0;i<before.length;i++) maxDifference=Math.max(maxDifference,Math.abs(before[i]-after[i]));
+                        return maxDifference;
                     } finally { events.push(...saved); }
                 }
-                return [compare(HUE_IRIS_AUDIO_EVENTS.low,.33), compare(HUE_IRIS_AUDIO_EVENTS.high,.15),
+                return [compare(HUE_IRIS_AUDIO_EVENTS.low,.33,false), compare(HUE_IRIS_AUDIO_EVENTS.high,.27,false),
+                    compare(HUE_IRIS_AUDIO_EVENTS.low,.33,true), compare(HUE_IRIS_AUDIO_EVENTS.high,.55,true),
                     Math.min(HUE_IRIS_AUDIO_EVENTS.low.at(-1)[0],HUE_IRIS_AUDIO_EVENTS.high.at(-1)[0])];
             })()""")
-            assert reaction[:2] == [True, True] and reaction[2] > 35000, reaction
-            assert c.eval_js("""(() => {
-                const a=document.createElement('canvas'); a.width=200; a.height=360;
-                const ctx=a.getContext('2d',{alpha:false});
-                __drawHueIris(ctx,a.width,a.height,115,0,true);
-                const still=a.toDataURL();
-                __drawHueIris(ctx,a.width,a.height,116,1,true);
-                return still===a.toDataURL();
-            })()"""), 'Iris backdrop moved with reduced motion inside a settled cue'
+            assert reaction[0] >= 10 and reaction[1] >= 10 and reaction[2] == 0 and reaction[3] >= 8 and reaction[4] > 35000, reaction
+            print('[IRIS_REACTION_LUMINANCE_AND_GEOMETRY]', reaction, flush=True)
             c.eval_js('window.loadTrack(2,true)')
             assert not state()['prismActive'] and state()['prismTrack'] is None, ('stale track 02 backdrop', state())
         print('[PRISM_PROFILE_PASSED]', label, layer, flush=True)
@@ -245,11 +245,11 @@ def main():
         assert c.eval_js("getComputedStyle(huePrismVisual).visibility === 'visible' && parseFloat(getComputedStyle(huePrismVisual).transitionDuration) >= 5")
         c.eval_js('window.__huePlayControls.setPlayingState(false)')
         c.eval_js("document.getElementById('btnPlayerToggleTracks').click();")
-        time.sleep(20.4)
+        time.sleep(CONTROLS_IDLE_MS / 1000 + .4)
         assert not state()['controlsHidden']
         c.eval_js("document.getElementById('btnPlayerToggleTracks').click();")
         c.eval_js("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'hidden'});document.dispatchEvent(new Event('visibilitychange'));")
-        time.sleep(20.4)
+        time.sleep(CONTROLS_IDLE_MS / 1000 + .4)
         sleep = v.measure_true_sleep(c, 0.6)
         assert sleep['frameDelta'] == 0 and sleep['rafDelta'] == 0, sleep
         errors = [e for e in c.events if e.get('method') == 'Runtime.exceptionThrown']
