@@ -132,13 +132,16 @@ def main():
         wait_expr("!hueVolumePanel.hidden && document.activeElement === playerVolumeSlider && !hueVolumePanel.getAnimations().some(a => a.playState==='running')")
         assert c.eval_js("""(() => {
             const panel=hueVolumePanel.getBoundingClientRect();
+            const glass=hueVolumePanel.querySelector('.hue-volume-glass').getBoundingClientRect();
             const handle=document.querySelector('#btnMusicViewHandle .shelf-bar-pill').getBoundingClientRect();
-            return panel.left>=0 && panel.top>=0 && panel.right<=innerWidth && panel.bottom<=handle.top-4 && panel.height>panel.width*2;
+            return panel.left>=0 && panel.top>=0 && panel.right<=innerWidth && panel.bottom<=handle.top-4
+                && panel.width===44 && glass.width===28 && hueVolumePanel.textContent.trim()==='';
         })()""")
         x, top, height = c.eval_js("(() => {const b=hueVolumePanel.getBoundingClientRect();return [b.left+b.width/2,b.top,b.height];})()")
         levels = []
         touch = label in ('mobile', 'small')
         if touch:
+            x -= 17  # Drag within the 44px hit area outside the visible glass.
             c.call('Emulation.setTouchEmulationEnabled', {'enabled': True})
             for kind, fraction in (('touchStart', 0.77), ('touchMove', 0.57), ('touchMove', 0.23)):
                 c.call('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': x, 'y': top + height * fraction, 'id': 1}]})
@@ -152,9 +155,14 @@ def main():
                 levels.append(c.eval_js('Number(playerVolumeSlider.value)'))
         assert levels[0] < 40 and levels[-1] > 60, (label, levels)
         c.eval_js("playerVolumeSlider.value=42; playerVolumeSlider.dispatchEvent(new Event('input',{bubbles:true}))")
-        assert c.eval_js("playerVolumeSlider.getAttribute('aria-valuetext')==='42%' && hueVolumePanel.querySelector('.hue-volume-value').textContent==='42%' && audioPlayer.paused")
+        assert c.eval_js("playerVolumeSlider.getAttribute('aria-valuetext')==='42%' && audioPlayer.paused")
+        wait_expr("""(() => {
+            const glass=hueVolumePanel.querySelector('.hue-volume-glass');
+            const fill=glass.querySelector('.hue-volume-fill');
+            return Math.abs(fill.getBoundingClientRect().height - glass.clientHeight*.42)<1
+                && getComputedStyle(fill).animationName==='none';
+        })()""")
         if label == 'mobile':
-            c.call('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}]})
             colors = c.eval_js("""(() => {
                 const original = window.__hueCurrentTrackIdx;
                 const colors = [];
@@ -167,18 +175,6 @@ def main():
             })()""")
             assert [num for num, _, _ in colors] == [f'{i:02}' for i in range(1, 10)] and all(color == applied for _, color, applied in colors), colors
             assert len({color for _, color, _ in colors}) > 1, colors
-            wave = """(() => {
-                const style=getComputedStyle(document.querySelector('.hue-volume-liquid'),'::after');
-                return {transform:style.transform, motion:style.animationName, play:style.animationPlayState,
-                        reduced:matchMedia('(prefers-reduced-motion: reduce)').matches, hidden:hueVolumePanel.hidden};
-            })()"""
-            before = c.eval_js(wave)
-            for _ in range(8):
-                time.sleep(0.15)
-                if c.eval_js(wave)['transform'] != before['transform']:
-                    break
-            else:
-                raise AssertionError(('liquid surface has no motion', before, c.eval_js(wave)))
             print('[TRACK_VOLUME_COLORS] 9/9 track colors follow the current song', flush=True)
         v.save_shot(c, str(out), label + '_volume.png')
         if label == 'mobile':
@@ -193,9 +189,6 @@ def main():
                 assert c.eval_js("playerVolumeSlider.value==='42' && audioPlayer.paused")
                 v.save_shot(c, str(out), f'{label}_volume_track_{num}.png')
             c.eval_js(f'window.loadTrack({original}, false)')
-            c.call('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': 'reduce'}]})
-            assert c.eval_js(wave)['motion'] == 'none'
-            c.call('Emulation.setEmulatedMedia', {'features': []})
         click('#btnPlayerVolume')
         wait_expr('hueVolumePanel.hidden')
         c.eval_js("playerVolumeSlider.value=100; playerVolumeSlider.dispatchEvent(new Event('input',{bubbles:true}))")
