@@ -174,9 +174,9 @@ const HUE_MORE_MELODY =
           + .035 * Math.sin(along * 51 - across * 13);
         const i = (y * canvas.width + x) * 4;
         const daylight = 255 - 19 * scatter / (lit + scatter);
-        image.data[i] = daylight - (cool ? 7 : 0);
-        image.data[i + 1] = daylight - (cool ? 3 : 4);
-        image.data[i + 2] = daylight - (cool ? 0 : 10);
+        image.data[i] = daylight - (cool ? 17 : 0);
+        image.data[i + 1] = daylight - (cool ? 6 : 7);
+        image.data[i + 2] = daylight - (cool ? 0 : 19);
         image.data[i + 3] = 255 * clamp((lit + scatter) * taper * texture)
           * (1 - soften((Math.abs(across) - .78) / .22));
       }
@@ -281,8 +281,8 @@ const HUE_MORE_MELODY =
 
   window.__drawHueCaustic = function (ctx, width, height, time, _bass, reduced) {
     textures ??= {
-      shaft: makeShaft(), accent: makeShaft(160, 64, true), mist: fog('cecece'), shadow: fog('a1a1a1'),
-      glow: fog('ffffff'), glint: fog('fffbf5', 96)
+      shaft: makeShaft(), accent: makeShaft(160, 64, true), mist: fog('cecece'), shadow: fog('989898'),
+      glow: fog('ffffff'), glint: fog('fff8ed', 96)
     };
     let index = cues.length - 1;
     while (index > 0 && time < cues[index][0]) index--;
@@ -305,7 +305,7 @@ const HUE_MORE_MELODY =
     ctx.fillRect(0, 0, width, height);
 
     drawTexture(ctx, textures.shadow, width * (.47 + flow * .20), floorY * (.19 + flow * .064),
-      width * 1.52, floorY * .86, .28 + opening * .21 + .12 * energy);
+      width * 1.52, floorY * .86, .34 + opening * .22 + .12 * energy);
     drawTexture(ctx, textures.mist, width * (.63 - flow * .16), floorY * (.33 + flow * .08),
       width * 1.31, floorY * .82, .14 + haze * .18 + .11 * trailingEnergy);
     drawTexture(ctx, textures.glow, width * (.79 + flow * .08 + melody * .17), -floorY * .03,
