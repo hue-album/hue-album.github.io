@@ -79,17 +79,17 @@
     ctx.restore();
   }
 
-  function makeIris(fall, standard) {
+  function makeIris(fall, standard, flex = 0) {
     const canvas = surface(288, 258);
     const ctx = canvas.getContext('2d');
     ctx.translate(143, 138);
     // A three-quarter view separates the low falls from the upright standards.
-    petal(ctx, fall,  1.00, 101, 124, .78);
+    petal(ctx, fall,  1.00 + flex * .12, 101, 124, .78);
     petal(ctx, standard, -.69, 42, 64, .88);
-    petal(ctx, standard, -.08, 48, 81, .91);
+    petal(ctx, standard, -.08 + flex * .05, 48, 81, .91);
     petal(ctx, standard,  .52, 36, 64, .84);
-    petal(ctx, fall, -1.38, 110, 133, .90);
-    petal(ctx, fall,  2.75, 116, 106, .97);
+    petal(ctx, fall, -1.38 - flex * .23, 110, 133, .90);
+    petal(ctx, fall,  2.75 - flex * .20, 116, 106, .97);
     const throat = ctx.createRadialGradient(-3, -4, 0, -3, -4, 20);
     throat.addColorStop(0, 'rgba(250,231,184,.38)');
     throat.addColorStop(1, 'rgba(250,231,184,0)');
@@ -116,13 +116,14 @@
     const pink = makePetal([127, 73, 117], [225, 168, 193], 'fall');
     const ivory = makePetal([140, 150, 148], [234, 223, 190], 'fall');
     return {
-      blue: makeIris(blue, standards),
+      bend: [0, .25, .50, .75].map(flex => makeIris(blue, standards, flex)),
       rose: makeIris(pink, standards),
       ivory: makeIris(ivory, standards),
       leaf: makePetal([72, 111, 101], [166, 200, 166], 'leaf'),
       sage: makeVeil('#b2d9cc'),
       violet: makeVeil('#c2b5e5'),
       amber: makeVeil('#f6dfb0'),
+      glint: makeVeil('#ffe6a1'),
     };
   }
 
@@ -135,7 +136,27 @@
     ctx.restore();
   }
 
-  window.__drawHueIris = function (ctx, width, height, time, bass, reduced) {
+  // Search by audio time, so seeking has no state to reset and can land inside a response.
+  function response(events, time, attack, decay, tail) {
+    const centiseconds = time * 100;
+    let low = 0, high = events.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (events[middle][0] <= centiseconds) low = middle + 1;
+      else high = middle;
+    }
+    let strength = 0;
+    for (let i = low - 1; i >= 0; i--) {
+      const elapsed = (centiseconds - events[i][0]) / 100;
+      if (elapsed >= tail) break;
+      const fade = 1 - soften((elapsed / tail - .85) / .15);
+      const envelope = (1 - Math.exp(-elapsed / attack)) * Math.exp(-elapsed / decay);
+      strength = Math.max(strength, events[i][1] / 100 * envelope * fade);
+    }
+    return clamp(strength * 1.55);
+  }
+
+  window.__drawHueIris = function (ctx, width, height, time, _bass, reduced) {
     textures ??= prepare();
     let index = cues.length - 1;
     while (index > 0 && time < cues[index][0]) index--;
@@ -143,8 +164,9 @@
     const from = cues[Math.max(0, index - 1)];
     const blend = soften((time - start) / 5);
     const [bloom, distance, rose, warm] = to.map((value, i) => lerp(from[i + 2], value, blend));
-    const phase = reduced ? 0 : time * .78;
-    const pulse = reduced ? 0 : bass * .09;
+    const phase = reduced ? 0 : time * .12;
+    const bendStrength = reduced ? 0 : response(HUE_IRIS_AUDIO_EVENTS.low, time, .22, .75, 2.1);
+    const glintStrength = reduced ? 0 : response(HUE_IRIS_AUDIO_EVENTS.high, time, .11, .34, 1.1);
     const floor = height * (window.__huePrismFloor?.() ?? .72);
     ctx.fillStyle = '#fafbf9';
     ctx.fillRect(0, 0, width, height);
@@ -154,18 +176,30 @@
     drift(ctx, textures.amber, width * (.16 + .18 * Math.sin(phase * .25)), floor * .49, width * .96, floor * .53, -.56, warm * .72);
 
     const span = Math.min(width * 1.35, floor * 1.35);
-    for (const cluster of clusters) {
+    for (const [index, cluster] of clusters.entries()) {
       const wave = Math.sin(phase + cluster.phase);
       const rise = Math.cos(phase * .64 + cluster.phase);
       const outward = (cluster.x - .5) * distance * .32;
-      const x = width * (cluster.x + outward + .115 * wave);
-      const y = floor * (cluster.y + .112 * rise);
-      const size = span * cluster.size * (.84 + bloom * .20 + pulse + rise * .075);
-      const angle = cluster.angle + wave * .28;
-      const opacity = cluster.fade * (.23 + bloom * .62);
-      drift(ctx, textures.leaf, x - size * .18, y + size * .22, size * .43, size * .96,
-        angle - .55, opacity * .74);
-      drift(ctx, textures.blue, x, y, size, size * .89, angle, opacity * (1 - rose * .29));
+      const x = width * (index < 2
+        ? .14 + cluster.x * .72 + outward * .32 + .032 * wave
+        : cluster.x + outward + .042 * wave);
+      const y = floor * (cluster.y + .028 * rise);
+      const size = span * cluster.size * (.84 + bloom * .20 + rise * .024);
+      const angle = cluster.angle + wave * .055;
+      const opacity = cluster.fade * (.27 + bloom * .72);
+      ctx.save();
+      ctx.translate(x + size * .035, y + size * .61);
+      petal(ctx, textures.leaf, -.30 - rise * .045, size * .35, size * .73, opacity * .67);
+      petal(ctx, textures.leaf,  .37 + rise * .055, size * .29, size * .56, opacity * .51);
+      ctx.restore();
+      const base = opacity * (1 - rose * .29);
+      const bend = index < 2 ? bendStrength * (index ? .39 : .57) * 4 : 0;
+      const lower = Math.floor(bend), blendPose = bend - lower;
+      drift(ctx, textures.bend[lower], x, y, size, size * .89, angle, base * (1 - blendPose));
+      if (blendPose > 0) drift(ctx, textures.bend[lower + 1], x, y, size, size * .89, angle, base * blendPose);
+      if (index < 2 && glintStrength > .02) {
+        drift(ctx, textures.glint, x, y + size * .03, size * .30, size * .22, angle, base * glintStrength * .70);
+      }
       drift(ctx, textures.rose, x + size * .15, y + size * .04, size * .91, size * .82,
         angle + .24, opacity * rose * .69);
       drift(ctx, textures.ivory, x + size * .12, y - size * .07, size * .88, size * .79,

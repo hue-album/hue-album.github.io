@@ -105,6 +105,25 @@ def main():
                     assert time.monotonic() < deadline, (cue, state())
                     time.sleep(.1)
                 v.save_shot(c, str(out), label + '_' + cue + '.png')
+            reaction = c.eval_js("""(() => {
+                const canvas=document.createElement('canvas'); canvas.width=224; canvas.height=380;
+                const context=canvas.getContext('2d');
+                function compare(events, offset) {
+                    const event=events.find(([at,strength])=>at>=10140 && at<11300 && strength>=70);
+                    if(!event) return false;
+                    const time=event[0]/100+offset;
+                    __drawHueIris(context,canvas.width,canvas.height,time,0,false);
+                    const withSignal=canvas.toDataURL();
+                    const saved=events.splice(0);
+                    try {
+                        __drawHueIris(context,canvas.width,canvas.height,time,0,false);
+                        return withSignal!==canvas.toDataURL();
+                    } finally { events.push(...saved); }
+                }
+                return [compare(HUE_IRIS_AUDIO_EVENTS.low,.33), compare(HUE_IRIS_AUDIO_EVENTS.high,.15),
+                    Math.min(HUE_IRIS_AUDIO_EVENTS.low.at(-1)[0],HUE_IRIS_AUDIO_EVENTS.high.at(-1)[0])];
+            })()""")
+            assert reaction[:2] == [True, True] and reaction[2] > 35000, reaction
             assert c.eval_js("""(() => {
                 const a=document.createElement('canvas'); a.width=200; a.height=360;
                 const ctx=a.getContext('2d',{alpha:false});
