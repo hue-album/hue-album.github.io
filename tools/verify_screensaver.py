@@ -210,7 +210,7 @@ def main():
             assert glints['frames'] >= 10 and .10 < glints['left'] < glints['right'] < .94, glints
             assert glints['right'] - glints['left'] >= .22, glints
             # Check visible separation between the subtle warm and cool rays.
-            assert 16 <= glints['maxChroma'] <= 38 and glints['darkest'] < 218, glints
+            assert 16 <= glints['maxChroma'] <= 38 and glints['darkest'] >= 219, glints
             assert glints['entryTravel'] >= .32 and glints['quietTravel'] >= .13, glints
             assert glints['accentsVisible'] >= 4 and glints['accentsHidden'] >= 4, glints
             print('[MORE_MEASURED_BASS_AND_WAVEFORM]', {'beat': normal[0], 'without_beat': baseline[0],
