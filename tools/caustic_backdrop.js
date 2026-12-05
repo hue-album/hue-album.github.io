@@ -128,6 +128,8 @@ const HUE_MORE_MELODY =
     accentHits.push(event);
   }
   const accents = [[.79, .54], [1.02, .66], [.60, .33]];
+  // Phase, drift speed, half-width and density of the drifting cloud banks.
+  const cloudBanks = [[.25, .087, .35, .84], [.98, .119, .29, .92], [1.54, .064, .40, .83]];
   const clamp = value => Math.max(0, Math.min(1, value));
   const soften = value => {
     const t = clamp(value);
@@ -174,11 +176,34 @@ const HUE_MORE_MELODY =
           + .035 * Math.sin(along * 51 - across * 13);
         const i = (y * canvas.width + x) * 4;
         const daylight = 255 - 19 * scatter / (lit + scatter);
-        image.data[i] = daylight - (cool ? 17 : 0);
-        image.data[i + 1] = daylight - (cool ? 6 : 7);
-        image.data[i + 2] = daylight - (cool ? 0 : 19);
+        image.data[i] = daylight - (cool ? 26 : 0);
+        image.data[i + 1] = daylight - (cool ? 9 : 10);
+        image.data[i + 2] = daylight - (cool ? 0 : 32);
         image.data[i + 3] = 255 * clamp((lit + scatter) * taper * texture)
           * (1 - soften((Math.abs(across) - .78) / .22));
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+    return canvas;
+  }
+
+  function makeCloud() {
+    const canvas = buffer(192, 80);
+    const ctx = canvas.getContext('2d');
+    const image = ctx.createImageData(canvas.width, canvas.height);
+    for (let y = 0; y < canvas.height; y++) {
+      const v = y * 2 / (canvas.height - 1) - 1;
+      for (let x = 0; x < canvas.width; x++) {
+        const u = x * 2 / (canvas.width - 1) - 1;
+        const ridge = .12 * Math.sin(u * 10 + .8) + .085 * Math.sin(u * 22 - .9);
+        const radius = Math.hypot(u, (v - ridge) * 1.18);
+        const outline = 1 - soften((radius - .21) / .79);
+        const detail = .72 + .14 * Math.sin(12 * u + 7 * v) + .09 * Math.sin(24 * u - 5 * v);
+        const index = (y * canvas.width + x) * 4;
+        image.data[index] = 143;
+        image.data[index + 1] = 151;
+        image.data[index + 2] = 168;
+        image.data[index + 3] = 255 * outline * detail;
       }
     }
     ctx.putImageData(image, 0, 0);
@@ -261,6 +286,46 @@ const HUE_MORE_MELODY =
     return energy > .025 ? {opacity: clamp(energy), progress: distance / energy} : null;
   }
 
+  function cloudsAt(time) {
+    return cloudBanks.map(([phase, speed, radius, density], index) => {
+      const travel = (phase + time * speed) % 2.05;
+      const x = 1.52 - travel;
+      const y = .048 + .055 * Math.sin(time * .19 + index * 1.7);
+      const fade = soften(travel / .20) * (1 - soften((travel - 1.85) / .20));
+      return {x, y, radius, density: density * fade};
+    });
+  }
+
+  function cloudTransmission(clouds, entry) {
+    let clarity = 1;
+    for (const cloud of clouds) {
+      clarity *= 1 - cloud.density * bell((entry - cloud.x) / (cloud.radius * .66));
+    }
+    return .07 + .93 * soften((clarity - .15) / .69);
+  }
+
+  function drawCloudBreaks(ctx, width, floorY, span, clouds, opening) {
+    const sceneLight = soften((opening - .28) / .47);
+    for (const [index, cloud] of clouds.entries()) {
+      const entry = cloud.x + cloud.radius * (index === 1 ? -.69 : .69);
+      const inFrame = soften((entry - .23) / .29) * (1 - soften((entry - 1.01) / .31));
+      const clarity = cloudTransmission(clouds, entry);
+      const opacity = inFrame * clarity * cloud.density * sceneLight * .94;
+      if (opacity < .025) continue;
+      const slope = .45 + index * .17;
+      const angle = Math.atan2(floorY * slope, -width);
+      const offset = span * .29;
+      const length = Math.hypot(width, floorY * slope) * (.51 + clarity * .34) + offset;
+      const shaftWidth = span * (.13 + clarity * .15);
+      ctx.save();
+      ctx.translate(width * entry - Math.cos(angle) * offset, -Math.sin(angle) * offset);
+      ctx.rotate(angle);
+      ctx.globalAlpha = opacity;
+      ctx.drawImage(textures.cloudRay, 0, -shaftWidth / 2, length, shaftWidth);
+      ctx.restore();
+    }
+  }
+
   function drawBeatRays(ctx, width, floorY, span, time, melody, opening) {
     const visibility = soften((opening - .36) / .39);
     if (visibility === 0) return;
@@ -286,8 +351,9 @@ const HUE_MORE_MELODY =
 
   window.__drawHueCaustic = function (ctx, width, height, time, _bass, reduced) {
     textures ??= {
-      shaft: makeShaft(), accent: makeShaft(160, 64, true), mist: fog('cecece'), shadow: fog('8b8b8b'),
-      glow: fog('ffffff'), glint: fog('fffbf1', 96)
+      shaft: makeShaft(), accent: makeShaft(160, 64, true), cloudRay: makeShaft(144, 56),
+      cloud: makeCloud(), mist: fog('cecece'), shadow: fog('92949a'),
+      glow: fog('ffffff'), glint: fog('fff8e9', 96)
     };
     let index = cues.length - 1;
     while (index > 0 && time < cues[index][0]) index--;
@@ -306,6 +372,7 @@ const HUE_MORE_MELODY =
     const floorY = height * (window.__huePrismFloor?.() ?? .72);
     const span = Math.min(width, floorY);
     const rays = width < height ? portraitRays : landscapeRays;
+    const clouds = cloudsAt(reduced ? 0 : time);
     ctx.fillStyle = '#fcfcfc';
     ctx.fillRect(0, 0, width, height);
 
@@ -330,14 +397,16 @@ const HUE_MORE_MELODY =
       const angle = Math.min(Math.PI - .10, Math.atan2(floorY * slope, -width) + raySway * .091 + spread);
       const originOffset = span * .34;
       const pitch = reduced ? 0 : rayIndex === 0 ? melody : melodyAt(time - delay);
-      const originX = width * (entry + pitch * .21 + raySway * (.18 + .028 * pulse) + flow * .035) - Math.cos(angle) * originOffset;
+      const entryPosition = entry + pitch * .21 + raySway * (.18 + .028 * pulse) + flow * .035;
+      const transmission = cloudTransmission(clouds, entryPosition);
+      const originX = width * entryPosition - Math.cos(angle) * originOffset;
       const originY = -Math.sin(angle) * originOffset;
       const shaftLength = Math.hypot(width, floorY * slope) * length * reach * (.56 + .61 * wave + .17 * pulse) + originOffset;
       const shaftWidth = span * widthRatio * (.31 + opening * .17 + wave * 1.01 + pulse * .79);
       ctx.save();
       ctx.translate(originX, originY);
       ctx.rotate(angle);
-      ctx.globalAlpha = strength * presence * clamp(.18 + opening * .20 + wave * .51 + pulse * .32);
+      ctx.globalAlpha = strength * presence * transmission * clamp(.18 + opening * .20 + wave * .51 + pulse * .32);
       ctx.drawImage(textures.shaft, 0, -shaftWidth / 2, shaftLength, shaftWidth);
       if (!reduced && rayIndex < 2) {
         const travel = lightTravelAt(time - delay);
@@ -348,13 +417,20 @@ const HUE_MORE_MELODY =
           const visibleLength = Math.max(0, endDistance - entryDistance);
           const center = entryDistance + visibleLength * (.13 + .70 * travel.progress);
           drawTexture(ctx, textures.glint, center, 0, visibleLength * (.47 + wave * .24),
-            shaftWidth * (.26 + wave * .18), travel.opacity * presence * (.65 + pulse * .17));
+            shaftWidth * (.26 + wave * .18), travel.opacity * presence * transmission * (.65 + pulse * .17));
         }
       }
       ctx.restore();
     }
 
-    if (!reduced) drawBeatRays(ctx, width, floorY, span, time, melody, opening);
+    if (!reduced) {
+      drawCloudBreaks(ctx, width, floorY, span, clouds, opening);
+      drawBeatRays(ctx, width, floorY, span, time, melody, opening);
+    }
+    for (const cloud of clouds) {
+      drawTexture(ctx, textures.cloud, width * cloud.x, floorY * cloud.y,
+        width * cloud.radius * 2, floorY * .38, cloud.density * (.35 + haze * .17));
+    }
 
     ctx.globalAlpha = 1;
     const floor = ctx.createLinearGradient(0, floorY * .56, 0, floorY * .96);
