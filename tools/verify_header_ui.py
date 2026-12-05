@@ -86,8 +86,61 @@ def main():
             swipe(x, y, dx, dy, pinch=pinch)
             state = c.eval_js("[window.__mobileMusicView, audioPlayer.paused, window.__entryPlayCalls]")
             assert state == [view, True, 0], (dx, dy, pinch, state)
+        for theta in (0.35, 3.0):
+            c.eval_js(f"""(() => {{
+                const {{camera, targetSpherical, camSpherical, updateCameraFromSpherical}} = window.hueViewer;
+                window.applyResponsiveMusicCamera(true);
+                for (const cam of [targetSpherical, camSpherical]) {{
+                    cam.theta = {theta}; cam.phi = 1.4; cam.radius = 500; cam.target.set(0, 0, 0);
+                }}
+                updateCameraFromSpherical();
+                camera.updateMatrixWorld();
+                window.__panTestAnchor = camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(500).add(camera.position);
+            }})()""")
+            project = """(() => {
+                const camera = window.hueViewer.camera;
+                camera.updateMatrixWorld();
+                const screen = window.__panTestAnchor.clone().project(camera);
+                return [screen.x * innerWidth / 2, -screen.y * innerHeight / 2];
+            })()"""
+            for dx in (70, -70):
+                before = c.eval_js(project)
+                fingers = [point(x, y), point(x, y + 34, 2)]
+                dispatch('touchStart', fingers)
+                for step in (0.25, 0.5, 1):
+                    dispatch('touchMove', [point(x + dx * step, y), point(x + dx * step, y + 34, 2)])
+                dispatch('touchEnd', [])
+                c.eval_js("for(let i=0;i<45;i++) window.hueViewer.updateCameraFromSpherical()")
+                after = c.eval_js(project)
+                assert abs(after[0] - before[0] - dx) < 9 and abs(after[1] - before[1]) < 5, (
+                    theta, dx, before, after,
+                    c.eval_js("(() => {const {targetSpherical:s,renderer:r}=hueViewer;return {theta:s.theta,radius:s.radius,target:s.target.toArray(),canvas:r.domElement.clientHeight,height:document.getElementById('canvasContainer').clientHeight};})()"))
+        c.eval_js('delete window.__panTestAnchor; window.applyResponsiveMusicCamera(true)')
         c.call('Emulation.setTouchEmulationEnabled', {'enabled': False})
         print('[MUSIC_TOUCH_SWIPES] left to lyrics, right to CD, vertical drag, pinch and paused audio', flush=True)
+        print('[MUSIC_TWO_FINGER_PAN] Object follows the fingers at both camera angles', flush=True)
+
+    def check_volume_layout(label):
+        volume = c.eval_js("""(() => {
+            const box = id => document.getElementById(id).getBoundingClientRect();
+            const speaker = box('btnPlayerVolume'), seek = box('playerTimeTotal'), play = box('btnPlayerPlayPause');
+            return {afterTime:speaker.left >= seek.right, aligned:Math.abs((speaker.top+speaker.bottom-seek.top-seek.bottom)/2)<1,
+                    centered:Math.abs((play.left+play.right-innerWidth)/2)<1, target:speaker.width};
+        })()""")
+        assert volume == {'afterTime': True, 'aligned': True, 'centered': True, 'target': 44}, volume
+        click('#btnPlayerVolume')
+        wait_expr("!hueVolumePanel.hidden && document.activeElement === playerVolumeSlider")
+        assert c.eval_js("""(() => {
+            const panel=hueVolumePanel.getBoundingClientRect();
+            const handle=document.querySelector('#btnMusicViewHandle .shelf-bar-pill').getBoundingClientRect();
+            return panel.left>=0 && panel.right<=innerWidth && panel.bottom<=handle.top-4;
+        })()""")
+        c.eval_js("playerVolumeSlider.value=42; playerVolumeSlider.dispatchEvent(new Event('input',{bubbles:true}))")
+        assert c.eval_js("playerVolumeSlider.getAttribute('aria-valuetext')==='42%' && audioPlayer.paused")
+        v.save_shot(c, str(out), label + '_volume.png')
+        click('#btnPlayerVolume')
+        wait_expr('hueVolumePanel.hidden')
+        c.eval_js("playerVolumeSlider.value=100; playerVolumeSlider.dispatchEvent(new Event('input',{bubbles:true}))")
 
     def wait_expr(expr):
         deadline = time.monotonic() + 5
@@ -211,6 +264,7 @@ def main():
             if mob:
                 assert_opaque_handles([('#btnTopShelfToggle', '#btnTopShelfToggle'), ('#btnMusicViewHandle', '#btnMusicViewHandle .shelf-bar-pill')])
                 check_touch_swipes(width, height)
+            check_volume_layout(label)
             click('#btnPlayerPlayPause')
             wait_expr('!audioPlayer.paused && window.__hueIsMusicPlaying')
             c.eval_js('audioPlayer.play=originalPlay')

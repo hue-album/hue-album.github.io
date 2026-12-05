@@ -3525,6 +3525,16 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     for old, new in touch_replacements:
         assert html.count(old) == 1, old
         html = html.replace(old, new, 1)
+    touch_pan = r"          const panScale = targetSpherical.radius \* 0.0014;\s+targetSpherical.target.x -= pdx \* panScale;\s+targetSpherical.target.y \+= pdy \* panScale;"
+    html, touch_pan_count = re.subn(touch_pan, """          // Translate the camera opposite the gesture in screen space.
+          camera.updateMatrixWorld();
+          const basis = camera.matrixWorld.elements;
+          const halfFov = THREE.MathUtils.degToRad(camera.getEffectiveFOV() / 2);
+          const worldPerPixel = 2 * camSpherical.radius * Math.tan(halfFov) / Math.max(1, container.clientHeight);
+          targetSpherical.target.x += (pdy * basis[4] - pdx * basis[0]) * worldPerPixel;
+          targetSpherical.target.y += (pdy * basis[5] - pdx * basis[1]) * worldPerPixel;
+          targetSpherical.target.z += (pdy * basis[6] - pdx * basis[2]) * worldPerPixel;""", html)
+    assert touch_pan_count == 1
     touch_end = re.compile(r"(        touchStartDist = 0;\s+touchCount = e.touches.length;\s+}\);)")
     html, touch_end_count = touch_end.subn(r"""        musicSwipe = null;
 \1

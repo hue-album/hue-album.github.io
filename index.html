@@ -2227,7 +2227,7 @@ html body #btnPlayerToggleTracks:focus-visible {
 }
 #dotShuffleActive, #dotRepeatActive { visibility: hidden; }
 </style>
-<script defer src="assets/play-ui-987bdaff32f5.js"></script>
+<script defer src="assets/play-ui-86ed59963f27.js"></script>
 </head>
 <body class="gate-locked h-[100dvh] w-screen overflow-hidden flex flex-col bg-white text-slate-100 select-none">
 
@@ -7155,9 +7155,14 @@ addCdAnnulus(58, 59.5, cdMirrorMat, z);
           const pdx = curCenter.x - touchStartCenter.x;
           const pdy = curCenter.y - touchStartCenter.y;
           touchStartCenter = curCenter;
-          const panScale = targetSpherical.radius * 0.0014;
-          targetSpherical.target.x -= pdx * panScale;
-          targetSpherical.target.y += pdy * panScale;
+          // Translate the camera opposite the gesture in screen space.
+          camera.updateMatrixWorld();
+          const basis = camera.matrixWorld.elements;
+          const halfFov = THREE.MathUtils.degToRad(camera.getEffectiveFOV() / 2);
+          const worldPerPixel = 2 * camSpherical.radius * Math.tan(halfFov) / Math.max(1, container.clientHeight);
+          targetSpherical.target.x += (pdy * basis[4] - pdx * basis[0]) * worldPerPixel;
+          targetSpherical.target.y += (pdy * basis[5] - pdx * basis[1]) * worldPerPixel;
+          targetSpherical.target.z += (pdy * basis[6] - pdx * basis[2]) * worldPerPixel;
         }
       }, { passive: false });
       window.addEventListener('touchend', function (e) {
