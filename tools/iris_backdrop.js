@@ -1,0 +1,185 @@
+(() => {
+  'use strict';
+  // Keep each cue tied to the corresponding line in lyrics/02.lrc.
+  // Time, cue, bloom density, distance, rose, warm light.
+  const cues = [
+    [0,      'mist',     .43, .85, .12, .08],
+    [42.68,  'distance', .48, .96, .13, .14],
+    [83.00,  'field',    .91, .42, .12, .24],
+    [101.42, 'iris',    1.00, .30, .27, .32],
+    [163.94, 'thorn',    .73, .44, .82, .11],
+    [204.22, 'absence',  .19, .91, .23, .07],
+    [223.30, 'iris',     .78, .46, .32, .26],
+    [326.04, 'burial',   .31, .76, .41, .12],
+    [336.04, 'garden',  1.00, .22, .31, .86],
+  ];
+  // Asymmetric drifts leave the center open for the physical album.
+  const clusters = [
+    {x:.12, y:.32, size:.53, angle:-.28, phase:.2, fade:.67},
+    {x:.88, y:.23, size:.43, angle:.18, phase:2.7, fade:.61},
+    {x:.76, y:.43, size:.31, angle:-.54, phase:1.5, fade:.38},
+    {x:.22, y:.51, size:.27, angle:.64, phase:4.1, fade:.40},
+    {x:.04, y:.61, size:.38, angle:-.31, phase:5.0, fade:.49},
+  ];
+  const bell = n => Math.exp(-n * n);
+  const clamp = n => Math.min(1, Math.max(0, n));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const soften = n => { const t = clamp(n); return t * t * (3 - 2 * t); };
+  let textures;
+
+  function surface(width, height) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    return canvas;
+  }
+
+  // Iris ensata: three broad, marked falls, and three much shorter standards.
+  // Reference: https://plants.ces.ncsu.edu/plants/iris-ensata/common-name/japanese-water-iris/
+  function makePetal(base, tip, kind) {
+    const tile = surface(118, 164);
+    const ctx = tile.getContext('2d');
+    const data = ctx.createImageData(tile.width, tile.height);
+    const leaf = kind === 'leaf';
+    const fall = kind === 'fall';
+    for (let y = 1; y < tile.height - 1; y++) {
+      const t = 1 - y / (tile.height - 1);
+      const envelope = Math.sin(Math.PI * t) ** (fall ? .38 : .62);
+      const halfWidth = envelope * (fall ? .22 + t * 1.08 : leaf ? .18 + t * .14 : .35 + t * .41);
+      const center = (fall ? .20 : .11) * Math.sin(t * 5) - .08 * t;
+      for (let x = 0; x < tile.width; x++) {
+        const u = (2 * x / (tile.width - 1) - 1 - center) / halfWidth;
+        const ripple = (fall ? .125 : .06) * Math.sin(t * 30 + u * 4) + .04 * Math.sin(t * 53);
+        const edge = soften((1 + ripple - Math.abs(u)) / .29) * soften(t * 13) * soften((1 - t) * 15);
+        if (edge < .008) continue;
+        const bend = u + .18 * Math.sin(t * 6 + u * 1.7);
+        const foldedLight = .31 * bell((bend + .23) / .34) + .29 * bell((bend - .70) / .23);
+        const throat = bell((t - .28) / .30) * bell((u + .16) / .62);
+        const vein = Math.sin(bend * 26 * (.53 + t) + t * 9) * (fall ? .047 : .023);
+        const signal = fall ? .77 * bell((t - .34) / .16) * bell((bend + .1) / .22) : 0;
+        const grain = (((Math.imul(x + 7, 19349663) ^ Math.imul(y + 3, 73856093)) >>> 9) & 31) / 31 - .5;
+        const light = clamp(t * .26 + foldedLight + vein + grain * .065);
+        const offset = (y * tile.width + x) * 4;
+        for (let channel = 0; channel < 3; channel++) {
+          const dye = lerp(base[channel], tip[channel], .18 + t * .72) - throat * (channel === 0 ? 8 : 2);
+          data.data[offset + channel] = lerp(lerp(dye, [253, 247, 239][channel], light), [245, 212, 128][channel], signal);
+        }
+        data.data[offset + 3] = edge * (leaf ? 156 : 208);
+      }
+    }
+    ctx.putImageData(data, 0, 0);
+    return tile;
+  }
+
+  function petal(ctx, image, angle, width, length, opacity) {
+    ctx.save();
+    ctx.rotate(angle);
+    ctx.globalAlpha = opacity;
+    ctx.drawImage(image, -width / 2, -length, width, length);
+    ctx.restore();
+  }
+
+  function makeIris(fall, standard) {
+    const canvas = surface(288, 258);
+    const ctx = canvas.getContext('2d');
+    ctx.translate(143, 138);
+    // A three-quarter view separates the low falls from the upright standards.
+    petal(ctx, fall,  1.00, 101, 124, .78);
+    petal(ctx, standard, -.69, 42, 64, .88);
+    petal(ctx, standard, -.08, 48, 81, .91);
+    petal(ctx, standard,  .52, 36, 64, .84);
+    petal(ctx, fall, -1.38, 110, 133, .90);
+    petal(ctx, fall,  2.75, 116, 106, .97);
+    const throat = ctx.createRadialGradient(-3, -4, 0, -3, -4, 20);
+    throat.addColorStop(0, 'rgba(250,231,184,.38)');
+    throat.addColorStop(1, 'rgba(250,231,184,0)');
+    ctx.fillStyle = throat;
+    ctx.fillRect(-34, -34, 68, 68);
+    return canvas;
+  }
+
+  function makeVeil(color) {
+    const canvas = surface(192, 192);
+    const ctx = canvas.getContext('2d');
+    const light = ctx.createRadialGradient(96, 96, 0, 96, 96, 96);
+    light.addColorStop(0, color + 'e0');
+    light.addColorStop(.46, color + '79');
+    light.addColorStop(1, color + '00');
+    ctx.fillStyle = light;
+    ctx.fillRect(0, 0, 192, 192);
+    return canvas;
+  }
+
+  function prepare() {
+    const standards = makePetal([104, 105, 161], [200, 190, 232], 'standard');
+    const blue = makePetal([58, 75, 145], [143, 163, 220], 'fall');
+    const pink = makePetal([127, 73, 117], [225, 168, 193], 'fall');
+    const ivory = makePetal([140, 150, 148], [234, 223, 190], 'fall');
+    return {
+      blue: makeIris(blue, standards),
+      rose: makeIris(pink, standards),
+      ivory: makeIris(ivory, standards),
+      leaf: makePetal([72, 111, 101], [166, 200, 166], 'leaf'),
+      sage: makeVeil('#b2d9cc'),
+      violet: makeVeil('#c2b5e5'),
+      amber: makeVeil('#f6dfb0'),
+    };
+  }
+
+  function drift(ctx, image, x, y, width, height, rotation, opacity) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rotation);
+    ctx.globalAlpha = clamp(opacity);
+    ctx.drawImage(image, -width / 2, -height / 2, width, height);
+    ctx.restore();
+  }
+
+  window.__drawHueIris = function (ctx, width, height, time, bass, reduced) {
+    textures ??= prepare();
+    let index = cues.length - 1;
+    while (index > 0 && time < cues[index][0]) index--;
+    const [start, cue, ...to] = cues[index];
+    const from = cues[Math.max(0, index - 1)];
+    const blend = soften((time - start) / 5);
+    const [bloom, distance, rose, warm] = to.map((value, i) => lerp(from[i + 2], value, blend));
+    const phase = reduced ? 0 : time * .78;
+    const pulse = reduced ? 0 : bass * .09;
+    const floor = height * (window.__huePrismFloor?.() ?? .72);
+    ctx.fillStyle = '#fafbf9';
+    ctx.fillRect(0, 0, width, height);
+
+    drift(ctx, textures.sage, width * (.38 + .15 * Math.sin(phase * .43)), floor * .38, width * 1.18, floor * .76, -.37, .64);
+    drift(ctx, textures.violet, width * (.72 - .17 * Math.sin(phase * .57)), floor * .23, width * 1.09, floor * .87, .30, .44 + bloom * .23);
+    drift(ctx, textures.amber, width * (.16 + .18 * Math.sin(phase * .25)), floor * .49, width * .96, floor * .53, -.56, warm * .72);
+
+    const span = Math.min(width * 1.35, floor * 1.35);
+    for (const cluster of clusters) {
+      const wave = Math.sin(phase + cluster.phase);
+      const rise = Math.cos(phase * .64 + cluster.phase);
+      const outward = (cluster.x - .5) * distance * .32;
+      const x = width * (cluster.x + outward + .115 * wave);
+      const y = floor * (cluster.y + .112 * rise);
+      const size = span * cluster.size * (.84 + bloom * .20 + pulse + rise * .075);
+      const angle = cluster.angle + wave * .28;
+      const opacity = cluster.fade * (.23 + bloom * .62);
+      drift(ctx, textures.leaf, x - size * .18, y + size * .22, size * .43, size * .96,
+        angle - .55, opacity * .74);
+      drift(ctx, textures.blue, x, y, size, size * .89, angle, opacity * (1 - rose * .29));
+      drift(ctx, textures.rose, x + size * .15, y + size * .04, size * .91, size * .82,
+        angle + .24, opacity * rose * .69);
+      drift(ctx, textures.ivory, x + size * .12, y - size * .07, size * .88, size * .79,
+        angle - .19, opacity * warm * .63);
+    }
+
+    // Turn the image back into a clean white floor before it meets the album.
+    const washTop = Math.min(floor * .61, height * .58);
+    const wash = ctx.createLinearGradient(0, washTop, 0, Math.min(floor * .98, height * .89));
+    wash.addColorStop(0, '#ffffff00');
+    wash.addColorStop(.60, '#ffffffb3');
+    wash.addColorStop(1, '#fff');
+    ctx.fillStyle = wash;
+    ctx.fillRect(0, washTop, width, height - washTop);
+    return cue;
+  };
+})();

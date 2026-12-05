@@ -6,7 +6,7 @@
   const prism = document.getElementById('huePrismVisual');
   const PRISM_DELAY = 20, PRISM_FADE_MS = 5000;
   let prismContext, prismSince = null, prismFrame = -Infinity, prismActive = false;
-  let prismCue = null, prismFadeTimer = null;
+  let prismTrack = null, prismCue = null, prismFadeTimer = null;
   const selector = 'button,#musicModeBottomBar,#musicTopRightControls,#mobileViewSwitcher,#floatingDock,#playBottomControls,#rgbLightboxBar,#mobileCoverTiltHint';
   let timer = null, lastActivity = performance.now(), hidden = false, active = false;
   let base = null, pose = null, audio = null, lastTick = null, progress = 0, stage = 0;
@@ -57,6 +57,7 @@
   }
   function stopPrism() {
     prismSince = null;
+    prismTrack = null;
     if (!prismActive) return;
     prismActive = false;
     prismCue = null;
@@ -69,12 +70,14 @@
     }, PRISM_FADE_MS);
   }
   function tickPrism(now, bass, mobile) {
-    if (!playbackIdle() || window.__hueCurrentTrack?.num !== '01') { stopPrism(); return; }
+    const track = window.__hueCurrentTrack?.num;
+    const draw = track === '01' ? window.__drawHueCaustic : track === '02' ? window.__drawHueIris : null;
+    if (!playbackIdle() || !draw) { stopPrism(); return; }
+    if (track !== prismTrack) { stopPrism(); prismTrack = track; }
     if (prismSince === null) prismSince = now;
     if (now - prismSince < PRISM_DELAY) return;
     if (prismContext === undefined) prismContext = prism.getContext('2d', {alpha:false});
     if (!prismContext) return;
-    if (!window.__drawHueCaustic) return;
     if (!prismActive) {
       const scale = Math.min(1, (mobile ? 480 : 960) / Math.max(innerWidth, innerHeight));
       prism.width = Math.round(innerWidth * scale);
@@ -82,7 +85,7 @@
     }
     const interval = reduce.matches ? .125 : mobile ? 1 / 20 : 1 / 30;
     if (now - prismFrame >= interval) {
-      prismCue = window.__drawHueCaustic(prismContext, prism.width, prism.height, audio.currentTime, Math.max(0, Math.min(1, bass || 0)), reduce.matches);
+      prismCue = draw(prismContext, prism.width, prism.height, audio.currentTime, Math.max(0, Math.min(1, bass || 0)), reduce.matches);
       prismFrame = Number.isFinite(prismFrame) ? now - (now - prismFrame) % interval : now;
     }
     if (!prismActive) {
@@ -139,6 +142,9 @@
   document.addEventListener('visibilitychange', () => { down=false; eating=false; eatKey=null; activity(); });
   window.addEventListener('blur', () => { down=false; eating=false; eatKey=null; activity(); });
   window.addEventListener('resize', () => { base=null; pose=null; lastTick=null; activity(); });
+  document.addEventListener('hue:trackchange', e => {
+    if (prismTrack && e.detail?.num !== prismTrack) stopPrism();
+  });
   reduce.addEventListener('change', () => { stop(true); reconcile(); });
   const contextClass = () => ['gate-locked','music-mode','rgb-lightbox-open','top-bar-open','bottom-bar-open'].filter(x=>body.classList.contains(x)).join(' ');
   let oldContext=contextClass();
@@ -181,6 +187,6 @@
     window.__musicCamShiftTarget=pose.x;window.__musicCamShiftYTarget=pose.y;
   }
   window.__hueScreensaver={activity,tick,prismOpacity:()=>Number(getComputedStyle(prism).opacity),wakeKey:e=>{if(hidden||eatKey!==null)input(e);},getState:()=>({idleMs:IDLE_MS,idleFor:performance.now()-lastActivity,
-    controlsHidden:hidden,active,progress,stage,prismActive,prismCue,reducedMotion:reduce.matches,pose:pose?{...pose}:null})};
+    controlsHidden:hidden,active,progress,stage,prismActive,prismTrack,prismCue,reducedMotion:reduce.matches,pose:pose?{...pose}:null})};
   activity();
 })();

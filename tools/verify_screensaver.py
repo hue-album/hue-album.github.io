@@ -8,6 +8,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument('--site-dir', default=v.REPO_ROOT)
     p.add_argument('--out-dir', default=str(Path(v.REPO_ROOT) / 'artifacts/screensaver'))
+    p.add_argument('--iris-only', action='store_true', help='Run the track 02 mobile backdrop checks')
     args = p.parse_args()
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -43,7 +44,7 @@ def main():
             c.call('Input.dispatchMouseEvent', {'type': 'mouseReleased', 'button': 'left', 'clickCount': 1, **xy})
         time.sleep(0.4)
 
-    def verify_prism(label):
+    def verify_prism(label, track='01'):
         while state()['idleFor'] < 39000:
             time.sleep(0.25)
         early = state()
@@ -52,7 +53,7 @@ def main():
         while not state()['prismActive']:
             assert time.monotonic() < deadline, state()
             time.sleep(0.1)
-        assert state()['idleFor'] >= 40000
+        assert state()['idleFor'] >= 40000 and state()['prismTrack'] == track, state()
         layer = c.eval_js("""(() => {
             const backdrop = document.getElementById('huePrismVisual');
             const front = hueViewer.renderer.domElement;
@@ -72,7 +73,7 @@ def main():
         time.sleep(1.2)
         after = c.eval_js(pose)
         assert abs(after['spin'] - before['spin']) > 0.02, (before, after)
-        if label == 'mobile_lyrics':
+        if label in ('mobile_lyrics', 'mobile_iris'):
             assert abs(after['radius'] - before['radius']) > 0.01 or abs(after['theta'] - before['theta']) > 0.001, (before, after)
         assert c.eval_js('audioPlayer.currentTime') > audio_time + 0.4
         assert first_frame != c.eval_js('huePrismVisual.toDataURL()'), 'Backdrop is stationary'
@@ -88,7 +89,7 @@ def main():
         while float(c.eval_js('getComputedStyle(huePrismVisual).opacity')) < .99:
             assert time.monotonic() < deadline
             time.sleep(.1)
-        v.save_shot(c, str(out), label + '_01_prism.png')
+        v.save_shot(c, str(out), label + f'_{track}_prism.png')
         if label == 'mobile_lyrics':
             for position, cue in ((46, 'light'), (92, 'hunger'), (109, 'void'), (206, 'embrace')):
                 c.eval_js(f'window.__huePlayControls.seekToTime({position})')
@@ -96,6 +97,24 @@ def main():
                 while state()['prismCue'] != cue:
                     assert time.monotonic() < deadline, (cue, state())
                     time.sleep(.1)
+        if label == 'mobile_iris':
+            for position, cue in ((53, 'distance'), (90, 'field'), (172, 'thorn'), (212, 'absence'), (343, 'garden')):
+                c.eval_js(f'window.__huePlayControls.seekToTime({position})')
+                deadline = time.monotonic() + 8
+                while state()['prismCue'] != cue or abs(c.eval_js('audioPlayer.currentTime') - position) > 2:
+                    assert time.monotonic() < deadline, (cue, state())
+                    time.sleep(.1)
+                v.save_shot(c, str(out), label + '_' + cue + '.png')
+            assert c.eval_js("""(() => {
+                const a=document.createElement('canvas'); a.width=200; a.height=360;
+                const ctx=a.getContext('2d',{alpha:false});
+                __drawHueIris(ctx,a.width,a.height,115,0,true);
+                const still=a.toDataURL();
+                __drawHueIris(ctx,a.width,a.height,116,1,true);
+                return still===a.toDataURL();
+            })()"""), 'Iris backdrop moved with reduced motion inside a settled cue'
+            c.eval_js('window.loadTrack(2,true)')
+            assert not state()['prismActive'] and state()['prismTrack'] is None, ('stale track 02 backdrop', state())
         print('[PRISM_PROFILE_PASSED]', label, layer, flush=True)
     try:
         c = v.CDPClient(v.wait_for_cdp(cp))
@@ -103,6 +122,8 @@ def main():
         c.call('Runtime.enable')
         c.call('Page.addScriptToEvaluateOnNewDocument', {'source': render_scale_preload() + "\ntry{localStorage.removeItem('hue_play_unlocked_v1')}catch(e){}"})
         for label, mobile, reduced in [('desktop', False, False), ('mobile', True, False), ('mobile-pet', True, False), ('reduced', False, True)]:
+            if args.iris_only and label != 'mobile-pet':
+                continue
             c.call('Emulation.setDeviceMetricsOverride', {'width': 390 if mobile else 1440, 'height': 844 if mobile else 900, 'deviceScaleFactor': 2 if mobile else 1, 'mobile': mobile})
             c.call('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': 'reduce' if reduced else 'no-preference'}]})
             c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html'})
@@ -114,6 +135,7 @@ def main():
             c.eval_js("document.getElementById('btnEnterMusicPlayer').click();")
             time.sleep(0.5)
             if label == 'mobile-pet':
+                c.eval_js('window.loadTrack(1,true)')
                 c.eval_js("window.setMobileMusicView('pet')")
             wait_idle(label)
             idle = state()
@@ -153,9 +175,14 @@ def main():
                             assert sample['active'] and sample['controlsHidden'] and (sample['stage'] == min(3, int(fraction * 4))), (track, fraction, sample)
                             samples.append({'track': track + 1, 'fraction': fraction, 'progress': sample['progress'], 'stage': sample['stage']})
                     (out / 'all-track-stages.json').write_text(json.dumps(samples, indent=2), encoding='utf-8')
-                    assert not state()['prismActive'], 'Prism is only available for track 01'
+                    assert not state()['prismActive'], 'Track 09 should not have a backdrop'
                 if label == 'mobile':
                     verify_prism('mobile_lyrics')
+                if label == 'mobile-pet':
+                    verify_prism('mobile_iris', '02')
+                    if args.iris_only:
+                        print('[IRIS_BACKDROP_PASSED]', flush=True)
+                        return
                 c.eval_js('window.__huePlayControls.setPlayingState(false)')
                 time.sleep(0.3)
                 paused = state()
@@ -191,9 +218,9 @@ def main():
         c.call('Input.dispatchKeyEvent', {'type': 'keyUp', 'key': ' ', 'code': 'Space'})
         assert not state()['controlsHidden'] and c.eval_js('window.audioPlayer.paused')
         c.call('Emulation.setDeviceMetricsOverride', {'width': 390, 'height': 844, 'deviceScaleFactor': 2, 'mobile': True})
-        c.call('Emulation.setEmulatedMedia', {'features': []})
-        c.eval_js('window.loadTrack(0, true); window.__hueScreensaver.activity()')
-        verify_prism('mobile_home')
+        c.call('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}]})
+        c.eval_js('window.loadTrack(1, true); window.__hueScreensaver.activity()')
+        verify_prism('mobile_home', '02')
         click_play(False)
         assert not state()['prismActive'] and not state()['controlsHidden'] and c.eval_js('!audioPlayer.paused')
         assert c.eval_js("getComputedStyle(huePrismVisual).visibility === 'visible' && parseFloat(getComputedStyle(huePrismVisual).transitionDuration) >= 5")
