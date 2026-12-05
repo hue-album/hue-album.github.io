@@ -1,5 +1,6 @@
 """Header grouping, touch targets, native fullscreen and idle wake checks."""
 import argparse, json, os, subprocess, time, tempfile, shutil
+from contextlib import suppress
 from pathlib import Path
 import verify_play_edition as v
 from browser_test_support import render_scale_preload
@@ -236,6 +237,22 @@ def main():
             c.call('Emulation.setEmulatedMedia', {'features': []})
         c.eval_js("playerVolumeSlider.value=100; playerVolumeSlider.dispatchEvent(new Event('input',{bubbles:true}))")
 
+    def check_progress_pair(view_button):
+        pair = c.eval_js(f"""(() => {{
+            const left=document.getElementById('{view_button}'), right=document.getElementById('btnPlayerVolume');
+            const a=left.getBoundingClientRect(), b=right.getBoundingClientRect();
+            const play=document.getElementById('btnPlayerPlayPause').getBoundingClientRect();
+            const time=document.getElementById('playerTimeCurrent').getBoundingClientRect();
+            const material=button=>getComputedStyle(button.parentElement.querySelector('.hue-progress-glass')).backgroundImage;
+            const icon=button=>button.querySelector('svg').getBoundingClientRect().width;
+            return {{mirrored:Math.abs(a.left+a.right+b.left+b.right-2*(play.left+play.right))<1,
+                level:Math.abs(a.top-b.top)<1 && Math.abs(a.top+a.bottom-time.top-time.bottom)<1,
+                targets:[a.width,a.height,b.width,b.height], icons:[icon(left),icon(right)],
+                sameMaterial:material(left)===material(right), ordered:a.right<=time.left && a.left>=0 && b.right<=innerWidth}};
+        }})()""")
+        assert pair == {'mirrored': True, 'level': True, 'targets': [44]*4, 'icons': [16,16],
+                        'sameMaterial': True, 'ordered': True}, (view_button, pair)
+
     def wait_expr(expr):
         deadline = time.monotonic() + 5
         while not c.eval_js(expr):
@@ -339,10 +356,12 @@ def main():
                 home_shelf = c.eval_js("(() => { const r=document.getElementById('floatingDock').getBoundingClientRect(); return {center:r.top+r.height/2,height:r.height}; })()")
                 paths = c.eval_js("[...document.querySelectorAll('#floatingDock [data-mode=unfold] path,#floatingDock [data-mode=petfold] path')].map(path=>path.getAttribute('d'))")
                 assert len(paths) == 2 and paths[0] != paths[1], paths
+            check_progress_pair('btnEnterMusicPlayer')
             v.save_shot(c, str(out), label + '_home.png')
             wait_expr('!audioPlayer.paused && audioPlayer.readyState >= 1')
             click('#btnEnterMusicPlayer')
             wait_expr("document.body.classList.contains('music-mode') && !audioPlayer.paused")
+            check_progress_pair('btnBackToAlbumHome')
             assert c.eval_js('window.hueViewer.camera.zoom') == 1
             click('#btnPlayerPlayPause')
             wait_expr('audioPlayer.paused && !window.__hueIsMusicPlaying')
@@ -565,13 +584,22 @@ def main():
         print('[HEADER_ALL_PASSED]', flush=True)
     finally:
         if c:
+            # Give the browser a chance to exit before force-terminating the test profile.
+            c.ws.settimeout(2)
+            with suppress(Exception):
+                c.call('Browser.close')
             c.close()
-        p.terminate()
-        p.wait(timeout=10)
-        s.shutdown()
-        s.server_close()
-        thread.join(timeout=5)
-        assert profile.parent == Path(tempfile.gettempdir()).resolve() and profile.name.startswith('hue-header-'), profile
-        shutil.rmtree(profile, ignore_errors=True)
+        try:
+            try:
+                p.wait(timeout=4)
+            except subprocess.TimeoutExpired:
+                p.terminate()
+                p.wait(timeout=10)
+        finally:
+            s.shutdown()
+            s.server_close()
+            thread.join(timeout=5)
+            assert profile.parent == Path(tempfile.gettempdir()).resolve() and profile.name.startswith('hue-header-'), profile
+            shutil.rmtree(profile, ignore_errors=True)
 if __name__ == '__main__':
     main()

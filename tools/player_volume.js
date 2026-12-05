@@ -3,9 +3,10 @@
   const progress = document.getElementById('playerTimeTotal').parentElement;
   const control = document.createElement('div');
   control.id = 'hueVolumeControl';
+  control.className = 'hue-progress-side is-right';
   control.innerHTML = `
-    <div class="hue-volume-glass" aria-hidden="true"><div class="hue-volume-fill"></div></div>
-    <button type="button" id="btnPlayerVolume" aria-label="音量" aria-expanded="false" aria-controls="hueVolumePanel">
+    <div class="hue-progress-glass hue-volume-glass" aria-hidden="true"><div class="hue-volume-fill"></div></div>
+    <button type="button" id="btnPlayerVolume" class="hue-progress-button" aria-label="音量" aria-expanded="false" aria-controls="hueVolumePanel">
       <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
         <path d="M3 9h4l5-4v14l-5-4H3z"/><path data-sound d="M16 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/><path data-mute d="m16 10 4 4m0-4-4 4" hidden/>
       </svg>
@@ -16,21 +17,10 @@
   progress.appendChild(control);
   const style = document.createElement('style');
   style.textContent = `
-    #hueVolumeControl {--volume-height:clamp(112px,24vh,164px);--volume-target:44px;--volume-width:28px;
-      --volume-slider-height:calc(var(--volume-height) - 36px);--volume-level:1;--volume-color:#e40012;
-      position:relative;flex:0 0 36px;height:0;margin-left:-6px;z-index:3}
-    #btnPlayerVolume {position:absolute;right:-4px;top:-22px;z-index:2;display:grid;place-items:center;
-      width:var(--volume-target);height:var(--volume-target);border:0;border-radius:50%;background:none;color:#64748b;cursor:pointer}
+    #hueVolumeControl {--volume-height:clamp(112px,24vh,164px);--volume-target:44px;
+      --volume-slider-height:calc(var(--volume-height) - 36px);--volume-level:1;--volume-color:#e40012}
     #btnPlayerVolume[aria-expanded=true] {color:#0f172a}
-    #btnPlayerVolume svg {pointer-events:none}
-    @media (hover:hover) {#btnPlayerVolume:hover {color:#0f172a}}
-    .hue-volume-glass {position:absolute;right:4px;bottom:-14px;width:var(--volume-width);height:var(--volume-width);
-      overflow:hidden;border-radius:999px;
-      border:1px solid #ffffffb8;background:linear-gradient(155deg,#f8fbffe0,#c3cddaae 70%,#edf3f9bc);
-      -webkit-backdrop-filter:blur(16px) saturate(1.12);
-      backdrop-filter:blur(16px) saturate(1.12);
-      box-shadow:inset 1px 1px 2px #ffffffad,0 6px 19px -6px #0f172a50;pointer-events:none;
-      transition:height .28s cubic-bezier(.22,1,.36,1)}
+    .hue-volume-glass {transition:height .28s cubic-bezier(.22,1,.36,1)}
     #hueVolumeControl:has(#btnPlayerVolume[aria-expanded=true]) .hue-volume-glass {height:var(--volume-height)}
     #hueVolumePanel {position:absolute;right:-4px;bottom:22px;width:var(--volume-target);height:var(--volume-slider-height);
       animation:hueVolumeHitArea .28s cubic-bezier(.22,1,.36,1) both}
@@ -41,7 +31,6 @@
     #hueVolumeControl:not([data-empty]):has(#btnPlayerVolume[aria-expanded=true]) .hue-volume-fill {opacity:.42}
     #playerVolumeSlider {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-90deg);
       width:var(--volume-slider-height);height:var(--volume-target);margin:0;opacity:0;cursor:ns-resize;touch-action:none;direction:ltr}
-    #btnPlayerVolume:focus-visible {outline:2px solid #475569;outline-offset:1px}
     #hueVolumeControl:has(#playerVolumeSlider:focus-visible) .hue-volume-glass {outline:2px solid #64748b;outline-offset:2px}
     @keyframes hueVolumeHitArea {from {clip-path:inset(100% 0 0)} to {clip-path:inset(0)}}
     @media (prefers-reduced-motion:reduce) {

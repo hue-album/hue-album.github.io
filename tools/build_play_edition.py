@@ -767,49 +767,29 @@ def build_head_css():
       }
     }
 
-    #btnEnterMusicPlayer {
-      position: fixed;
-      top: max(28px, env(safe-area-inset-top));
-      right: 32px;
-      z-index: 62;
-      width: 38px;
-      height: 38px;
-      padding: 0;
-      border-radius: 9999px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      background: rgba(255, 255, 255, 0.88);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      color: #0f172a;
-      border: 1px solid rgba(15, 23, 42, 0.10);
-      box-shadow: 0 8px 24px -8px rgba(15, 23, 42, 0.16);
-      cursor: pointer;
-      transition: transform 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
-    }
-    #btnEnterMusicPlayer:hover {
-      transform: translateY(-1px) scale(1.03);
-      background: rgba(255, 255, 255, 0.98);
-      box-shadow: 0 12px 28px -8px rgba(15, 23, 42, 0.22);
-    }
-    #btnEnterMusicPlayer:active {
-      transform: scale(0.95);
-    }
-    #btnEnterMusicPlayer svg {
-      width: 17px;
-      height: 17px;
-      display: block;
-    }
-    body.music-mode #btnEnterMusicPlayer {
-      display: none !important;
-    }
+    .hue-progress-side {position:relative;flex:0 0 36px;height:0;z-index:3}
+    .hue-progress-side.is-left {margin-right:-6px}
+    .hue-progress-side.is-right {margin-left:-6px}
+    .hue-progress-button {position:absolute;top:-22px;z-index:2;display:grid;place-items:center;
+      width:44px;height:44px;padding:0;border:0;border-radius:50%;background:none;color:#64748b;cursor:pointer}
+    .is-left .hue-progress-button {left:-4px}
+    .is-right .hue-progress-button {right:-4px}
+    .hue-progress-button svg {width:16px;height:16px;display:block;pointer-events:none}
+    .hue-progress-button:focus-visible {outline:2px solid #475569;outline-offset:1px}
+    @media (hover:hover) {.hue-progress-button:hover {color:#0f172a}}
+    .hue-progress-glass {position:absolute;bottom:-14px;width:28px;height:28px;overflow:hidden;border-radius:999px;
+      border:1px solid #ffffffb8;background:linear-gradient(155deg,#f8fbffe0,#c3cddaae 70%,#edf3f9bc);
+      -webkit-backdrop-filter:blur(16px) saturate(1.12);backdrop-filter:blur(16px) saturate(1.12);
+      box-shadow:inset 1px 1px 2px #ffffffad,0 6px 19px -6px #0f172a50;pointer-events:none}
+    .is-left .hue-progress-glass {left:4px}
+    .is-right .hue-progress-glass {right:4px}
+    body.music-mode #btnEnterMusicPlayer, body:not(.music-mode) #btnBackToAlbumHome {display:none !important}
     #playHomePlayingDot {
       position: absolute;
-      top: 6px;
-      right: 6px;
-      width: 6px;
-      height: 6px;
+      top: 9px;
+      right: 9px;
+      width: 4px;
+      height: 4px;
       border-radius: 9999px;
       background: #f43f5e;
       box-shadow: 0 0 8px rgba(244, 63, 94, 0.78);
@@ -1283,7 +1263,7 @@ def build_head_css():
     }
     .mobile-view-btn svg { position: relative; }
 
-    #btnBackToAlbumHome, #btnHueFullscreen {
+    #btnHueFullscreen {
       width: 44px;
       height: 44px;
       padding: 0;
@@ -1300,13 +1280,12 @@ def build_head_css():
       cursor: pointer;
       transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
     }
-    #btnBackToAlbumHome svg, #btnHueFullscreen svg { width: 16px; height: 16px; display: block; }
-    #btnBackToAlbumHome:hover, #btnHueFullscreen:hover { background: rgba(255, 255, 255, 0.96); color: #0f172a; transform: translateY(-1px); }
-    #btnBackToAlbumHome:active, #btnHueFullscreen:active { transform: scale(0.96); }
-    #btnHueFullscreen[hidden], body:not(.music-mode) #btnBackToAlbumHome { display: none !important; }
+    #btnHueFullscreen svg { width: 16px; height: 16px; display: block; }
+    #btnHueFullscreen:hover { background: rgba(255, 255, 255, 0.96); color: #0f172a; transform: translateY(-1px); }
+    #btnHueFullscreen:active { transform: scale(0.96); }
+    #btnHueFullscreen[hidden] { display: none !important; }
     #btnHueFullscreen .fs-exit, #btnHueFullscreen[aria-pressed="true"] .fs-enter { display: none; }
     #btnHueFullscreen[aria-pressed="true"] .fs-exit { display: block; }
-    #musicTopRightControls #btnEnterMusicPlayer { position: relative; top: auto; right: auto; width: 44px; height: 44px; }
     html body #musicModeLyricsFloat #albumTrackHeader {
       position: fixed !important; top: max(14px, env(safe-area-inset-top)) !important;
       left: 32px !important; display: flex; flex-direction: column; align-items: flex-start;
@@ -1352,13 +1331,11 @@ def build_head_css():
     /* 3. 手機直向專屬排版 */
     @media (max-width: 767px) {
       #musicTopRightControls { top: calc(max(10px, env(safe-area-inset-top)) + 28px) !important; }
-      #btnEnterMusicPlayer { top: calc(max(10px, env(safe-area-inset-top)) + 28px); right: 16px; width: 34px; height: 34px; }
       body {
         --hue-shelf-center: calc(108px + env(safe-area-inset-bottom));
         --hue-shelf-height: 48px;
       }
       body:not(.music-mode) #musicModeLyricsFloat { top: 0 !important; bottom: auto !important; height: auto !important; }
-      #btnBackToAlbumHome, #btnHueFullscreen { width: 44px; height: 44px; }
 
       #musicModeLyricsFloat {
         position: fixed !important;
@@ -1392,13 +1369,13 @@ def build_head_css():
       .music-mode #canvas-container::before, .music-mode #canvas-container::after { display: none !important; }
       .rgb-aura-blob { filter: blur(18px); opacity: 0.35; }
       #btnTopShelfToggle, #btnBottomShelfToggle, #rgbLightboxBar, #floatingDock, #btnMobileDockToggle,
-      #btnEnterMusicPlayer, #btnBackToAlbumHome, #mobileViewSwitcher, #musicModeBottomBar,
+      #mobileViewSwitcher, #musicModeBottomBar,
       #btnPlayerTrackToggle, #btnPlayGateAction, #btnResetRgbCode, #playerTrackListDrawer {
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
       }
       #musicModeBottomBar, #playerTrackListDrawer, #rgbLightboxBar, #btnMobileDockToggle,
-      #btnEnterMusicPlayer, #btnBackToAlbumHome, #mobileCoverTiltHint {
+      #mobileCoverTiltHint {
         background: rgba(255, 255, 255, 0.92) !important;
       }
       .rgb-lb-switch-dot { width: 24px; height: 24px; }
@@ -1890,15 +1867,22 @@ def build_controls_html(html):
   <!-- 3D 專輯首頁拆解檢視列 -->
   <div id="playBottomControls"></div>
 
-  <!-- 首頁右上角固定按鈕：進入完整歌詞與 CD 舞台頁 -->
-  <button type="button" id="btnEnterMusicPlayer" aria-label="進入完整歌詞頁">
-    <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-      <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"/>
-    </svg>
-    <span id="playHomePlayingDot" class="hidden" aria-hidden="true"></span>
-  </button>
+  <div id="huePlaybackViewControl" class="hue-progress-side is-left">
+    <div class="hue-progress-glass" aria-hidden="true"></div>
+    <button type="button" id="btnEnterMusicPlayer" class="hue-progress-button" aria-label="進入完整歌詞頁">
+      <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"/>
+      </svg>
+      <span id="playHomePlayingDot" class="hidden" aria-hidden="true"></span>
+    </button>
+    <button type="button" id="btnBackToAlbumHome" class="hue-progress-button" aria-label="返回專輯首頁">
+      <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+      </svg>
+    </button>
+  </div>
 
-  <!-- 音樂播放頁右上角統一控制群組 -->
+  <!-- 全螢幕按鈕及稍後移入底列的視角控制 -->
   <div id="musicTopRightControls">
     <button type="button" id="btnHueFullscreen" aria-label="進入全螢幕" aria-pressed="false" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1917,11 +1901,6 @@ def build_controls_html(html):
         <!--HUE_MUSIC_LYRIC_ICON-->
       </button>
     </div>
-    <button type="button" id="btnBackToAlbumHome" aria-label="返回專輯首頁">
-      <svg fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
-      </svg>
-    </button>
   </div>
 
   <!-- 手機封面檢視傾斜提示圖示 -->
@@ -2606,8 +2585,7 @@ def build_play_runtime_js():
       const btnBackHome = document.getElementById("btnBackToAlbumHome");
       const playerBar = document.getElementById("musicModeBottomBar");
       if (playerBar && switcherEl) playerBar.prepend(viewHandle, switcherEl);
-      const rightControls = document.getElementById("musicTopRightControls");
-      if (rightControls && btnEnterMusic) rightControls.insertBefore(btnEnterMusic, btnBackHome);
+      playerBar.querySelector(".spotify-progress-wrap").prepend(document.getElementById("huePlaybackViewControl"));
       const fsBtn = document.getElementById("btnHueFullscreen");
       if (fsBtn) {{
         fsBtn.hidden = !(document.fullscreenEnabled && typeof document.documentElement.requestFullscreen === "function" && typeof document.exitFullscreen === "function");
@@ -3067,16 +3045,18 @@ def build_play_runtime_js():
         updateTrackPresentation();
       }}
       if (btnEnterMusic) {{
-        btnEnterMusic.addEventListener("click", function () {{
+        btnEnterMusic.addEventListener("click", function (e) {{
           if (typeof window.setMusicMode === "function") {{
             window.setMusicMode(true);
+            if (e.isTrusted && e.detail === 0) btnBackHome.focus({{preventScroll:true}});
           }}
         }});
       }}
       if (btnBackHome) {{
-        btnBackHome.addEventListener("click", function () {{
+        btnBackHome.addEventListener("click", function (e) {{
           if (typeof window.setMusicMode === "function") {{
             window.setMusicMode(false);
+            if (e.isTrusted && e.detail === 0) btnEnterMusic.focus({{preventScroll:true}});
           }}
         }});
       }}
