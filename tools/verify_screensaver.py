@@ -12,6 +12,7 @@ def main():
     p.add_argument('--site-dir', default=v.REPO_ROOT)
     p.add_argument('--out-dir', default=str(Path(v.REPO_ROOT) / 'artifacts/screensaver'))
     p.add_argument('--iris-only', action='store_true', help='Run the track 02 mobile backdrop checks')
+    p.add_argument('--more-only', action='store_true', help='Run the track 01 backdrop checks on desktop and mobile')
     args = p.parse_args()
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -74,7 +75,7 @@ def main():
                 fade: parseFloat(getComputedStyle(backdrop).transitionDuration) };
         })()""")
         assert layer['sameParent'] and layer['frontZ'] > layer['backdropZ'] and layer['alpha'], layer
-        assert layer['size'] <= 480 and layer['fade'] >= 5, layer
+        assert layer['size'] <= (960 if label == 'desktop_more' else 480) and layer['fade'] >= 5, layer
         audio_time = c.eval_js('audioPlayer.currentTime')
         first_frame = c.eval_js('huePrismVisual.toDataURL()')
         pose = '({spin:hueViewer.getCDSpinAngle(), radius:hueViewer.camSpherical.radius, theta:hueViewer.camSpherical.theta})'
@@ -82,7 +83,7 @@ def main():
         time.sleep(1.2)
         after = c.eval_js(pose)
         assert abs(after['spin'] - before['spin']) > 0.02, (before, after)
-        if label in ('mobile_lyrics', 'mobile_iris'):
+        if label in ('desktop_more', 'mobile_lyrics', 'mobile_iris'):
             assert abs(after['radius'] - before['radius']) > 0.01 or abs(after['theta'] - before['theta']) > 0.001, (before, after)
         assert c.eval_js('audioPlayer.currentTime') > audio_time + 0.4
         assert first_frame != c.eval_js('huePrismVisual.toDataURL()'), 'Backdrop is stationary'
@@ -99,13 +100,49 @@ def main():
             assert time.monotonic() < deadline
             time.sleep(.1)
         v.save_shot(c, str(out), label + f'_{track}_prism.png')
-        if label == 'mobile_lyrics':
-            for position, cue in ((46, 'light'), (92, 'hunger'), (109, 'void'), (206, 'embrace')):
+        if label in ('desktop_more', 'mobile_lyrics'):
+            for position, cue in ((44.8, 'light'), (54, 'wake'), (77, 'reach'), (111, 'void'),
+                                  (121, 'ember'), (138, 'return'), (206, 'embrace'), (217, 'afterglow')):
                 c.eval_js(f'window.__huePlayControls.seekToTime({position})')
                 deadline = time.monotonic() + 8
-                while state()['prismCue'] != cue:
+                while state()['prismCue'] != cue or abs(c.eval_js('audioPlayer.currentTime') - position) > 2:
                     assert time.monotonic() < deadline, (cue, state())
                     time.sleep(.1)
+                if cue in ('light', 'wake', 'ember', 'return'):
+                    v.save_shot(c, str(out), label + '_' + cue + '.png')
+            response = c.eval_js("""(() => {
+                const canvas = document.createElement('canvas');
+                canvas.width = 224; canvas.height = 380;
+                const ctx = canvas.getContext('2d');
+                const event = HUE_MORE_BASS_EVENTS.find(([at, strength]) => at > 7600 && at < 8000 && strength >= 80);
+                if (!event) return [];
+                const time = event[0] / 100 + .22;
+                const drawImage = ctx.drawImage;
+                let shaft;
+                ctx.drawImage = function(img, x, y, width, height) {
+                    if (img.width === 256 && img.height === 96) shaft = [height, this.globalAlpha];
+                    return drawImage.call(this, img, x, y, width, height);
+                };
+                const draw = (at, reduced) => {
+                    shaft = null;
+                    __drawHueCaustic(ctx, canvas.width, canvas.height, at, 0, reduced);
+                    return shaft;
+                };
+                const normal = draw(time, false);
+                const reduced = draw(time, true);
+                const noShaftAtPoint = draw(44.8, false) === null;
+                const noShaftAtEmber = draw(122, false) === null;
+                const saved = HUE_MORE_BASS_EVENTS.splice(0);
+                try {
+                    return [normal, reduced, draw(time, false), noShaftAtPoint, noShaftAtEmber];
+                } finally {
+                    HUE_MORE_BASS_EVENTS.push(...saved);
+                }
+            })()""")
+            normal, reduced, baseline, point_only, ember_only = response
+            assert point_only and ember_only and baseline[0] < reduced[0] < normal[0], response
+            assert baseline[1] < reduced[1] < normal[1], response
+            print('[MORE_MEASURED_BASS_CHANGES_SHAFT]', response, flush=True)
         if label == 'mobile_iris':
             for position, cue in ((53, 'distance'), (90, 'field'), (172, 'thorn'), (212, 'absence'), (343, 'garden')):
                 c.eval_js(f'window.__huePlayControls.seekToTime({position})')
@@ -154,6 +191,8 @@ def main():
         c.call('Runtime.enable')
         c.call('Page.addScriptToEvaluateOnNewDocument', {'source': render_scale_preload() + "\ntry{localStorage.removeItem('hue_play_unlocked_v1')}catch(e){}"})
         for label, mobile, reduced in [('desktop', False, False), ('mobile', True, False), ('mobile-pet', True, False), ('reduced', False, True)]:
+            if args.more_only and label not in ('desktop', 'mobile'):
+                continue
             if args.iris_only and label != 'mobile-pet':
                 continue
             c.call('Emulation.setDeviceMetricsOverride', {'width': 390 if mobile else 1440, 'height': 844 if mobile else 900, 'deviceScaleFactor': 2 if mobile else 1, 'mobile': mobile})
@@ -179,6 +218,12 @@ def main():
                 shift = c.eval_js('window.__musicCamShiftTarget')
                 assert abs(shift - (-134 if label == 'mobile-pet' else 0)) < 0.001, (label, shift)
             v.save_shot(c, str(out), label + '_idle.png')
+            if args.more_only:
+                verify_prism('desktop_more' if not mobile else 'mobile_lyrics')
+                click_play(mobile)
+                assert not state()['prismActive'] and not state()['controlsHidden'] and c.eval_js('!audioPlayer.paused')
+                assert not [e for e in c.events if e.get('method') == 'Runtime.exceptionThrown']
+                continue
             if idle['active']:
                 c.eval_js('window.__huePlayControls.seekToTime(window.audioPlayer.duration*.70)')
                 time.sleep(3)
@@ -240,6 +285,9 @@ def main():
             time.sleep(0.4)
             results.append({'profile': label, 'idle': idle, 'visual': visual, 'awake': awake, 'rgbSleep': sleep})
             print('[SCREENSAVER_PROFILE_PASSED]', label, json.dumps(results[-1]), flush=True)
+        if args.more_only:
+            print('[MORE_BACKDROP_ALL_PASSED]', flush=True)
+            return
         c.eval_js("document.getElementById('btnBackToAlbumHome').click();window.__huePlayControls.setPlayingState(false);")
         wait_idle('home')
         assert state()['controlsHidden'] and (not state()['active'])

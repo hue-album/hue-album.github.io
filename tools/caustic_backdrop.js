@@ -1,80 +1,193 @@
+// Measured from audio/01.mp3. Each pair is [centiseconds, onset strength from 0 to 100].
+// 35–155 Hz band, 40 ms RMS, 10 ms hops, rising above the previous 160 ms bass level.
+const HUE_MORE_BASS_EVENTS = [
+    [1211,100], [1275,100], [1339,100], [1404,100], [1451,100], [1531,100], [1593,100], [1657,100], [1707,100], [1786,100],
+    [1850,100], [1914,100], [1976,100], [2010,100], [2042,76], [2075,58], [2105,53], [2137,68], [2185,50], [2234,70],
+    [2264,55], [2345,80], [2376,70], [2408,66], [2440,66], [2469,56], [2518,87], [2551,46], [2599,56], [2663,52],
+    [2711,46], [2743,69], [2775,65], [2808,56], [2839,72], [2919,63], [2951,52], [2998,42], [3029,60], [3061,41],
+    [3107,86], [3139,64], [3171,55], [3204,60], [3283,60], [3367,56], [3429,49], [3462,59], [3508,45], [3541,82],
+    [3620,61], [3684,73], [3733,61], [3764,61], [3797,53], [3831,54], [3862,71], [3924,74], [3974,65], [4020,52],
+    [4051,70], [4084,47], [4117,48], [4149,52], [4196,71], [4228,69], [4273,62], [4340,90], [4403,100], [4469,100],
+    [4514,100], [4546,68], [4595,100], [4658,100], [4718,100], [4783,100], [4850,100], [4929,87], [4978,100], [5040,100],
+    [5106,100], [5169,83], [5234,86], [5297,100], [5361,95], [5425,100], [5488,100], [5541,84], [5615,81], [5679,100],
+    [5743,100], [5808,100], [5872,100], [5918,89], [5949,75], [5999,100], [6032,45], [6061,100], [6126,100], [6157,92],
+    [6189,100], [6268,91], [6316,100], [7260,73], [7339,62], [7371,51], [7435,54], [7499,53], [7548,64], [7597,40],
+    [7626,96], [7690,56], [7752,59], [7800,63], [7846,58], [7879,77], [7913,60], [7944,77], [8026,67], [8057,53],
+    [8089,62], [8150,61], [8215,65], [8249,61], [8279,56], [8328,55], [8391,53], [8470,50], [8518,71], [8568,63],
+    [8598,54], [8648,85], [8727,52], [8760,45], [8791,54], [8823,57], [8871,70], [8904,62], [8937,45], [8967,67],
+    [9015,48], [9047,60], [9078,50], [9110,41], [9175,52], [9223,46], [9255,58], [9301,51], [9333,65], [9381,53],
+    [9445,57], [9493,54], [9524,71], [9557,63], [9590,58], [9637,58], [9669,78], [9732,54], [9777,46], [9812,80],
+    [9845,59], [9890,59], [9922,82], [9955,51], [9987,82], [10034,72], [10065,70], [10100,63], [10146,62], [10179,69],
+    [10211,47], [10259,78], [10290,73], [10323,81], [10370,63], [10402,90], [10502,43], [10546,66], [10614,41], [10674,49],
+    [10755,51], [10800,60], [10849,47], [10913,60], [10978,46], [11011,43], [11057,74], [11168,66], [11234,43], [11297,66],
+    [11361,41], [11393,47], [11425,56], [11458,46], [11521,59], [11551,72], [11634,46], [11693,54], [11775,42], [11803,82],
+    [11853,53], [11933,45], [11967,45], [11998,44], [12032,43], [12077,57], [12187,46], [12252,45], [12286,63], [12316,55],
+    [12381,53], [12429,62], [12831,46], [12861,100], [12909,95], [12956,100], [13288,100], [13339,46], [13386,49], [13418,42],
+    [13465,47], [13497,72], [13562,62], [13609,73], [13642,46], [13675,59], [13724,52], [13770,54], [13801,80], [13872,46],
+    [13956,52], [14010,55], [14074,61], [14121,61], [14153,52], [14188,59], [14232,57], [14263,62], [14297,50], [14329,73],
+    [14394,72], [14440,59], [14488,72], [14534,59], [14566,55], [14629,48], [14660,41], [14694,49], [14741,41], [14790,47],
+    [14821,44], [14918,75], [14949,42], [14996,59], [15030,53], [15063,56], [15094,50], [15141,74], [15173,70], [15208,62],
+    [15236,52], [15283,71], [15316,41], [15365,75], [15411,80], [15475,54], [15507,43], [15571,48], [15618,55], [15652,69],
+    [15683,62], [15716,69], [15744,58], [15794,79], [15858,62], [15894,43], [15938,50], [15970,57], [16020,63], [16068,73],
+    [16114,64], [16158,73], [16193,61], [16225,59], [16274,54], [16320,66], [16368,67], [16435,59], [16498,60], [16562,42],
+    [16595,44], [16628,62], [16675,68], [16707,57], [16740,47], [16787,45], [16818,74], [16881,54], [16926,46], [16961,57],
+    [16993,68], [17040,82], [17072,71], [17117,59], [17169,81], [17200,54], [17249,53], [17332,59], [17373,69], [17422,87],
+    [17469,42], [18380,100], [18414,53], [18472,44], [18519,42], [18570,56], [18602,70], [18634,49], [18665,52], [18732,56],
+    [18781,69], [18827,64], [18873,65], [18937,59], [18988,69], [19035,63], [19080,46], [19115,62], [19146,45], [19179,59],
+    [19244,59], [19294,51], [19339,58], [19386,70], [19450,63], [19484,63], [19578,45], [19657,100], [19690,55], [19740,56],
+    [19772,45], [19806,74], [19851,45], [19881,57], [19945,57], [20009,66], [20041,46], [20084,47], [20152,59], [20199,61],
+    [20264,48], [20327,48], [20361,52], [20390,58], [20433,56], [20553,100], [20587,48], [20615,48], [20680,40], [20760,50],
+    [20807,75], [20856,100], [20934,45], [20996,55], [21081,67], [21109,100], [21190,58], [21268,64], [21318,75], [21363,78],
+    [21445,65], [21523,68], [21554,48], [21585,44], [21618,48]
+];
+
 (() => {
   'use strict';
-  // Cue times follow lyrics/01.lrc: first light, reaching, hunger, darkness, and the final embrace.
+
+  // Playback time, cue, source glow, shaft length, warm tint, transition seconds.
   const cues = [
-    [0, 'glimmer', .28, .22], [43.16, 'light', .50, .36], [73.34, 'reach', .68, .55],
-    [89.26, 'hunger', .87, .72], [104.27, 'void', .32, .48], [132.85, 'reach', .70, .57],
-    [150.73, 'hunger', .88, .76], [175.67, 'reach', .68, .55], [201.67, 'embrace', .79, .86]
+    [0, 'mist', 0, 0, .15, 1],
+    [43.16, 'light', .94, 0, .24, .9],
+    [47.44, 'wake', .90, .76, .36, 5],
+    [73.34, 'reach', 1, .92, .47, 5],
+    [89.26, 'hunger', .94, .86, .56, 5],
+    [104.27, 'void', .72, .42, .72, 5],
+    [114.25, 'absorb', .50, .018, .88, 5],
+    [119.09, 'ember', .67, 0, .92, 2],
+    [132.85, 'return', .95, .88, .70, 5],
+    [150.73, 'hunger', .92, .82, .76, 5],
+    [175.67, 'reach', 1, .94, .79, 5],
+    [201.67, 'embrace', .86, .71, .84, 5],
+    [207, 'afterglow', .36, 0, .80, 9],
   ];
-  let caustic;
-  function makeCaustic() {
-    const tile = document.createElement('canvas');
-    tile.width = 256;
-    tile.height = 128;
-    const ctx = tile.getContext('2d');
-    const pixels = ctx.createImageData(tile.width, tile.height);
-    const bell = n => Math.exp(-n * n);
-    for (let x = 0; x < tile.width; x++) {
-      const u = x / (tile.width - 1);
-      const mid = .49 + .12 * Math.sin(u * 9 - 1) + .06 * Math.sin(u * 21);
-      const split = .035 + .11 * Math.pow(Math.sin(u * 8), 2);
-      const taper = Math.sin(Math.PI * u) ** .65;
-      for (let y = 0; y < tile.height; y++) {
-        const d = y / tile.height - mid;
-        const white = bell(d / .016) + .67 * bell((d + split) / .014);
-        const rose = .52 * bell((d - .046) / .066);
-        const violet = .43 * bell((d + split + .033) / .061);
-        const haze = .19 * bell(d / .23);
-        const density = white + rose + violet + haze;
-        if (density < .004) continue;
-        const i = (y * tile.width + x) * 4;
-        pixels.data[i] = (255 * (white + haze) + 209 * rose + 153 * violet) / density;
-        pixels.data[i + 1] = (255 * white + 221 * haze + 101 * rose + 130 * violet) / density;
-        pixels.data[i + 2] = (255 * white + 227 * haze + 149 * rose + 208 * violet) / density;
-        pixels.data[i + 3] = Math.min(1, density) * taper * 255;
+  const clamp = value => Math.max(0, Math.min(1, value));
+  const soften = value => {
+    const t = clamp(value);
+    return t * t * (3 - 2 * t);
+  };
+  const mix = (from, to, amount) => from + (to - from) * amount;
+  const bell = value => Math.exp(-value * value);
+  let textures;
+
+  function buffer(width, height) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    return canvas;
+  }
+
+  function fog(color) {
+    const canvas = buffer(128, 128);
+    const ctx = canvas.getContext('2d');
+    const fill = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    fill.addColorStop(0, '#' + color + 'ff');
+    fill.addColorStop(.45, '#' + color + 'a0');
+    fill.addColorStop(.78, '#' + color + '30');
+    fill.addColorStop(1, '#' + color + '00');
+    ctx.fillStyle = fill;
+    ctx.fillRect(0, 0, 128, 128);
+    return canvas;
+  }
+
+  function makeShaft() {
+    const canvas = buffer(256, 96);
+    const ctx = canvas.getContext('2d');
+    const image = ctx.createImageData(canvas.width, canvas.height);
+    for (let x = 0; x < canvas.width; x++) {
+      const along = x / (canvas.width - 1);
+      const taper = soften(along / .073) * (1 - soften((along - .24) / .76));
+      const spread = .11 + .25 * along;
+      for (let y = 0; y < canvas.height; y++) {
+        const across = 2 * y / (canvas.height - 1) - 1;
+        const lit = .94 * bell(across / spread);
+        const scatter = .29 * bell(across / (spread * 2.05));
+        const texture = .88 + .08 * Math.sin(along * 25 + across * 8)
+          + .035 * Math.sin(along * 51 - across * 13);
+        const i = (y * canvas.width + x) * 4;
+        image.data[i] = 255;
+        image.data[i + 1] = 254 - 24 * scatter / (lit + scatter);
+        image.data[i + 2] = 248 - 18 * scatter / (lit + scatter);
+        image.data[i + 3] = 255 * clamp((lit + scatter) * taper * texture)
+          * (1 - soften((Math.abs(across) - .78) / .22));
       }
     }
-    ctx.putImageData(pixels, 0, 0);
-    return tile;
+    ctx.putImageData(image, 0, 0);
+    return canvas;
   }
-  function sweepLight(ctx, x, y, width, height, angle, time, opacity) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(angle);
-    ctx.transform(1, Math.sin(time) * .10, Math.cos(time * .7) * .16, 1, 0, 0);
+
+  function drawTexture(ctx, texture, x, y, width, height, opacity) {
     ctx.globalAlpha = opacity;
-    ctx.drawImage(caustic, -width / 2, -height / 2, width, height);
-    ctx.restore();
+    ctx.drawImage(texture, x - width / 2, y - height / 2, width, height);
   }
-  window.__drawHueCaustic = function (ctx, width, height, time, bass, reduced) {
-    caustic ??= makeCaustic();
+
+  function beatAt(time, reduced) {
+    let start = 0, end = HUE_MORE_BASS_EVENTS.length;
+    while (start < end) {
+      const middle = (start + end) >>> 1;
+      if (HUE_MORE_BASS_EVENTS[middle][0] <= time * 100) start = middle + 1;
+      else end = middle;
+    }
+    const attack = reduced ? .21 : .10;
+    const decay = reduced ? .61 : .46;
+    let response = 0;
+    for (let i = start - 1; i >= 0; i--) {
+      const [at, strength] = HUE_MORE_BASS_EVENTS[i];
+      const elapsed = time - at / 100;
+      if (elapsed >= attack + decay) break;
+      const envelope = soften(elapsed / attack) * (1 - soften((elapsed - attack) / decay));
+      response = Math.max(response, strength / 100 * envelope);
+    }
+    return response * (reduced ? .39 : 1);
+  }
+
+  window.__drawHueCaustic = function (ctx, width, height, time, _bass, reduced) {
+    textures ??= {shaft: makeShaft(), rose: fog('c88e9d'), shadow: fog('b1a9b9'), glow: fog('fff9eb'), core: fog('fffef6')};
     let index = cues.length - 1;
     while (index > 0 && time < cues[index][0]) index--;
-    const [start, cue, spreadTo, warmthTo] = cues[index];
-    const [, previous, spreadFrom, warmthFrom] = cues[Math.max(0, index - 1)];
-    const t = Math.min(1, (time - start) / 5);
-    const mix = t * t * (3 - 2 * t);
-    const spread = spreadFrom + (spreadTo - spreadFrom) * mix;
-    const warmth = warmthFrom + (warmthTo - warmthFrom) * mix;
-    const voidMix = cue === 'void' ? mix : previous === 'void' ? 1 - mix : 0;
-    const inward = name => name === 'hunger' || name === 'embrace' ? 1 : 0;
-    const gather = inward(previous) + (inward(cue) - inward(previous)) * mix;
-    const pulse = reduced ? .025 * Math.sin(time * .23) : bass * .22;
-    const travel = reduced ? 0 : Math.sin(time * 1.27) * (.30 - gather * .15);
-    const phase = reduced ? 0 : time * 1.06;
+    const [start, cue, pointTo, lengthTo, tintTo, duration] = cues[index];
+    const [, , pointFrom, lengthFrom, tintFrom] = cues[Math.max(0, index - 1)];
+    const blend = soften((time - start) / duration);
+    const point = mix(pointFrom, pointTo, blend);
+    const length = mix(lengthFrom, lengthTo, blend);
+    const tint = mix(tintFrom, tintTo, blend);
+    const beat = beatAt(time, reduced);
+    const drift = reduced ? 0 : Math.sin(time * .29);
     const floorY = height * (window.__huePrismFloor?.() ?? .72);
-    ctx.fillStyle = '#fcf9fb';
+    const span = Math.min(width, floorY);
+    // Leave the primary shaft above the CD case in portrait layouts.
+    const portrait = width < height;
+    const slope = portrait ? .14 : .29;
+    const x = width * .23;
+    const y = floorY * (portrait ? .147 : .24);
+    ctx.fillStyle = '#fcfafb';
     ctx.fillRect(0, 0, width, height);
-    sweepLight(ctx, width * (.48 + travel), floorY * (.37 + .08 * Math.sin(phase)),
-      width * (1.40 + spread * .30 + pulse), floorY * (.52 + pulse - voidMix * .11),
-      -.52 + gather * .15, phase, .57 + warmth * .24);
-    sweepLight(ctx, width * (.65 - travel - gather * .13), floorY * (.54 - .07 * Math.cos(phase)),
-      width * 1.22, floorY * .34, .28, -phase * .71, .32 + gather * .27 - voidMix * .16);
-    const floor = ctx.createLinearGradient(0, floorY * .64, 0, floorY * .96);
-    floor.addColorStop(0, 'rgba(255,255,255,0)');
-    floor.addColorStop(1, '#ffffff');
+
+    drawTexture(ctx, textures.shadow, width * (.47 + drift * .07), floorY * .37, width * 1.06, floorY * .78, .25 + length * .22);
+    drawTexture(ctx, textures.rose, width * (.34 - drift * .038), floorY * .48, width * .86, floorY * .64, .17 + tint * .19);
+    if (point > 0) {
+      drawTexture(ctx, textures.shadow, x + span * .07, y + span * .035, span * .59, span * .40, point * .33);
+      if (length > .005) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(Math.atan2(floorY * slope, width * .64) + drift * .013);
+        const shaftLength = Math.hypot(width * .71, floorY * (slope + .03)) * length;
+        const shaftWidth = span * (.143 + .067 * beat);
+        ctx.globalAlpha = clamp(.80 + .19 * beat);
+        ctx.drawImage(textures.shaft, 0, -shaftWidth / 2, shaftLength, shaftWidth);
+        ctx.restore();
+      }
+      const pulse = 1 + .19 * beat;
+      drawTexture(ctx, textures.rose, x, y, span * .18 * pulse, span * .18 * pulse, point * (.24 + tint * .46));
+      drawTexture(ctx, textures.glow, x, y, span * .098 * pulse, span * .098 * pulse, point * (.78 + .16 * beat));
+      drawTexture(ctx, textures.core, x, y, span * .021 * pulse, span * .021 * pulse, point);
+    }
+
+    ctx.globalAlpha = 1;
+    const floor = ctx.createLinearGradient(0, floorY * .58, 0, floorY * .96);
+    floor.addColorStop(0, '#ffffff00');
+    floor.addColorStop(1, '#fff');
     ctx.fillStyle = floor;
-    ctx.fillRect(0, floorY * .64, width, height);
+    ctx.fillRect(0, floorY * .58, width, height);
     return cue;
   };
 })();
