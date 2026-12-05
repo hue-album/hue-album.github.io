@@ -119,6 +119,10 @@
     if (trusted && eating && /^(pointermove|touchmove|mousemove)$/.test(type)) { consume(e); return; }
     if (trusted && type==='click' && performance.now()<skipClickUntil) { consume(e); return; }
     if (trusted && type==='keyup' && eatKey===key) { eatKey=null; activity(); consume(e); return; }
+    if (prismActive && /^(pointermove|mousemove|touchmove|wheel|focusin)$/.test(type)) {
+      if (type==='wheel') consume(e);
+      return;
+    }
     if (/^(pointerup|pointercancel|touchend|touchcancel)$/.test(type)) {
       down=false;
       if (eating && trusted) { eating=false; skipClickUntil=performance.now()+500; consume(e); activity(); return; }
@@ -137,7 +141,7 @@
   }
   ['pointerdown','pointermove','pointerup','pointercancel','touchstart','touchmove','touchend','touchcancel','click','keydown','keyup','wheel','focusin'].forEach(type =>
     window.addEventListener(type,input,{capture:true,passive:false}));
-  // Mouse movement restores controls; touch movement is covered by the pointer events above.
+  // Mouse movement wakes the tucked UI before the backdrop activates.
   window.addEventListener('mousemove',input,{capture:true,passive:false});
   document.addEventListener('visibilitychange', () => { down=false; eating=false; eatKey=null; activity(); });
   window.addEventListener('blur', () => { down=false; eating=false; eatKey=null; activity(); });

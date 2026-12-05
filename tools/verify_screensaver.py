@@ -57,6 +57,12 @@ def main():
             assert time.monotonic() < deadline, state()
             time.sleep(0.1)
         assert BACKDROP_IDLE_MS <= state()['idleFor'] < BACKDROP_IDLE_MS + 4000 and state()['prismTrack'] == track, state()
+        idle_before_move = state()['idleFor']
+        for x, y in ((31, 195), (114, 270), (212, 318)):
+            c.call('Input.dispatchMouseEvent', {'type': 'mouseMoved', 'x': x, 'y': y})
+        time.sleep(.2)
+        after_move = state()
+        assert after_move['prismActive'] and after_move['controlsHidden'] and after_move['idleFor'] > idle_before_move, after_move
         layer = c.eval_js("""(() => {
             const backdrop = document.getElementById('huePrismVisual');
             const front = hueViewer.renderer.domElement;
@@ -130,10 +136,17 @@ def main():
                     compare(HUE_IRIS_AUDIO_EVENTS.low,.33,true), compare(HUE_IRIS_AUDIO_EVENTS.high,.55,true),
                     Math.min(HUE_IRIS_AUDIO_EVENTS.low.at(-1)[0],HUE_IRIS_AUDIO_EVENTS.high.at(-1)[0])];
             })()""")
-            assert reaction[0] >= 10 and reaction[1] >= 10 and reaction[2] == 0 and reaction[3] >= 8 and reaction[4] > 35000, reaction
+            assert reaction[0] >= 10 and reaction[1] >= 10 and 3 <= reaction[2] < reaction[0] and reaction[3] >= 8 and reaction[4] > 35000, reaction
             print('[IRIS_REACTION_LUMINANCE_AND_GEOMETRY]', reaction, flush=True)
-            c.eval_js('window.loadTrack(2,true)')
-            assert not state()['prismActive'] and state()['prismTrack'] is None, ('stale track 02 backdrop', state())
+            if args.iris_only:
+                for kind in ('mousePressed', 'mouseReleased'):
+                    c.call('Input.dispatchMouseEvent', {'type': kind, 'button': 'left', 'clickCount': 1, 'x': 24, 'y': 320})
+                assert not state()['prismActive'] and not state()['controlsHidden'] and c.eval_js('!audioPlayer.paused')
+                assert c.eval_js("getComputedStyle(huePrismVisual).visibility==='visible' && parseFloat(getComputedStyle(huePrismVisual).transitionDuration)>=5")
+                print('[IRIS_POINTER_WAKE_PASSED] movement keeps the effect, a canvas click starts fade-out', flush=True)
+            else:
+                c.eval_js('window.loadTrack(2,true)')
+                assert not state()['prismActive'] and state()['prismTrack'] is None, ('stale track 02 backdrop', state())
         print('[PRISM_PROFILE_PASSED]', label, layer, flush=True)
     try:
         c = v.CDPClient(v.wait_for_cdp(cp))

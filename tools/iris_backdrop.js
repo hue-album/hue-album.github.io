@@ -137,16 +137,20 @@
   }
 
   // Search by audio time, so seeking has no state to reset and can land inside a response.
-  function response(events, time, attack, decay, tail) {
-    const centiseconds = time * 100;
+  function lastOnset(events, centiseconds) {
     let low = 0, high = events.length;
     while (low < high) {
       const middle = (low + high) >>> 1;
       if (events[middle][0] <= centiseconds) low = middle + 1;
       else high = middle;
     }
+    return low - 1;
+  }
+
+  function response(events, time, attack, decay, tail) {
+    const centiseconds = time * 100;
     let strength = 0;
-    for (let i = low - 1; i >= 0; i--) {
+    for (let i = lastOnset(events, centiseconds); i >= 0; i--) {
       const elapsed = (centiseconds - events[i][0]) / 100;
       if (elapsed >= tail) break;
       const fade = 1 - soften((elapsed / tail - .85) / .15);
@@ -154,6 +158,20 @@
       strength = Math.max(strength, events[i][1] / 100 * envelope * fade);
     }
     return clamp(strength * 1.55);
+  }
+
+  function petalFlutter(time, reduced) {
+    const events = HUE_IRIS_AUDIO_EVENTS.low;
+    const centiseconds = time * 100;
+    for (let i = lastOnset(events, centiseconds); i >= 0; i--) {
+      const [at, strength] = events[i];
+      const elapsed = (centiseconds - at) / 100;
+      if (elapsed > .70) break;
+      if (strength < 60) continue;
+      const wave = .5 - .5 * Math.cos(elapsed * (reduced ? 15 : 22));
+      return wave * (strength / 100) * (1 - soften(elapsed / .70));
+    }
+    return 0;
   }
 
   window.__drawHueIris = function (ctx, width, height, time, _bass, reduced) {
@@ -165,7 +183,8 @@
     const blend = soften((time - start) / 5);
     const [bloom, distance, rose, warm] = to.map((value, i) => lerp(from[i + 2], value, blend));
     const phase = reduced ? 0 : time * .12;
-    const bendStrength = reduced ? 0 : response(HUE_IRIS_AUDIO_EVENTS.low, time, .22, .75, 2.1);
+    const bendStrength = response(HUE_IRIS_AUDIO_EVENTS.low, time, .22, .75, 2.1);
+    const flutter = petalFlutter(time, reduced);
     const glintStrength = response(HUE_IRIS_AUDIO_EVENTS.high, time, reduced ? .36 : .16, reduced ? .88 : .49, reduced ? 2.4 : 1.6);
     const floor = height * (window.__huePrismFloor?.() ?? .72);
     ctx.fillStyle = '#fafbf9';
@@ -193,7 +212,8 @@
       petal(ctx, textures.leaf,  .37 + rise * .055, size * .29, size * .56, opacity * .51);
       ctx.restore();
       const base = opacity * (1 - rose * .29);
-      const bend = index < 2 ? 4 * soften(bendStrength * (index ? 1.02 : 1.34)) : 0;
+      const amount = reduced ? bendStrength * .19 + flutter * .21 : bendStrength * .68 + flutter * .38;
+      const bend = index < 2 ? 4 * clamp(amount * (index ? .79 : 1)) : 0;
       const lower = Math.floor(bend), blendPose = bend - lower;
       drift(ctx, textures.bend[lower], x, y, size, size * .89, angle, base * (1 - blendPose));
       if (blendPose > 0) drift(ctx, textures.bend[lower + 1], x, y, size, size * .89, angle, base * blendPose);
