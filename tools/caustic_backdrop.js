@@ -113,16 +113,17 @@ const HUE_MORE_ENVELOPE_LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij
     return canvas;
   }
 
-  function fog(color) {
-    const canvas = buffer(128, 128);
+  function fog(color, size = 128) {
+    const canvas = buffer(size, size);
     const ctx = canvas.getContext('2d');
-    const fill = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    const radius = size / 2;
+    const fill = ctx.createRadialGradient(radius, radius, 0, radius, radius, radius);
     fill.addColorStop(0, '#' + color + 'ff');
     fill.addColorStop(.45, '#' + color + 'a0');
     fill.addColorStop(.78, '#' + color + '30');
     fill.addColorStop(1, '#' + color + '00');
     ctx.fillStyle = fill;
-    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillRect(0, 0, size, size);
     return canvas;
   }
 
@@ -190,11 +191,32 @@ const HUE_MORE_ENVELOPE_LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij
     const current = envelopeAt(time);
     // Emphasize changes from the recent level so a steady verse visibly breathes too.
     const recent = (envelopeAt(time - .35) + envelopeAt(time - .68) + envelopeAt(time - 1.02)) / 3;
-    return clamp(current + .69 * (current - recent));
+    return clamp(current + 1.14 * (current - recent));
+  }
+
+  // A gain in recorded volume sends a soft highlight down the illuminated mist.
+  // Blend neighboring rises so the highlight can hand off without snapping.
+  function lightTravelAt(time) {
+    const latest = Math.floor(time * 8);
+    let energy = 0;
+    let distance = 0;
+    for (let frame = Math.max(2, latest - 8); frame <= latest; frame++) {
+      const at = frame / 8;
+      const age = time - at;
+      const rise = envelopeAt(at) - envelopeAt(at - .25);
+      const visibility = soften(age / .14) * (1 - soften((age - .38) / .67));
+      const weight = clamp((rise - .035) * 6.2) * visibility;
+      energy += weight;
+      distance += weight * clamp(age / 1.05);
+    }
+    return energy > .025 ? {opacity: clamp(energy), progress: distance / energy} : null;
   }
 
   window.__drawHueCaustic = function (ctx, width, height, time, _bass, reduced) {
-    textures ??= {shaft: makeShaft(), rose: fog('cb8598'), shadow: fog('978fa9'), glow: fog('ffca8a')};
+    textures ??= {
+      shaft: makeShaft(), rose: fog('cb8598'), shadow: fog('978fa9'),
+      glow: fog('ffca8a'), glint: fog('fff8db', 96)
+    };
     let index = cues.length - 1;
     while (index > 0 && time < cues[index][0]) index--;
     const [start, cue, openingTo, reachTo, tintTo, duration] = cues[index];
@@ -204,7 +226,6 @@ const HUE_MORE_ENVELOPE_LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij
     const reach = mix(reachFrom, reachTo, blend);
     const tint = mix(tintFrom, tintTo, blend);
     const beat = beatAt(time, reduced);
-    const echo = beatAt(time - .075, reduced);
     const energy = lightEnergyAt(time);
     const trailingEnergy = lightEnergyAt(time - .15);
     const drift = reduced ? 0 : .74 * Math.sin(time * .43) + .26 * Math.sin(time * .91);
@@ -225,23 +246,36 @@ const HUE_MORE_ENVELOPE_LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij
     for (const [rayIndex, [entry, slope, length, widthRatio, strength, threshold, fan]] of rays.entries()) {
       const presence = soften((opening - threshold) / .29);
       if (presence <= .01) continue;
-      const pulse = rayIndex === 0 ? beat : echo;
+      const delay = rayIndex * .14;
+      const pulse = rayIndex === 0 ? beat : beatAt(time - delay, reduced);
       // The recorded volume moves the rays between bass hits, with a short delay on their neighbors.
-      const level = rayIndex === 0 ? energy : trailingEnergy;
+      const level = rayIndex === 0 ? energy : lightEnergyAt(time - delay);
       const wave = reduced ? mix(.5, level, .43) : level;
-      const spread = reduced ? 0 : fan * (.073 * level + .035 * pulse);
+      const spread = reduced ? 0 : fan * (.098 * level + .047 * pulse);
       // Keep shallow rays aimed into the canvas even at their widest sweep.
       const angle = Math.min(Math.PI - .10, Math.atan2(floorY * slope, -width) + drift * .055 + spread);
       const originOffset = span * .34;
       const originX = width * (entry + flow * .035) - Math.cos(angle) * originOffset;
       const originY = -Math.sin(angle) * originOffset;
-      const shaftLength = Math.hypot(width, floorY * slope) * length * reach * (.68 + .43 * wave + .16 * pulse) + originOffset;
-      const shaftWidth = span * widthRatio * (.42 + opening * .17 + wave * .81 + pulse * .65);
+      const shaftLength = Math.hypot(width, floorY * slope) * length * reach * (.56 + .61 * wave + .17 * pulse) + originOffset;
+      const shaftWidth = span * widthRatio * (.31 + opening * .17 + wave * 1.01 + pulse * .79);
       ctx.save();
       ctx.translate(originX, originY);
       ctx.rotate(angle);
-      ctx.globalAlpha = strength * presence * clamp(.25 + opening * .20 + wave * .43 + pulse * .29);
+      ctx.globalAlpha = strength * presence * clamp(.18 + opening * .20 + wave * .51 + pulse * .32);
       ctx.drawImage(textures.shaft, 0, -shaftWidth / 2, shaftLength, shaftWidth);
+      if (!reduced && rayIndex < 2) {
+        const travel = lightTravelAt(time - delay);
+        if (travel) {
+          const cosine = -Math.cos(angle);
+          const entryDistance = Math.max(originOffset, (originX - width * .93) / cosine);
+          const endDistance = Math.min(shaftLength, (originX - width * .13) / cosine);
+          const visibleLength = Math.max(0, endDistance - entryDistance);
+          const center = entryDistance + visibleLength * (.13 + .70 * travel.progress);
+          drawTexture(ctx, textures.glint, center, 0, visibleLength * (.47 + wave * .24),
+            shaftWidth * (.26 + wave * .18), travel.opacity * presence * (.54 + pulse * .18));
+        }
+      }
       ctx.restore();
     }
 

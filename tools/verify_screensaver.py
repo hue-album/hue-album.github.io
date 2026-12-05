@@ -119,17 +119,22 @@ def main():
                 if (!event) return [];
                 const time = event[0] / 100 + .22;
                 const drawImage = ctx.drawImage;
-                let rays;
+                let rays, glints;
                 ctx.drawImage = function(img, x, y, width, height) {
                     if (img.width === 256 && img.height === 96) {
                         const transform = this.getTransform();
                         rays.push({width: height, reach: width, alpha: this.globalAlpha, x: transform.e, y: transform.f,
                             dx: transform.a, dy: transform.b});
                     }
+                    if (img.width === 96 && img.height === 96 && width > 0 && this.globalAlpha > .12) {
+                        const transform = this.getTransform();
+                        glints.push(transform.e + transform.a * (x + width / 2));
+                    }
                     return drawImage.call(this, img, x, y, width, height);
                 };
                 const draw = (at, reduced) => {
                     rays = [];
+                    glints = [];
                     __drawHueCaustic(ctx, canvas.width, canvas.height, at, 0, reduced);
                     return rays;
                 };
@@ -145,17 +150,22 @@ def main():
                     const baseline = draw(time, false);
                     const reducedBaseline = draw(time, true);
                     // Isolate the continuous waveform in the intro by removing all bass events.
-                    const introLevels = [];
-                    for (let centisecond = 2000; centisecond < 4000; centisecond += 25)
+                    const introLevels = [], introGlints = [];
+                    for (let centisecond = 2000; centisecond < 4000; centisecond += 25) {
                         introLevels.push(draw(centisecond / 100, false)[0]);
+                        introGlints.push(...glints);
+                    }
                     introLevels.sort((a, b) => a.width - b.width);
                     return [normal, reduced, baseline, reducedBaseline, intro, ember, desktop,
-                        introLevels[0], introLevels.at(-1)];
+                        introLevels[0], introLevels.at(-1), {
+                            frames: introGlints.length, left: Math.min(...introGlints) / canvas.width,
+                            right: Math.max(...introGlints) / canvas.width
+                        }];
                 } finally {
                     HUE_MORE_BASS_EVENTS.push(...saved);
                 }
             })()""")
-            normal, reduced, baseline, reduced_baseline, intro, ember, desktop, quiet, loud = response
+            normal, reduced, baseline, reduced_baseline, intro, ember, desktop, quiet, loud, glints = response
             assert len(intro) == len(normal) == 3 and len(desktop) == 5 and len(ember) == 1, response
             for ray in intro + normal + desktop + ember:
                 assert ray['y'] < 0 and ray['x'] > 0 and ray['dx'] < 0 and ray['dy'] > 0, ray
@@ -163,10 +173,12 @@ def main():
                 assert reduced[0][dimension] > reduced_baseline[0][dimension], response
                 assert normal[0][dimension] - baseline[0][dimension] > reduced[0][dimension] - reduced_baseline[0][dimension], response
             assert normal[0]['width'] > baseline[0]['width'] * 1.27, response
-            assert loud['width'] > quiet['width'] * 1.50 and loud['reach'] > quiet['reach'] * 1.20, (quiet, loud)
-            assert loud['alpha'] > quiet['alpha'] + .20, (quiet, loud)
+            assert loud['width'] > quiet['width'] * 1.80 and loud['reach'] > quiet['reach'] * 1.35, (quiet, loud)
+            assert loud['alpha'] > quiet['alpha'] + .28, (quiet, loud)
+            assert glints['frames'] >= 10 and .10 < glints['left'] < glints['right'] < .94, glints
+            assert glints['right'] - glints['left'] >= .22, glints
             print('[MORE_MEASURED_BASS_AND_WAVEFORM]', {'beat': normal[0], 'without_beat': baseline[0],
-                  'soft_intro': quiet, 'loud_intro': loud}, flush=True)
+                  'soft_intro': quiet, 'loud_intro': loud, 'traveling_intro_light': glints}, flush=True)
         if label == 'mobile_iris':
             for position, cue in ((53, 'distance'), (90, 'field'), (172, 'thorn'), (212, 'absence'), (343, 'garden')):
                 c.eval_js(f'window.__huePlayControls.seekToTime({position})')
