@@ -2666,6 +2666,7 @@ def build_play_runtime_js():
 
       window.__onHueTrackChanged = function (trackIdx, track) {{
         syncHomePlayingDotColor(track);
+        document.dispatchEvent(new CustomEvent("hue:trackchange", {{ detail: track }}));
         if (!document.body.classList.contains("gate-locked")) updateTrackPresentation();
         // 若該曲對應之歌詞貼圖尚未載入，立即插隊優先載入
         if (typeof window.__prioritizeLyricSheetForTrack === "function") {{

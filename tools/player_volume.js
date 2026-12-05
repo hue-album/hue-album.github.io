@@ -10,9 +10,10 @@
       </svg>
     </button>
     <div id="hueVolumePanel" hidden>
-      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/></svg>
-      <input id="playerVolumeSlider" type="range" min="0" max="100" value="100" aria-label="音量" aria-valuetext="100%">
+      <div class="hue-volume-liquid" aria-hidden="true"></div>
+      <span class="hue-volume-value" aria-hidden="true">100%</span>
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></svg>
+      <input id="playerVolumeSlider" type="range" min="0" max="100" value="100" aria-label="音量" aria-orientation="vertical" aria-valuetext="100%">
     </div>`;
   progress.appendChild(control);
   const style = document.createElement('style');
@@ -25,25 +26,49 @@
     #btnPlayerVolume[aria-expanded=true]::before {background:#eef1f5;border-color:#e2e8f0}
     #btnPlayerVolume svg {position:relative;pointer-events:none}
     @media (hover:hover) {#btnPlayerVolume:hover {color:#0f172a}}
-    #hueVolumePanel {position:absolute;right:0;bottom:calc(var(--hue-shelf-handle-center) - var(--hue-player-bottom) + 12px);
-      display:flex;align-items:center;gap:10px;
-      width:184px;padding:4px 13px;border:1px solid #e5e9ef;border-radius:999px;
-      background:linear-gradient(#fff,#f7f8fa);box-shadow:0 8px 26px -9px rgba(15,23,42,.25);color:#64748b}
+    #hueVolumePanel {--volume-height:clamp(112px,24vh,174px);--volume-width:54px;--volume-level:1;--volume-color:#e40012;
+      position:absolute;right:0;bottom:calc(var(--hue-shelf-handle-center) - var(--hue-player-bottom) + 12px);
+      width:var(--volume-width);height:var(--volume-height);overflow:hidden;isolation:isolate;
+      border:1px solid #252831;border-radius:999px;color:#fff;
+      background:linear-gradient(145deg,#242832,#101217 58%,#181c24);
+      box-shadow:inset 0 1px 1px #ffffff30,0 12px 30px -9px #0f172a65;
+      animation:hueVolumeReveal .2s ease-out both}
     #hueVolumePanel[hidden],#hueVolumeControl svg [hidden] {display:none}
-    #hueVolumePanel svg {flex:0 0 14px;width:14px;height:14px;fill:none;stroke:currentColor;
-      stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
-    #playerVolumeSlider {--volume-fill:100%;--volume-track:linear-gradient(to right,#334155 var(--volume-fill),#dce1e8 var(--volume-fill));
-      appearance:none;min-width:0;flex:1;height:38px;background:transparent;cursor:pointer}
-    #playerVolumeSlider::-webkit-slider-runnable-track {height:4px;border-radius:99px;background:var(--volume-track)}
-    #playerVolumeSlider::-webkit-slider-thumb {appearance:none;width:14px;height:14px;margin-top:-5px;border-radius:50%;background:#334155}
-    #playerVolumeSlider::-moz-range-track {height:4px;border-radius:99px;background:var(--volume-track)}
-    #playerVolumeSlider::-moz-range-thumb {width:14px;height:14px;border:0;border-radius:50%;background:#334155}
-    #btnPlayerVolume:focus-visible,#playerVolumeSlider:focus-visible {outline:2px solid #475569;outline-offset:1px}
+    .hue-volume-liquid {position:absolute;inset:auto 0 0; height:calc(10px + (100% - 25px) * var(--volume-level));
+      color:var(--volume-color);overflow:hidden;pointer-events:none;opacity:1;
+      background:linear-gradient(0deg,#10172580 1%,transparent 46%,#ffffff42 70%,transparent 90%);
+      transition:height .16s ease-out,color .42s ease,opacity .16s ease}
+    .hue-volume-liquid::before {content:"";position:absolute;inset:9px 0 0;background:currentColor;z-index:-1}
+    .hue-volume-liquid::after {content:"";position:absolute;top:4px;left:-24%;width:148%;height:15px;
+      background:linear-gradient(105deg,#ffffffad,#ffffff1a 60%),currentColor;border-radius:46% 54% 35% 40%;
+      transform-origin:center;animation:hueVolumeWave 2.8s ease-in-out infinite alternate}
+    #hueVolumePanel[data-empty] .hue-volume-liquid {opacity:0}
+    #hueVolumePanel[data-empty] .hue-volume-liquid::after {animation-play-state:paused}
+    .hue-volume-value,#hueVolumePanel svg {position:absolute;left:50%;transform:translateX(-50%);pointer-events:none}
+    .hue-volume-value {top:11px;font:600 10px/1.2 system-ui,sans-serif;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000}
+    #hueVolumePanel svg {bottom:9px;width:16px;height:16px;fill:none;stroke:currentColor;
+      stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 2px #0009)}
+    #playerVolumeSlider {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-90deg);
+      width:var(--volume-height);height:var(--volume-width);margin:0;opacity:0;cursor:ns-resize;touch-action:none;direction:ltr}
+    #btnPlayerVolume:focus-visible {outline:2px solid #475569;outline-offset:1px}
+    #hueVolumePanel:has(#playerVolumeSlider:focus-visible) {outline:2px solid #64748b;outline-offset:3px}
+    @keyframes hueVolumeReveal {from {opacity:0;transform:translateY(6px)} to {opacity:1;transform:translateY(0)}}
+    @keyframes hueVolumeWave {from {transform:translate(-7%,1px) rotate(-5deg)} to {transform:translate(7%,-4px) rotate(6deg)}}
+    @media (prefers-reduced-motion:reduce) {
+      #hueVolumePanel,.hue-volume-liquid::after {animation:none}
+      .hue-volume-liquid {transition:none}
+    }
   `;
   document.head.appendChild(style);
   const button = control.querySelector('button');
   const panel = control.querySelector('#hueVolumePanel');
   const slider = panel.querySelector('input');
+  const valueLabel = panel.querySelector('.hue-volume-value');
+  function syncColor(track) {
+    panel.style.setProperty('--volume-color', track?.color || '#e40012');
+  }
+  syncColor(window.__hueCurrentTrack);
+  document.addEventListener('hue:trackchange', e => syncColor(e.detail));
   function setOpen(open) {
     panel.hidden = !open;
     button.setAttribute('aria-expanded', String(open));
@@ -56,12 +81,15 @@
     }
   });
   slider.addEventListener('input', () => {
+    const level = Number(slider.value) / 100;
     const percent = slider.value + '%';
-    window.__hueSetVolume(Number(slider.value) / 100);
+    window.__hueSetVolume(level);
     slider.setAttribute('aria-valuetext', percent);
-    slider.style.setProperty('--volume-fill', percent);
-    control.querySelector('[data-sound]').toggleAttribute('hidden', slider.value === '0');
-    control.querySelector('[data-mute]').toggleAttribute('hidden', slider.value !== '0');
+    valueLabel.textContent = percent;
+    panel.style.setProperty('--volume-level', level);
+    panel.toggleAttribute('data-empty', level === 0);
+    control.querySelector('[data-sound]').toggleAttribute('hidden', level === 0);
+    control.querySelector('[data-mute]').toggleAttribute('hidden', level !== 0);
   });
   document.addEventListener('pointerdown', e => {
     if (!panel.hidden && !control.contains(e.target)) setOpen(false);

@@ -2227,7 +2227,7 @@ html body #btnPlayerToggleTracks:focus-visible {
 }
 #dotShuffleActive, #dotRepeatActive { visibility: hidden; }
 </style>
-<script defer src="assets/play-ui-86ed59963f27.js"></script>
+<script defer src="assets/play-ui-516e7867a095.js"></script>
 </head>
 <body class="gate-locked h-[100dvh] w-screen overflow-hidden flex flex-col bg-white text-slate-100 select-none">
 
@@ -14270,6 +14270,7 @@ if (uMusicOpticMix > 0.001) {
 
       window.__onHueTrackChanged = function (trackIdx, track) {
         syncHomePlayingDotColor(track);
+        document.dispatchEvent(new CustomEvent("hue:trackchange", { detail: track }));
         if (!document.body.classList.contains("gate-locked")) updateTrackPresentation();
         // 若該曲對應之歌詞貼圖尚未載入，立即插隊優先載入
         if (typeof window.__prioritizeLyricSheetForTrack === "function") {
