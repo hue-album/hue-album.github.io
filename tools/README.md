@@ -2,6 +2,8 @@
 
 母版為根目錄 `studio.html`；請修改建置腳本中的 Play 版轉換，不要手改生成的 `index.html`。需要 Python 3.13、Node.js 22、Edge 或 Chromium，以及可存取字型與 Three.js CDN 的網路。
 
+密碼門底部顯示 Play 版版號。建置腳本由生成首頁、播放器模組、貼圖、音檔和歌詞內容計算版號。每次發布請一併提交重新建置的 index.html。
+
 在專案根目錄執行（PowerShell 5.1 可用，逐行執行並確認成功）：
 
 ```powershell

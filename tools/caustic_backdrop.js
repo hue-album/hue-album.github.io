@@ -68,7 +68,7 @@ const HUE_MORE_ENVELOPE_LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij
 (() => {
   'use strict';
 
-  // Playback time, cue, opening of the rays, reach, warm tint, transition seconds.
+  // Playback time, cue, opening of the rays, reach, haze density, transition seconds.
   const cues = [
     [0, 'mist', .66, .87, .19, 1],
     [43.16, 'light', .71, .91, .30, 1.4],
@@ -134,17 +134,18 @@ const HUE_MORE_ENVELOPE_LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij
     for (let x = 0; x < canvas.width; x++) {
       const along = x / (canvas.width - 1);
       const taper = soften(along / .073) * (1 - soften((along - .32) / .68));
-      const spread = .12 + .33 * along;
+      const spread = .10 + .30 * along;
       for (let y = 0; y < canvas.height; y++) {
         const across = 2 * y / (canvas.height - 1) - 1;
         const lit = .94 * bell(across / spread);
-        const scatter = .36 * bell(across / (spread * 2.12));
+        const scatter = .32 * bell(across / (spread * 2.18));
         const texture = .88 + .08 * Math.sin(along * 25 + across * 8)
           + .035 * Math.sin(along * 51 - across * 13);
         const i = (y * canvas.width + x) * 4;
-        image.data[i] = 255;
-        image.data[i + 1] = 241 - 60 * scatter / (lit + scatter);
-        image.data[i + 2] = 198 - 33 * scatter / (lit + scatter);
+        const daylight = 255 - 19 * scatter / (lit + scatter);
+        image.data[i] = daylight;
+        image.data[i + 1] = daylight;
+        image.data[i + 2] = daylight;
         image.data[i + 3] = 255 * clamp((lit + scatter) * taper * texture)
           * (1 - soften((Math.abs(across) - .78) / .22));
       }
@@ -214,17 +215,17 @@ const HUE_MORE_ENVELOPE_LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij
 
   window.__drawHueCaustic = function (ctx, width, height, time, _bass, reduced) {
     textures ??= {
-      shaft: makeShaft(), rose: fog('cb8598'), shadow: fog('978fa9'),
-      glow: fog('ffca8a'), glint: fog('fff8db', 96)
+      shaft: makeShaft(), mist: fog('cecece'), shadow: fog('a1a1a1'),
+      glow: fog('ffffff'), glint: fog('ffffff', 96)
     };
     let index = cues.length - 1;
     while (index > 0 && time < cues[index][0]) index--;
-    const [start, cue, openingTo, reachTo, tintTo, duration] = cues[index];
-    const [, , openingFrom, reachFrom, tintFrom] = cues[Math.max(0, index - 1)];
+    const [start, cue, openingTo, reachTo, hazeTo, duration] = cues[index];
+    const [, , openingFrom, reachFrom, hazeFrom] = cues[Math.max(0, index - 1)];
     const blend = soften((time - start) / duration);
     const opening = mix(openingFrom, openingTo, blend);
     const reach = mix(reachFrom, reachTo, blend);
-    const tint = mix(tintFrom, tintTo, blend);
+    const haze = mix(hazeFrom, hazeTo, blend);
     const beat = beatAt(time, reduced);
     const energy = lightEnergyAt(time);
     const trailingEnergy = lightEnergyAt(time - .15);
@@ -233,15 +234,15 @@ const HUE_MORE_ENVELOPE_LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij
     const floorY = height * (window.__huePrismFloor?.() ?? .72);
     const span = Math.min(width, floorY);
     const rays = width < height ? portraitRays : landscapeRays;
-    ctx.fillStyle = '#fcfafb';
+    ctx.fillStyle = '#fcfcfc';
     ctx.fillRect(0, 0, width, height);
 
     drawTexture(ctx, textures.shadow, width * (.47 + flow * .20), floorY * (.19 + flow * .064),
-      width * 1.52, floorY * .94, .31 + opening * .15 + .12 * energy);
-    drawTexture(ctx, textures.rose, width * (.63 - flow * .16), floorY * (.33 + flow * .08),
-      width * 1.31, floorY * .88, .17 + tint * .18 + .13 * trailingEnergy);
+      width * 1.52, floorY * .86, .28 + opening * .21 + .12 * energy);
+    drawTexture(ctx, textures.mist, width * (.63 - flow * .16), floorY * (.33 + flow * .08),
+      width * 1.31, floorY * .82, .14 + haze * .18 + .11 * trailingEnergy);
     drawTexture(ctx, textures.glow, width * (.79 + flow * .08), -floorY * .03,
-      width * 1.39, floorY * .72, opening * (.17 + tint * .24 + energy * .24));
+      width * 1.39, floorY * .72, opening * (.14 + haze * .15 + energy * .17));
 
     for (const [rayIndex, [entry, slope, length, widthRatio, strength, threshold, fan]] of rays.entries()) {
       const presence = soften((opening - threshold) / .29);

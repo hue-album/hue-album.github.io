@@ -139,6 +139,13 @@ def main():
                     return rays;
                 };
                 const normal = draw(time, false);
+                const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+                let maxChroma = 0, darkest = 255;
+                for (let i = 0; i < pixels.length; i += 4) {
+                    maxChroma = Math.max(maxChroma,
+                        Math.max(pixels[i], pixels[i+1], pixels[i+2]) - Math.min(pixels[i], pixels[i+1], pixels[i+2]));
+                    darkest = Math.min(darkest, pixels[i]);
+                }
                 const reduced = draw(time, true);
                 const intro = draw(0, false);
                 const ember = draw(122, false);
@@ -159,7 +166,7 @@ def main():
                     return [normal, reduced, baseline, reducedBaseline, intro, ember, desktop,
                         introLevels[0], introLevels.at(-1), {
                             frames: introGlints.length, left: Math.min(...introGlints) / canvas.width,
-                            right: Math.max(...introGlints) / canvas.width
+                            right: Math.max(...introGlints) / canvas.width, maxChroma, darkest
                         }];
                 } finally {
                     HUE_MORE_BASS_EVENTS.push(...saved);
@@ -177,6 +184,7 @@ def main():
             assert loud['alpha'] > quiet['alpha'] + .28, (quiet, loud)
             assert glints['frames'] >= 10 and .10 < glints['left'] < glints['right'] < .94, glints
             assert glints['right'] - glints['left'] >= .22, glints
+            assert glints['maxChroma'] <= 1 and glints['darkest'] < 241, glints
             print('[MORE_MEASURED_BASS_AND_WAVEFORM]', {'beat': normal[0], 'without_beat': baseline[0],
                   'soft_intro': quiet, 'loud_intro': loud, 'traveling_intro_light': glints}, flush=True)
         if label == 'mobile_iris':

@@ -519,6 +519,10 @@ def assert_text_textures(cdp, label, mobile=False):
     assert [x['order'] for x in pet] == [300, 301, 302], (label, pet)
     assert all(x['opacity'] == 0.92 and x['depthWrite'] is False for x in pet), (label, pet)
     print(f'[PET_HALO_ORDER] {label}: {pet}', flush=True)
+    deadline = time.monotonic() + 10
+    while not cdp.eval_js("Boolean(window.__hueTextTextures?.printTexture?.image && window.__hueTextTextures?.lenticularBackTex?.image)"):
+        assert time.monotonic() < deadline, (label, "Text textures did not finish loading")
+        time.sleep(0.1)
     st = cdp.eval_js("""(() => {
         const t = window.__hueTextTextures;
         const info = x => ({width:x.image.naturalWidth || x.image.width,
@@ -703,7 +707,7 @@ def main():
                     slotsOpacity: slotsSt ? slotsSt.opacity : null,
                     slotsDelay: slotsSt ? parseFloat(slotsSt.transitionDelay) || 0 : 0,
                     mainHiddenWhileLocked: !!ccStyle && ccStyle.opacity === '0' && ccStyle.visibility === 'hidden',
-                    gateText: g ? g.innerText.trim() : null,
+                    gateText: card ? card.innerText.trim() : null,
                     logoWidth: logoRect ? Number(logoRect.width.toFixed(1)) : 0,
                     logoHeight: logoRect ? Number(logoRect.height.toFixed(1)) : 0,
                     logoLit: logo ? {{
@@ -738,6 +742,20 @@ def main():
         assert gate_sleep["frameDelta"] == 0, f"密碼門鎖定時 WebGL 應休眠: {gate_sleep}"
         assert gate_sleep["rafDelta"] == 0, f"密碼門鎖定時 rAF 迴圈應完全停止不空轉 CPU: {gate_sleep}"
 
+        gate_version = cdp.eval_js("""(() => {
+            const label = document.getElementById('hueGateVersion');
+            const gate = document.getElementById('hueRgbGate');
+            const bounds = label.getBoundingClientRect();
+            const card = gate.querySelector('.rgb-gate-card').getBoundingClientRect();
+            gate.classList.add('is-keyboard-open');
+            const hiddenForKeyboard = getComputedStyle(label).display === 'none';
+            gate.classList.remove('is-keyboard-open');
+            return {value: label.textContent, belowCard: bounds.top > card.bottom,
+                inViewport: bounds.height > 0 && bounds.bottom <= innerHeight, hiddenForKeyboard};
+        })()""")
+        assert re.fullmatch(r"v[0-9a-f]{8}", gate_version["value"]), gate_version
+        assert gate_version["belowCard"] and gate_version["inViewport"] and gate_version["hiddenForKeyboard"], gate_version
+        print('[GATE_VERSION]', json.dumps(gate_version), flush=True)
         save_shot(cdp, out_dir, "play_gate_empty.png")
 
         # 檢驗未進場初始態樣式
@@ -1276,9 +1294,10 @@ def main():
         wait_ready(cdp, require_all_lyrics=True)
         time.sleep(1.35)
 
-        mem_st = cdp.eval_js("(() => { const g = document.getElementById('hueRgbGate'); const logo = document.getElementById('rgbGateLogo'); return { gateEntered: g.classList.contains('is-entered'), btnVisible: !document.getElementById('rgbMemoryActions').classList.contains('hidden'), gateTextNormalized: g.innerText.replace(/\\s+/g, ''), logoWidth: Number(logo.getBoundingClientRect().width.toFixed(1)), logoLit: { r: logo.classList.contains('lit-r'), g: logo.classList.contains('lit-g'), b: logo.classList.contains('lit-b') } }; })()")
+        mem_st = cdp.eval_js("(() => { const g = document.getElementById('hueRgbGate'); const logo = document.getElementById('rgbGateLogo'); return { gateEntered: g.classList.contains('is-entered'), btnVisible: !document.getElementById('rgbMemoryActions').classList.contains('hidden'), gateTextNormalized: g.querySelector('.rgb-gate-card').innerText.replace(/\\s+/g, ''), logoWidth: Number(logo.getBoundingClientRect().width.toFixed(1)), logoLit: { r: logo.classList.contains('lit-r'), g: logo.classList.contains('lit-g'), b: logo.classList.contains('lit-b') } }; })()")
         assert mem_st["gateEntered"] is True and mem_st["btnVisible"] is True and mem_st["gateTextNormalized"] == "RGB"
         assert mem_st["logoWidth"] >= 340 and mem_st["logoLit"] == {"r": True, "g": True, "b": True}
+        assert cdp.eval_js("(() => { const el = document.getElementById('hueGateVersion'); const r = el.getBoundingClientRect(); return /^v[0-9a-f]{8}$/.test(el.textContent) && r.height > 0 && r.bottom <= innerHeight; })()")
         save_shot(cdp, out_dir, "play_mobile_gate_memory.png")
 
         # 記憶進入手機 3D 首頁

@@ -34,6 +34,7 @@ DEFAULT_SRC_HTML = os.path.join(REPO_ROOT, "studio.html")
 DEFAULT_OUT_HTML = os.path.join(REPO_ROOT, "index.html")
 DEFAULT_ASSETS_DIR = os.path.join(REPO_ROOT, "assets")
 TAILWIND_VERSION = "3.4.17"
+PLAY_VERSION_SLOT = "__HUE_PLAY_VERSION__"
 
 # 1x1 透明 PNG
 TINY_PNG = (
@@ -1431,6 +1432,17 @@ def build_head_css():
       user-select: none;
     }
     #hueRgbGate.is-unlocked { opacity: 0; transform: scale(1.015); visibility: hidden; pointer-events: none; transition-duration: 0.52s; }
+    #hueGateVersion {
+      position: absolute;
+      inset: auto 0 max(14px, env(safe-area-inset-bottom));
+      z-index: 1;
+      color: #52525b;
+      font: 10px/1.4 ui-monospace, monospace;
+      letter-spacing: .06em;
+      text-align: center;
+      pointer-events: none;
+    }
+    #hueRgbGate.is-keyboard-open #hueGateVersion { display: none; }
     body.gate-revealing #canvasContainer {
       animation: hueHomeReveal .56s cubic-bezier(.22, 1, .36, 1) both;
     }
@@ -1756,6 +1768,7 @@ def build_gate_html(logo_svg):
         </button>
       </div>
     </div>
+    <small id="hueGateVersion">{PLAY_VERSION_SLOT}</small>
   </div>
   <script id="hueGatePrepaint">
     (function () {{
@@ -3350,6 +3363,22 @@ def build_play_runtime_js():
     }})();
   </script>
 """
+
+
+def play_release_version(html, assets_dir):
+    """Identify the served HTML, its content-addressed UI script and local media."""
+    digest = hashlib.sha256(html.encode("utf-8"))
+    for directory, pattern in ((Path(assets_dir), "*.webp"),
+                               (Path(REPO_ROOT, "audio"), "*.mp3"),
+                               (Path(REPO_ROOT, "lyrics"), "*.lrc")):
+        for path in sorted(directory.glob(pattern)):
+            digest.update(path.name.encode("utf-8"))
+            if path.suffix == ".lrc":
+                digest.update(hashlib.sha256(path.read_text(encoding="utf-8").encode("utf-8")).digest())
+            else:
+                with path.open("rb") as media:
+                    digest.update(hashlib.file_digest(media, "sha256").digest())
+    return "v" + digest.hexdigest()[:8]
 
 
 def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, assets_dir=DEFAULT_ASSETS_DIR, lyric_source_dir=None, stats_out=None):
@@ -4985,13 +5014,17 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     assert "cdn.tailwindcss.com" not in html, "輸出 index.html 不應殘留 Tailwind CDN"
     assert '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js' not in html, "輸出 index.html 不應保留同步阻塞 Three.js script 標籤"
 
+    assert html.count(PLAY_VERSION_SLOT) == 1, "缺少入場版號欄位"
+    release_version = play_release_version(html, assets_dir)
+    html = html.replace(PLAY_VERSION_SLOT, release_version, 1)
+
     os.makedirs(os.path.dirname(os.path.abspath(out_html)), exist_ok=True)
     with open(out_html, "w", encoding="utf-8", newline="\n") as f:
         f.write(html)
 
     new_size = os.path.getsize(out_html)
     new_mb = new_size / (1024 * 1024)
-    print(f"Saved: {out_html}")
+    print(f"Saved: {out_html} ({release_version})")
     print(f"Externalized assets: {len(exported_assets)} WebP files in {assets_dir}")
     print(f"Round 2 build | Size: {orig_size / (1024*1024):.2f} MB -> {new_mb:.3f} MB ({(new_size - orig_size) / 1024:+.1f} KB)")
     assert new_mb <= 0.81, f"Play 版 index.html 應 <= 0.81 MiB，實際 {new_mb:.3f} MiB"
@@ -5002,6 +5035,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         "assets_dir": os.path.abspath(assets_dir),
         "orig_bytes": orig_size,
         "out_bytes": new_size,
+        "release_version": release_version,
         "out_kb": round(new_size / 1024.0, 2),
         "tailwind_css_bytes": len(tw_static_css.encode("utf-8")),
         "externalized_assets_count": len(exported_assets),

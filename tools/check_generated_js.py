@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 from PIL import Image
+from build_play_edition import PLAY_VERSION_SLOT, play_release_version
 
 TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(TOOLS_DIR)
@@ -64,6 +65,10 @@ class TagCounter(html.parser.HTMLParser):
 def check_html(index_path, assets_dir, baseline_path=None):
     html_text = open(index_path, encoding="utf-8").read()
     size_bytes = os.path.getsize(index_path)
+    version_tag = re.search(r'<small id="hueGateVersion">(v[0-9a-f]{8})</small>', html_text)
+    assert version_tag, "密碼門未顯示正確格式的版本號"
+    unsigned_html = html_text[:version_tag.start(1)] + PLAY_VERSION_SLOT + html_text[version_tag.end(1):]
+    assert version_tag[1] == play_release_version(unsigned_html, assets_dir), "版號與生成內容不一致"
 
     # 1. DOM 節點與 ID 完整性
     tc = TagCounter()
@@ -133,6 +138,7 @@ def check_html(index_path, assets_dir, baseline_path=None):
         "text_maps_lossless": {"printTexture": 1418, "lenticularBackTex": 1536},
         "index_path": os.path.abspath(index_path),
         "index_bytes": size_bytes,
+        "release_version": version_tag[1],
         "index_kb": round(size_bytes / 1024.0, 2),
         "dom_element_tags": tc.count,
         "unique_dom_ids": len(tc.ids),
