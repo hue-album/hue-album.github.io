@@ -18,6 +18,7 @@ import html as html_lib
 import io
 import json
 import os
+from pathlib import Path
 import re
 import shutil
 import subprocess
@@ -4691,6 +4692,18 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
             "          if (now - __lastMusicUiTickMs >= 80) {\n            __lastMusicUiTickMs = now;\n            updateProgressUI();\n            updateActiveLyricHighlight(false);\n          }",
         ),
         (tick_music_boot_old, tick_music_boot_new),
+        ("let smoothedBass = 0.0;", """let smoothedBass = 0.0;
+      let playerVolume = 1, playerGain = null;
+      window.__hueSetVolume = value => {
+        playerVolume = value;
+        if (playerGain) playerGain.gain.setTargetAtTime(value, audioCtx.currentTime, .025);
+        else audioEl.volume = value;
+      };"""),
+        ("analyserNode.connect(audioCtx.destination);", """playerGain = audioCtx.createGain();
+          playerGain.gain.value = playerVolume;
+          analyserNode.connect(playerGain);
+          playerGain.connect(audioCtx.destination);
+          audioEl.volume = 1;"""),
         ("function applyPresetMode(mode, instant = false) {", "function applyPresetMode(mode, instant = false) {\n        if (typeof window.__wakeHue3D === 'function') window.__wakeHue3D(2000);"),
         ("function updatePlayIcons() {", "function updatePlayIcons() {\n        if (btnPlayPause) { btnPlayPause.setAttribute('aria-label', isPlaying ? '暫停' : '播放'); btnPlayPause.setAttribute('aria-pressed', String(isPlaying)); }"),
         ("let isRepeat = true;", "let repeatMode = 'all';"),
@@ -4898,8 +4911,11 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         html, count = re.subn(pattern, lambda match: match.group(1) + path, html)
         assert count == 1, (mode, count)
 
-    # Noncritical guide module is deferred and content-addressed; the gate stays immediately interactive.
-    guide_js = open(os.path.join(TOOLS_DIR, "onboarding.js"), encoding="utf-8").read()
+    # Noncritical player modules are deferred and content-addressed.
+    guide_js = "\n".join(
+        Path(TOOLS_DIR, name).read_text(encoding="utf-8")
+        for name in ("onboarding.js", "player_volume.js", "caustic_backdrop.js")
+    )
     guide_name = "play-ui-" + hashlib.sha256(guide_js.encode("utf-8")).hexdigest()[:12] + ".js"
     os.makedirs(assets_dir, exist_ok=True)
     with open(os.path.join(assets_dir, guide_name), "w", encoding="utf-8", newline="\n") as f:

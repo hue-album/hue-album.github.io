@@ -5,12 +5,6 @@
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const prism = document.getElementById('huePrismVisual');
   const PRISM_DELAY = 20, PRISM_FADE_MS = 5000;
-  // Cue times follow lyrics/01.lrc: first light, reaching, hunger, darkness, and the final embrace.
-  const cues = [
-    [0, 'glimmer', .28, .22], [43.16, 'light', .50, .36], [73.34, 'reach', .68, .55],
-    [89.26, 'hunger', .87, .72], [104.27, 'void', .32, .48], [132.85, 'reach', .70, .57],
-    [150.73, 'hunger', .88, .76], [175.67, 'reach', .68, .55], [201.67, 'embrace', .79, .86]
-  ];
   let prismContext, prismSince = null, prismFrame = -Infinity, prismActive = false;
   let prismCue = null, prismFadeTimer = null;
   const selector = 'button,#musicModeBottomBar,#musicTopRightControls,#mobileViewSwitcher,#floatingDock,#playBottomControls,#rgbLightboxBar,#mobileCoverTiltHint';
@@ -74,63 +68,13 @@
       window.__wakeHue3D?.(1000);
     }, PRISM_FADE_MS);
   }
-  function glassLayer(ctx, x, y, rx, ry, angle, rgb, opacity) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(angle);
-    ctx.scale(rx, ry);
-    const light = ctx.createRadialGradient(-.16, -.14, 0, 0, 0, 1);
-    light.addColorStop(0, `rgba(${rgb},${opacity})`);
-    light.addColorStop(.58, `rgba(${rgb},${opacity * .64})`);
-    light.addColorStop(.82, `rgba(${rgb},${opacity * .32})`);
-    light.addColorStop(1, `rgba(${rgb},0)`);
-    ctx.fillStyle = light;
-    ctx.fillRect(-1, -1, 2, 2);
-    ctx.restore();
-  }
-  function drawPrism(ctx, width, height, time, bass) {
-    let index = cues.length - 1;
-    while (index > 0 && time < cues[index][0]) index--;
-    const [start, cue, spreadTo, warmthTo] = cues[index];
-    const [, previousCue, spreadFrom, warmthFrom] = cues[Math.max(0, index - 1)];
-    const t = Math.min(1, (time - start) / 5);
-    const mix = t * t * (3 - 2 * t);
-    prismCue = cue;
-    const reduced = reduce.matches;
-    const spread = spreadFrom + (spreadTo - spreadFrom) * mix;
-    const warmth = warmthFrom + (warmthTo - warmthFrom) * mix;
-    const shade = (cue === 'void' ? mix : previousCue === 'void' ? 1 - mix : 0) * .22;
-    const towardCentre = name => name === 'hunger' ? -.19 : name === 'embrace' ? -.13 : .06;
-    const opening = towardCentre(previousCue) + (towardCentre(cue) - towardCentre(previousCue)) * mix;
-    const pulse = reduced ? .035 * Math.sin(time * .24) : bass * .23;
-    const sweep = reduced ? 0 : Math.sin(time * 1.46) * .43;
-    const drift = reduced ? 0 : Math.sin(time * 1.12 + 1.3) * .36;
-    const wide = width * (.43 + spread * .29 + pulse - shade * .46);
-    const floorY = height * (window.__huePrismFloor?.() ?? .72);
-    ctx.fillStyle = '#fffdfd';
-    ctx.fillRect(0, 0, width, height);
-    glassLayer(ctx, width * (.27 - opening + sweep), floorY * (.37 + drift * .28), wide, floorY * .24,
-      -.42, '218,132,167', .29 + warmth * .19 + pulse * .32);
-    glassLayer(ctx, width * (.73 + opening - drift), floorY * (.58 - sweep * .30), wide, floorY * .22,
-      .39, '153,136,208', .28 + (1 - warmth) * .16);
-    glassLayer(ctx, width * (.40 - sweep), floorY * (.25 + drift * .35), wide * .96, floorY * .14,
-      -.55 + shade, '255,255,255', .69);
-    glassLayer(ctx, width * (.62 + drift), floorY * (.72 - sweep * .22),
-      wide * .91, floorY * .13, .34 - shade, '255,223,231', .51);
-    if (shade > 0) glassLayer(ctx, width * (.48 + sweep * .23), floorY * .55,
-      wide * .58, floorY * .28, -.35, '132,113,165', shade);
-    const floor = ctx.createLinearGradient(0, floorY * .71, 0, floorY * .99);
-    floor.addColorStop(0, 'rgba(255,255,255,0)');
-    floor.addColorStop(1, '#ffffff');
-    ctx.fillStyle = floor;
-    ctx.fillRect(0, floorY * .71, width, height);
-  }
   function tickPrism(now, bass, mobile) {
     if (!playbackIdle() || window.__hueCurrentTrack?.num !== '01') { stopPrism(); return; }
     if (prismSince === null) prismSince = now;
     if (now - prismSince < PRISM_DELAY) return;
     if (prismContext === undefined) prismContext = prism.getContext('2d', {alpha:false});
     if (!prismContext) return;
+    if (!window.__drawHueCaustic) return;
     if (!prismActive) {
       const scale = Math.min(1, (mobile ? 480 : 960) / Math.max(innerWidth, innerHeight));
       prism.width = Math.round(innerWidth * scale);
@@ -138,7 +82,7 @@
     }
     const interval = reduce.matches ? .125 : mobile ? 1 / 20 : 1 / 30;
     if (now - prismFrame >= interval) {
-      drawPrism(prismContext, prism.width, prism.height, audio.currentTime, Math.max(0, Math.min(1, bass || 0)));
+      prismCue = window.__drawHueCaustic(prismContext, prism.width, prism.height, audio.currentTime, Math.max(0, Math.min(1, bass || 0)), reduce.matches);
       prismFrame = Number.isFinite(prismFrame) ? now - (now - prismFrame) % interval : now;
     }
     if (!prismActive) {

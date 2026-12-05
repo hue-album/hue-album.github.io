@@ -211,6 +211,12 @@ def main():
         key(' ', 'Space', 32)
         assert c.eval_js(repeat_state) == ['全專輯循環', 'true', False, False]
         assert c.eval_js("getComputedStyle(document.getElementById('btnPlayerRepeat')).outlineWidth") == '2px'
+        click('#btnPlayerVolume')
+        assert c.eval_js("!hueVolumePanel.hidden && document.activeElement === playerVolumeSlider")
+        c.eval_js("playerVolumeSlider.value=35;playerVolumeSlider.dispatchEvent(new Event('input',{bubbles:true}))")
+        assert c.eval_js("playerVolumeSlider.getAttribute('aria-valuetext')==='35%' && !audioPlayer.paused")
+        key('Escape','Escape',27)
+        assert c.eval_js("hueVolumePanel.hidden && document.activeElement === btnPlayerVolume")
         click('#btnPlayerPlayPause')
         assert c.eval_js("audioPlayer.paused && document.getElementById('btnPlayerPlayPause').getAttribute('aria-label')==='播放'")
         click('#btnMusicViewHandle')
