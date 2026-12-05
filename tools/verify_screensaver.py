@@ -163,8 +163,8 @@ def main():
                 assert reduced[0][dimension] > reduced_baseline[0][dimension], response
                 assert normal[0][dimension] - baseline[0][dimension] > reduced[0][dimension] - reduced_baseline[0][dimension], response
             assert normal[0]['width'] > baseline[0]['width'] * 1.27, response
-            assert loud['width'] > quiet['width'] * 1.10 and loud['reach'] > quiet['reach'] * 1.04, (quiet, loud)
-            assert loud['alpha'] > quiet['alpha'] + .04, (quiet, loud)
+            assert loud['width'] > quiet['width'] * 1.50 and loud['reach'] > quiet['reach'] * 1.20, (quiet, loud)
+            assert loud['alpha'] > quiet['alpha'] + .20, (quiet, loud)
             print('[MORE_MEASURED_BASS_AND_WAVEFORM]', {'beat': normal[0], 'without_beat': baseline[0],
                   'soft_intro': quiet, 'loud_intro': loud}, flush=True)
         if label == 'mobile_iris':

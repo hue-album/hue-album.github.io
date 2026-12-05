@@ -86,16 +86,16 @@ const HUE_MORE_ENVELOPE_LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij
   ];
   // Top entry, slope, length, width, opacity, opening threshold and fan direction.
   const landscapeRays = [
-    [.87, .50, 1.32, .44, .96, 0, -.3],
-    [.69, .38, 1.10, .29, .77, .27, .8],
-    [1.07, .70, 1.24, .38, .73, .35, -.8],
-    [.50, .33, .97, .22, .60, .42, 1],
-    [1.23, .76, 1.28, .27, .57, .48, -1],
+    [.88, .62, 1.72, .56, .96, 0, -.3],
+    [.68, .44, 1.38, .37, .79, .27, .8],
+    [1.09, .83, 1.62, .47, .77, .35, -.8],
+    [.49, .35, 1.22, .30, .64, .42, 1],
+    [1.23, .91, 1.62, .34, .61, .48, -1],
   ];
   const portraitRays = [
-    [.84, .29, 1.40, .49, .97, 0, -.3],
-    [.55, .22, 1.06, .32, .81, .28, .9],
-    [1.10, .43, 1.27, .39, .78, .41, -.9],
+    [.86, .37, 1.72, .59, .97, 0, -.3],
+    [.55, .23, 1.37, .41, .83, .28, .9],
+    [1.11, .55, 1.61, .49, .81, .41, -.9],
   ];
   const clamp = value => Math.max(0, Math.min(1, value));
   const soften = value => {
@@ -132,18 +132,18 @@ const HUE_MORE_ENVELOPE_LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij
     const image = ctx.createImageData(canvas.width, canvas.height);
     for (let x = 0; x < canvas.width; x++) {
       const along = x / (canvas.width - 1);
-      const taper = soften(along / .073) * (1 - soften((along - .24) / .76));
-      const spread = .11 + .25 * along;
+      const taper = soften(along / .073) * (1 - soften((along - .32) / .68));
+      const spread = .12 + .33 * along;
       for (let y = 0; y < canvas.height; y++) {
         const across = 2 * y / (canvas.height - 1) - 1;
         const lit = .94 * bell(across / spread);
-        const scatter = .29 * bell(across / (spread * 2.05));
+        const scatter = .36 * bell(across / (spread * 2.12));
         const texture = .88 + .08 * Math.sin(along * 25 + across * 8)
           + .035 * Math.sin(along * 51 - across * 13);
         const i = (y * canvas.width + x) * 4;
         image.data[i] = 255;
-        image.data[i + 1] = 254 - 24 * scatter / (lit + scatter);
-        image.data[i + 2] = 248 - 18 * scatter / (lit + scatter);
+        image.data[i + 1] = 241 - 60 * scatter / (lit + scatter);
+        image.data[i + 2] = 198 - 33 * scatter / (lit + scatter);
         image.data[i + 3] = 255 * clamp((lit + scatter) * taper * texture)
           * (1 - soften((Math.abs(across) - .78) / .22));
       }
@@ -186,8 +186,15 @@ const HUE_MORE_ENVELOPE_LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij
     return clamp((level - 16) / 47);
   }
 
+  function lightEnergyAt(time) {
+    const current = envelopeAt(time);
+    // Emphasize changes from the recent level so a steady verse visibly breathes too.
+    const recent = (envelopeAt(time - .35) + envelopeAt(time - .68) + envelopeAt(time - 1.02)) / 3;
+    return clamp(current + .69 * (current - recent));
+  }
+
   window.__drawHueCaustic = function (ctx, width, height, time, _bass, reduced) {
-    textures ??= {shaft: makeShaft(), rose: fog('c59ba9'), shadow: fog('a6a1b4'), glow: fog('f9dcc0')};
+    textures ??= {shaft: makeShaft(), rose: fog('cb8598'), shadow: fog('978fa9'), glow: fog('ffca8a')};
     let index = cues.length - 1;
     while (index > 0 && time < cues[index][0]) index--;
     const [start, cue, openingTo, reachTo, tintTo, duration] = cues[index];
@@ -198,22 +205,22 @@ const HUE_MORE_ENVELOPE_LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij
     const tint = mix(tintFrom, tintTo, blend);
     const beat = beatAt(time, reduced);
     const echo = beatAt(time - .075, reduced);
-    const energy = envelopeAt(time);
-    const trailingEnergy = envelopeAt(time - .15);
+    const energy = lightEnergyAt(time);
+    const trailingEnergy = lightEnergyAt(time - .15);
     const drift = reduced ? 0 : .74 * Math.sin(time * .43) + .26 * Math.sin(time * .91);
-    const flow = reduced ? 0 : .65 * (energy - .5) + .35 * drift;
+    const flow = reduced ? 0 : .88 * (energy - .5) + .39 * drift;
     const floorY = height * (window.__huePrismFloor?.() ?? .72);
     const span = Math.min(width, floorY);
     const rays = width < height ? portraitRays : landscapeRays;
     ctx.fillStyle = '#fcfafb';
     ctx.fillRect(0, 0, width, height);
 
-    drawTexture(ctx, textures.shadow, width * (.47 + flow * .15), floorY * (.17 + flow * .045),
-      width * 1.52, floorY * .89, .31 + opening * .19 + .07 * energy);
-    drawTexture(ctx, textures.rose, width * (.63 - flow * .13), floorY * (.31 + flow * .06),
-      width * 1.24, floorY * .81, .16 + tint * .16 + .10 * trailingEnergy);
+    drawTexture(ctx, textures.shadow, width * (.47 + flow * .20), floorY * (.19 + flow * .064),
+      width * 1.52, floorY * .94, .31 + opening * .15 + .12 * energy);
+    drawTexture(ctx, textures.rose, width * (.63 - flow * .16), floorY * (.33 + flow * .08),
+      width * 1.31, floorY * .88, .17 + tint * .18 + .13 * trailingEnergy);
     drawTexture(ctx, textures.glow, width * (.79 + flow * .08), -floorY * .03,
-      width * 1.34, floorY * .66, opening * (.15 + tint * .24 + energy * .13));
+      width * 1.39, floorY * .72, opening * (.17 + tint * .24 + energy * .24));
 
     for (const [rayIndex, [entry, slope, length, widthRatio, strength, threshold, fan]] of rays.entries()) {
       const presence = soften((opening - threshold) / .29);
@@ -222,28 +229,28 @@ const HUE_MORE_ENVELOPE_LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij
       // The recorded volume moves the rays between bass hits, with a short delay on their neighbors.
       const level = rayIndex === 0 ? energy : trailingEnergy;
       const wave = reduced ? mix(.5, level, .43) : level;
-      const spread = reduced ? 0 : fan * (.05 * level + .035 * pulse);
+      const spread = reduced ? 0 : fan * (.073 * level + .035 * pulse);
       // Keep shallow rays aimed into the canvas even at their widest sweep.
-      const angle = Math.min(Math.PI - .10, Math.atan2(floorY * slope, -width) + drift * .048 + spread);
+      const angle = Math.min(Math.PI - .10, Math.atan2(floorY * slope, -width) + drift * .055 + spread);
       const originOffset = span * .34;
       const originX = width * (entry + flow * .035) - Math.cos(angle) * originOffset;
       const originY = -Math.sin(angle) * originOffset;
-      const shaftLength = Math.hypot(width, floorY * slope) * length * reach * (.83 + .23 * wave + .12 * pulse) + originOffset;
-      const shaftWidth = span * widthRatio * (.58 + opening * .17 + wave * .45 + pulse * .57);
+      const shaftLength = Math.hypot(width, floorY * slope) * length * reach * (.68 + .43 * wave + .16 * pulse) + originOffset;
+      const shaftWidth = span * widthRatio * (.42 + opening * .17 + wave * .81 + pulse * .65);
       ctx.save();
       ctx.translate(originX, originY);
       ctx.rotate(angle);
-      ctx.globalAlpha = strength * presence * clamp(.36 + opening * .24 + wave * .25 + pulse * .26);
+      ctx.globalAlpha = strength * presence * clamp(.25 + opening * .20 + wave * .43 + pulse * .29);
       ctx.drawImage(textures.shaft, 0, -shaftWidth / 2, shaftLength, shaftWidth);
       ctx.restore();
     }
 
     ctx.globalAlpha = 1;
-    const floor = ctx.createLinearGradient(0, floorY * .50, 0, floorY * .96);
+    const floor = ctx.createLinearGradient(0, floorY * .56, 0, floorY * .96);
     floor.addColorStop(0, '#ffffff00');
     floor.addColorStop(1, '#fff');
     ctx.fillStyle = floor;
-    ctx.fillRect(0, floorY * .50, width, height);
+    ctx.fillRect(0, floorY * .56, width, height);
     return cue;
   };
 })();
