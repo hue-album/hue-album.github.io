@@ -29,6 +29,66 @@ def main():
             click('#btnMusicViewHandle')
             wait_expr("!document.getElementById('mobileViewSwitcher').inert && getComputedStyle(document.getElementById('mobileViewSwitcher')).opacity==='1' && !document.getElementById('mobileViewSwitcher').getAnimations().some(a=>a.pending || a.playState==='running')")
 
+    def assert_opaque_handles(selectors):
+        c.eval_js("document.body.classList.add('mobile-touch-active')")
+        for button, fill in selectors:
+            style = c.eval_js(f"[getComputedStyle(document.querySelector({json.dumps(button)})).opacity, getComputedStyle(document.querySelector({json.dumps(fill)})).backgroundColor]")
+            assert style == ['1', 'rgb(255, 255, 255)'], (button, style)
+        c.eval_js("document.body.classList.remove('mobile-touch-active')")
+
+    def check_ios_lightbox():
+        click('#btnTopShelfToggle')
+        wait_expr("document.body.classList.contains('top-bar-open') && getComputedStyle(document.getElementById('rgbLightboxBar')).opacity==='1'")
+        for index, (key, rgb) in enumerate([('r', '255, 0, 0'), ('g', '0, 255, 0'), ('b', '0, 0, 255'), ('r', '255, 0, 0')]):
+            group = '#rgbLightboxBar .rgb-lb-dot' if index == 0 else '#rgbLightboxOverlay .rgb-lb-switch-dot'
+            click(f'{group}[data-rgb={key}]')
+            state = c.eval_js("""(() => {
+                const root = document.documentElement;
+                const overlay = document.getElementById('rgbLightboxOverlay');
+                return { color:getComputedStyle(overlay).backgroundColor, position:getComputedStyle(overlay).position,
+                    root:getComputedStyle(root).backgroundColor, theme:document.querySelector('meta[name=theme-color]').content,
+                    bands:['::before','::after'].map(p => getComputedStyle(root,p).backgroundColor) };
+            })()""")
+            assert state == {'color': f'rgb({rgb})', 'position': 'absolute', 'root': 'rgb(226, 229, 234)',
+                             'theme': '#e2e5ea', 'bands': ['rgb(226, 229, 234)'] * 2}, state
+        wait_expr("getComputedStyle(document.getElementById('rgbLightboxOverlay')).opacity==='1'")
+        v.save_shot(c, str(out), 'iphone_rgb_red.png')
+        click('#rgbLightboxOverlay')
+        wait_expr("!document.documentElement.classList.contains('ios-lightbox-open') && getComputedStyle(document.getElementById('rgbLightboxOverlay')).visibility==='hidden'")
+        print('[IOS_LIGHTBOX_NEUTRAL_THEME] red, green, blue, red', flush=True)
+
+    def check_touch_swipes(width, height):
+        c.call('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 2})
+
+        def dispatch(kind, points):
+            c.call('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': points})
+
+        def point(x, y, finger=1):
+            return {'x': x, 'y': y, 'id': finger}
+
+        def swipe(x, y, dx, dy, *, pinch=False):
+            assert c.eval_js(f'document.elementFromPoint({x},{y}) === window.hueViewer.renderer.domElement')
+            dispatch('touchStart', [point(x, y)])
+            if pinch:
+                dispatch('touchStart', [point(x, y), point(x, y + 32, 2)])
+            for step in (0.25, 0.5, 1):
+                points = [point(x + dx * step, y + dy * step)]
+                if pinch:
+                    points.append(point(x + dx * step, y + dy * step + 45, 2))
+                dispatch('touchMove', points)
+            dispatch('touchEnd', [])
+
+        y = round(height * 0.39)
+        x = width // 2
+        for dx, dy, pinch, view in [(108, 0, False, 'cd'), (-19, 0, False, 'cd'), (0, 85, False, 'cd'),
+                                     (-108, 0, True, 'cd'), (-108, 0, False, 'pet'), (-108, 0, False, 'pet'),
+                                     (108, 0, False, 'cd')]:
+            swipe(x, y, dx, dy, pinch=pinch)
+            state = c.eval_js("[window.__mobileMusicView, audioPlayer.paused, window.__entryPlayCalls]")
+            assert state == [view, True, 0], (dx, dy, pinch, state)
+        c.call('Emulation.setTouchEmulationEnabled', {'enabled': False})
+        print('[MUSIC_TOUCH_SWIPES] left to lyrics, right to CD, vertical drag, pinch and paused audio', flush=True)
+
     def wait_expr(expr):
         deadline = time.monotonic() + 5
         while not c.eval_js(expr):
@@ -108,6 +168,8 @@ def main():
                 continue
             c.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': height, 'deviceScaleFactor': 2 if mob else 1, 'mobile': mob})
             c.call('Emulation.setTouchEmulationEnabled', {'enabled': mob})
+            if mob:
+                c.call('Emulation.setUserAgentOverride', {'userAgent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 Version/26.1 Mobile/15E148 Safari/604.1'})
             c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html'})
             c.call('Page.bringToFront')
             v.wait_gate_interactive(c)
@@ -121,6 +183,8 @@ def main():
             assert c.eval_js('window.hueViewer.camera.zoom') == home_zoom
             if mob:
                 c.call('Emulation.setTouchEmulationEnabled', {'enabled': False})
+                assert_opaque_handles([('#btnTopShelfToggle', '#btnTopShelfToggle'), ('#btnBottomShelfToggle', '#btnBottomShelfToggle')])
+                check_ios_lightbox()
             home_handle_center = c.eval_js("(() => { const r=document.getElementById('btnBottomShelfToggle').getBoundingClientRect(); return r.top+r.height/2; })()")
             if not mob:
                 click('#btnBottomShelfToggle')
@@ -144,6 +208,9 @@ def main():
                 click('#btnEnterMusicPlayer')
                 wait_expr("document.body.classList.contains('music-mode')")
                 assert c.eval_js(f'audioPlayer.paused && !window.__hueIsMusicPlaying && window.__entryPlayCalls===0 && Math.abs(audioPlayer.currentTime-{position})<0.05'), (label, position)
+            if mob:
+                assert_opaque_handles([('#btnTopShelfToggle', '#btnTopShelfToggle'), ('#btnMusicViewHandle', '#btnMusicViewHandle .shelf-bar-pill')])
+                check_touch_swipes(width, height)
             click('#btnPlayerPlayPause')
             wait_expr('!audioPlayer.paused && window.__hueIsMusicPlaying')
             c.eval_js('audioPlayer.play=originalPlay')

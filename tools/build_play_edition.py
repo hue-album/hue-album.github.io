@@ -665,9 +665,7 @@ def build_head_css():
       align-items: center;
       justify-content: center;
       gap: 6px;
-      background: rgba(255, 255, 255, 0.90);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
+      background: #fff;
       border: 1px solid rgba(15, 23, 42, 0.08);
       box-shadow: 0 4px 14px -4px rgba(15, 23, 42, 0.14);
       cursor: pointer;
@@ -679,7 +677,6 @@ def build_head_css():
       inset: -10px -16px;
     }
     html body:not(.bottom-bar-open) #btnBottomShelfToggle:hover {
-      background: rgba(255, 255, 255, 0.86);
       transform: translateX(-50%) !important;
     }
     #btnBottomShelfToggle:active {
@@ -689,7 +686,7 @@ def build_head_css():
       width: 26px;
       height: var(--hue-shelf-line-height);
       border-radius: 9999px;
-      background: rgba(15, 23, 42, 0.42);
+      background: #9a9ea6;
       display: block;
     }
     body.bottom-bar-open #btnBottomShelfToggle {
@@ -723,12 +720,6 @@ def build_head_css():
     }
     body.music-mode #playBottomControls {
       display: none !important;
-    }
-    body.bottom-bar-open.mobile-touch-active #playBottomControls {
-      opacity: 0.18 !important;
-    }
-    body.mobile-touch-active #btnBottomShelfToggle {
-      opacity: 0.28;
     }
 
     html body #playBottomControls #floatingDock {
@@ -874,9 +865,7 @@ def build_head_css():
       align-items: center;
       justify-content: center;
       gap: 5px;
-      background: rgba(255, 255, 255, 0.90);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
+      background: #fff;
       border: 1px solid rgba(15, 23, 42, 0.08);
       box-shadow: 0 4px 14px -4px rgba(15, 23, 42, 0.14);
       cursor: pointer;
@@ -888,7 +877,6 @@ def build_head_css():
       inset: -10px -14px;
     }
     html body:not(.top-bar-open) #btnTopShelfToggle:hover {
-      background: rgba(255, 255, 255, 0.86);
       transform: translateX(-50%) !important;
     }
     #btnTopShelfToggle:active {
@@ -900,9 +888,9 @@ def build_head_css():
       border-radius: 9999px;
       display: block;
     }
-    #btnTopShelfToggle .shelf-dot-r { background: rgba(228, 0, 18, 0.85); }
-    #btnTopShelfToggle .shelf-dot-g { background: rgba(0, 184, 76, 0.85); }
-    #btnTopShelfToggle .shelf-dot-b { background: rgba(37, 99, 235, 0.85); }
+    #btnTopShelfToggle .shelf-dot-r { background: #e82232; }
+    #btnTopShelfToggle .shelf-dot-g { background: #26c367; }
+    #btnTopShelfToggle .shelf-dot-b { background: #467aec; }
     #btnTopShelfToggle .rgb-discover-ring,
     #btnTopShelfToggle .rgb-discover-hand {
       position: absolute; pointer-events: none; opacity: 0;
@@ -935,10 +923,6 @@ def build_head_css():
     body.rgb-lightbox-open #btnTopShelfToggle {
       display: none !important;
     }
-    body.mobile-touch-active:not(.rgb-lightbox-open):not(.top-bar-open) #btnTopShelfToggle,
-    body.mobile-touch-active:not(.rgb-lightbox-open):not(.bottom-bar-open) #btnBottomShelfToggle {
-      opacity: 0.18 !important;
-    }
 
     #rgbLightboxBar {
       position: fixed;
@@ -964,9 +948,6 @@ def build_head_css():
       transform: translateX(-50%) translateY(0) scale(1);
       opacity: 1;
       pointer-events: auto;
-    }
-    body.mobile-touch-active:not(.rgb-lightbox-open) #rgbLightboxBar {
-      opacity: 0.18 !important;
     }
     body.rgb-lightbox-open #rgbLightboxBar {
       display: none !important;
@@ -1046,6 +1027,23 @@ def build_head_css():
       cursor: pointer;
       transition: opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.32s;
     }
+    #rgbLightboxOverlay.ios-lightbox,
+    .ios-lightbox .rgb-lb-switch-dot,
+    .ios-lightbox #rgbLightboxHint {
+      position: absolute;
+    }
+    html.ios-lightbox-open::before,
+    html.ios-lightbox-open::after {
+      content: "";
+      position: fixed;
+      z-index: 210;
+      left: 0;
+      right: 0;
+      background: #e2e5ea;
+      pointer-events: none;
+    }
+    html.ios-lightbox-open::before { top: 0; height: env(safe-area-inset-top); }
+    html.ios-lightbox-open::after { bottom: 0; height: env(safe-area-inset-bottom); }
     body.rgb-lightbox-open #rgbLightboxOverlay {
       opacity: 1;
       visibility: visible;
@@ -1225,7 +1223,7 @@ def build_head_css():
       height: var(--hue-shelf-handle-height);
       border: 1px solid rgba(15, 23, 42, 0.09);
       border-radius: 9999px;
-      background: rgba(255, 255, 255, 0.92);
+      background: #fff;
       box-shadow: 0 4px 14px -4px rgba(15, 23, 42, 0.14);
     }
     #btnMusicViewHandle .shelf-bar-pill::after {
@@ -1233,7 +1231,7 @@ def build_head_css():
       width: 26px;
       height: var(--hue-shelf-line-height);
       border-radius: 9999px;
-      background: rgba(15, 23, 42, 0.42);
+      background: #9a9ea6;
     }
     #btnMusicViewHandle[aria-expanded="true"] {
       transform: var(--hue-shelf-handle-fold);
@@ -1400,8 +1398,7 @@ def build_head_css():
         -webkit-backdrop-filter: none !important;
       }
       #musicModeBottomBar, #playerTrackListDrawer, #rgbLightboxBar, #btnMobileDockToggle,
-      #btnEnterMusicPlayer, #btnBackToAlbumHome, #btnTopShelfToggle,
-      #btnBottomShelfToggle, #mobileCoverTiltHint {
+      #btnEnterMusicPlayer, #btnBackToAlbumHome, #mobileCoverTiltHint {
         background: rgba(255, 255, 255, 0.92) !important;
       }
       .rgb-lb-switch-dot { width: 24px; height: 24px; }
@@ -2244,6 +2241,9 @@ def build_play_runtime_js():
       const lightboxOverlay = document.getElementById("rgbLightboxOverlay");
       const themeColor = document.querySelector('meta[name="theme-color"]');
       const defaultThemeColor = themeColor.content;
+      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      if (lightboxOverlay) lightboxOverlay.classList.toggle("ios-lightbox", isIOS);
       const lightboxHintEl = document.getElementById("rgbLightboxHint");
       window.__rgbLightboxHintDurationMs = LIGHTBOX_HINT_DURATION_MS;
       const lightboxSwitchDots = lightboxOverlay ? Array.prototype.slice.call(lightboxOverlay.querySelectorAll(".rgb-lb-switch-dot")) : [];
@@ -2363,6 +2363,7 @@ def build_play_runtime_js():
         }}
         activeLightboxColor = null;
         document.body.classList.remove("rgb-lightbox-open");
+        document.documentElement.classList.remove("ios-lightbox-open");
         delete document.documentElement.dataset.rgbLightbox;
         document.documentElement.style.removeProperty("--hue-lightbox-background");
         themeColor.content = defaultThemeColor;
@@ -2397,10 +2398,14 @@ def build_play_runtime_js():
         lightboxOpenedAt = performance.now();
         setTopBarOpen(false);
         const background = LB_BACKGROUNDS[colorKey];
-        // Safari can derive the top and bottom bar tint from the page background.
-        document.documentElement.dataset.rgbLightbox = colorKey;
-        document.documentElement.style.setProperty("--hue-lightbox-background", background);
-        themeColor.content = background;
+        // Keep Safari's viewport-edge tint neutral across color changes.
+        if (isIOS) {{
+          document.documentElement.classList.add("ios-lightbox-open");
+        }} else {{
+          document.documentElement.dataset.rgbLightbox = colorKey;
+          document.documentElement.style.setProperty("--hue-lightbox-background", background);
+          themeColor.content = background;
+        }}
         if (lightboxOverlay) {{
           lightboxOverlay.setAttribute("data-color", colorKey);
           lightboxOverlay.style.backgroundColor = background;
@@ -3487,6 +3492,49 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         "      // Music mode mouse wheel uses native 3D camera zoom (targetSpherical.radius)",
         1,
     )
+
+    # Horizontal touch gestures in music view navigate the two camera presets.
+    touch_replacements = (
+        ("      let touchCount = 0;", "      let touchCount = 0;\n      let musicSwipe = null;"),
+        ("          // Check if touch begins on R10 pull tab", """          musicSwipe = document.body.classList.contains('music-mode') && tx > 18 && tx < innerWidth - 18 ? 'pending' : null;
+          if (musicSwipe) return;
+          // Check if touch begins on R10 pull tab"""),
+        ("          touchStartDist = Math.hypot(", """          musicSwipe = null;
+          touchStartDist = Math.hypot("""),
+        ("          targetSpherical.theta -= dx * 0.0058;", """          if (musicSwipe === 'pending') {
+            const x = Math.abs(touchPrevPos.x - touchDownPos.x);
+            const y = Math.abs(touchPrevPos.y - touchDownPos.y);
+            if (Math.max(x, y) < 10) return;
+            musicSwipe = x > 1.3 * y ? 'horizontal' : 'vertical';
+          }
+          if (musicSwipe === 'horizontal') {
+            if (e.cancelable) e.preventDefault();
+            return;
+          }
+          if (!musicSwipe) targetSpherical.theta -= dx * 0.0058;"""),
+        ("          if (dist < 15 && dt < 450) {", """          if (musicSwipe === 'horizontal') {
+            const dx = touchPrevPos.x - touchDownPos.x;
+            const dy = touchPrevPos.y - touchDownPos.y;
+            if (Math.abs(dx) >= Math.min(78, innerWidth * 0.18) && Math.abs(dx) > 1.3 * Math.abs(dy)
+              && document.body.classList.contains('music-mode')) {
+              const next = dx < 0 ? 'pet' : 'cd';
+              if (window.__mobileMusicView !== next) window.setMobileMusicView(next);
+            }
+          } else if (musicSwipe !== 'vertical' && dist < 15 && dt < 450) {"""),
+    )
+    for old, new in touch_replacements:
+        assert html.count(old) == 1, old
+        html = html.replace(old, new, 1)
+    touch_end = re.compile(r"(        touchStartDist = 0;\s+touchCount = e.touches.length;\s+}\);)")
+    html, touch_end_count = touch_end.subn(r"""        musicSwipe = null;
+\1
+      window.addEventListener('touchcancel', function () {
+        musicSwipe = null;
+        touchCount = 0;
+        touchStartDist = 0;
+        isHandleDrag = false;
+      });""", html)
+    assert touch_end_count == 1
 
     music_escape = "            setMusicMode(false);\n            return;"
     assert html.count(music_escape) == 1
