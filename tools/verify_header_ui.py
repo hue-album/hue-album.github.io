@@ -128,15 +128,37 @@ def main():
                     centered:Math.abs((play.left+play.right-innerWidth)/2)<1, target:speaker.width};
         })()""")
         assert volume == {'afterTime': True, 'aligned': True, 'centered': True, 'target': 44}, volume
+        glass_bounds = """(() => {const r=hueVolumeControl.querySelector('.hue-volume-glass').getBoundingClientRect();
+            return {width:r.width,height:r.height,bottom:r.bottom,left:r.left};})()"""
+        closed = c.eval_js(glass_bounds)
+        assert closed['width'] == closed['height'] == 28, closed
+        if label == 'mobile':
+            v.save_shot(c, str(out), label + '_volume_collapsed.png')
+            c.call('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}]})
+            c.eval_js(f"""window.__volumeFrames=[];
+                hueVolumeControl.querySelector('.hue-volume-glass').addEventListener('transitionrun', e => {{
+                    if (e.propertyName !== 'height') return;
+                    let frames=0;
+                    function sample() {{ window.__volumeFrames.push({glass_bounds}); if (++frames<24) requestAnimationFrame(sample); }}
+                    sample();
+                }});""")
         click('#btnPlayerVolume')
-        wait_expr("!hueVolumePanel.hidden && document.activeElement === playerVolumeSlider && !hueVolumePanel.getAnimations().some(a => a.playState==='running')")
+        wait_expr("!hueVolumePanel.hidden && document.activeElement === playerVolumeSlider && !hueVolumeControl.getAnimations({subtree:true}).some(a => a.playState==='running')")
         assert c.eval_js("""(() => {
             const panel=hueVolumePanel.getBoundingClientRect();
-            const glass=hueVolumePanel.querySelector('.hue-volume-glass').getBoundingClientRect();
-            const handle=document.querySelector('#btnMusicViewHandle .shelf-bar-pill').getBoundingClientRect();
-            return panel.left>=0 && panel.top>=0 && panel.right<=innerWidth && panel.bottom<=handle.top-4
-                && panel.width===44 && glass.width===28 && hueVolumePanel.textContent.trim()==='';
+            const glass=hueVolumeControl.querySelector('.hue-volume-glass').getBoundingClientRect();
+            const speaker=btnPlayerVolume.getBoundingClientRect();
+            return panel.left>=0 && panel.top>=0 && panel.right<=innerWidth && Math.abs(panel.bottom-speaker.top)<1
+                && panel.width===44 && glass.width===28 && Math.abs(glass.bottom-14-(speaker.top+speaker.bottom)/2)<1
+                && Math.abs((glass.left+glass.right-speaker.left-speaker.right)/2)<1
+                && hueVolumeControl.querySelectorAll('svg').length===1 && hueVolumeControl.textContent.trim()==='';
         })()""")
+        opened = c.eval_js(glass_bounds)
+        assert opened['height'] > 100 and opened['bottom'] == closed['bottom'] and opened['left'] == closed['left'], (closed, opened)
+        if label == 'mobile':
+            frames = c.eval_js('window.__volumeFrames')
+            assert any(29 < row['height'] < opened['height'] - 1 for row in frames), frames
+            assert all(row['bottom'] == closed['bottom'] and row['left'] == closed['left'] for row in frames), frames
         x, top, height = c.eval_js("(() => {const b=hueVolumePanel.getBoundingClientRect();return [b.left+b.width/2,b.top,b.height];})()")
         levels = []
         touch = label in ('mobile', 'small')
@@ -157,9 +179,9 @@ def main():
         c.eval_js("playerVolumeSlider.value=42; playerVolumeSlider.dispatchEvent(new Event('input',{bubbles:true}))")
         assert c.eval_js("playerVolumeSlider.getAttribute('aria-valuetext')==='42%' && audioPlayer.paused")
         wait_expr("""(() => {
-            const glass=hueVolumePanel.querySelector('.hue-volume-glass');
+            const glass=hueVolumeControl.querySelector('.hue-volume-glass');
             const fill=glass.querySelector('.hue-volume-fill');
-            return Math.abs(fill.getBoundingClientRect().height - glass.clientHeight*.42)<1
+            return Math.abs(fill.getBoundingClientRect().height - (35 + (glass.clientHeight-35)*.42))<1
                 && getComputedStyle(fill).animationName==='none';
         })()""")
         if label == 'mobile':
@@ -168,7 +190,7 @@ def main():
                 const colors = [];
                 for (let track=0; track<9; track++) {
                     window.loadTrack(track, false);
-                    colors.push([window.__hueCurrentTrack.num, window.__hueCurrentTrack.color, hueVolumePanel.style.getPropertyValue('--volume-color')]);
+                    colors.push([window.__hueCurrentTrack.num, window.__hueCurrentTrack.color, hueVolumeControl.style.getPropertyValue('--volume-color')]);
                 }
                 window.loadTrack(original, false);
                 return colors;
@@ -189,8 +211,16 @@ def main():
                 assert c.eval_js("playerVolumeSlider.value==='42' && audioPlayer.paused")
                 v.save_shot(c, str(out), f'{label}_volume_track_{num}.png')
             c.eval_js(f'window.loadTrack({original}, false)')
+        if label == 'mobile':
+            c.eval_js('window.__volumeFrames=[]')
         click('#btnPlayerVolume')
-        wait_expr('hueVolumePanel.hidden')
+        wait_expr(f'hueVolumePanel.hidden && {glass_bounds}.height===28')
+        assert c.eval_js(glass_bounds) == closed
+        if label == 'mobile':
+            frames = c.eval_js('window.__volumeFrames')
+            assert any(29 < row['height'] < opened['height'] - 1 for row in frames), frames
+            assert all(row['bottom'] == closed['bottom'] and row['left'] == closed['left'] for row in frames), frames
+            c.call('Emulation.setEmulatedMedia', {'features': []})
         c.eval_js("playerVolumeSlider.value=100; playerVolumeSlider.dispatchEvent(new Event('input',{bubbles:true}))")
 
     def wait_expr(expr):
