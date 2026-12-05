@@ -42,6 +42,36 @@ def main():
             c.call('Input.dispatchMouseEvent', {'type': 'mousePressed', 'button': 'left', 'clickCount': 1, **xy})
             c.call('Input.dispatchMouseEvent', {'type': 'mouseReleased', 'button': 'left', 'clickCount': 1, **xy})
         time.sleep(0.4)
+
+    def verify_prism(label):
+        while state()['idleFor'] < 39000:
+            time.sleep(0.25)
+        early = state()
+        assert not early['prismActive'] or early['idleFor'] >= 40000, early
+        deadline = time.monotonic() + 8
+        while not state()['prismActive']:
+            assert time.monotonic() < deadline, state()
+            time.sleep(0.1)
+        assert state()['idleFor'] >= 40000
+        layer = c.eval_js("""(() => {
+            const backdrop = document.getElementById('huePrismVisual');
+            const front = hueViewer.renderer.domElement;
+            return { sameParent: backdrop.parentNode === front.parentNode,
+                backdropZ: Number(getComputedStyle(backdrop).zIndex),
+                frontZ: Number(getComputedStyle(front).zIndex),
+                alpha: hueViewer.renderer.getContext().getContextAttributes().alpha,
+                size: Math.max(backdrop.width, backdrop.height) };
+        })()""")
+        assert layer['sameParent'] and layer['frontZ'] > layer['backdropZ'] and layer['alpha'], layer
+        assert layer['size'] <= 640, layer
+        audio_time = c.eval_js('audioPlayer.currentTime')
+        first_frame = c.eval_js('huePrismVisual.toDataURL()')
+        sleep = v.measure_true_sleep(c, 1.2)
+        assert sleep['frameDelta'] == 0, sleep
+        assert c.eval_js('audioPlayer.currentTime') > audio_time + 0.4
+        assert first_frame != c.eval_js('huePrismVisual.toDataURL()'), 'Backdrop is stationary'
+        v.save_shot(c, str(out), label + '_01_prism.png')
+        print('[PRISM_PROFILE_PASSED]', label, layer, flush=True)
     try:
         c = v.CDPClient(v.wait_for_cdp(cp))
         c.call('Page.enable')
@@ -100,22 +130,7 @@ def main():
                     (out / 'all-track-stages.json').write_text(json.dumps(samples, indent=2), encoding='utf-8')
                     assert not state()['prismActive'], 'Prism is only available for track 01'
                 if label == 'mobile':
-                    while state()['idleFor'] < 39000:
-                        time.sleep(0.25)
-                    early_prism = state()
-                    assert not early_prism['prismActive'] or early_prism['idleFor'] >= 40000, early_prism
-                    deadline = time.monotonic() + 8
-                    while not state()['prismActive']:
-                        assert time.monotonic() < deadline, state()
-                        time.sleep(0.1)
-                    assert state()['idleFor'] >= 40000
-                    assert c.eval_js("Math.max(huePrismVisual.width, huePrismVisual.height)") <= 640
-                    audio_time = c.eval_js('audioPlayer.currentTime')
-                    sleep = v.measure_true_sleep(c, 1.2)
-                    assert sleep['frameDelta'] == 0, sleep
-                    assert c.eval_js('audioPlayer.currentTime') > audio_time + 0.4
-                    assert c.eval_js("!audioPlayer.paused && getComputedStyle(huePrismVisual).visibility === 'visible'")
-                    v.save_shot(c, str(out), 'mobile_01_prism.png')
+                    verify_prism('mobile_lyrics')
                 c.eval_js('window.__huePlayControls.setPlayingState(false)')
                 time.sleep(0.3)
                 paused = state()
@@ -150,6 +165,13 @@ def main():
         assert c.eval_js('window.audioPlayer.paused'), 'Holding wake key toggled playback'
         c.call('Input.dispatchKeyEvent', {'type': 'keyUp', 'key': ' ', 'code': 'Space'})
         assert not state()['controlsHidden'] and c.eval_js('window.audioPlayer.paused')
+        c.call('Emulation.setDeviceMetricsOverride', {'width': 390, 'height': 844, 'deviceScaleFactor': 2, 'mobile': True})
+        c.call('Emulation.setEmulatedMedia', {'features': []})
+        c.eval_js('window.loadTrack(0, true); window.__hueScreensaver.activity()')
+        verify_prism('mobile_home')
+        click_play(False)
+        assert not state()['prismActive'] and not state()['controlsHidden'] and c.eval_js('!audioPlayer.paused')
+        c.eval_js('window.__huePlayControls.setPlayingState(false)')
         c.eval_js("document.getElementById('btnPlayerToggleTracks').click();")
         time.sleep(20.4)
         assert not state()['controlsHidden']

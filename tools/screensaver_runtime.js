@@ -48,13 +48,12 @@
     base=null; pose=null; lastTick=null;
   }
   function stop(restore) {
-    stopPrism();
     if (active) body.classList.remove('hue-screensaver');
     active=false;
     if (restore) restoreCamera();
   }
-  function motionAllowed() {
-    return hidden && available() && body.classList.contains('music-mode') && audio && !audio.paused && !audio.ended;
+  function playbackIdle() {
+    return hidden && available() && audio && !audio.paused && !audio.ended;
   }
   function stopPrism() {
     prismSince = null;
@@ -65,8 +64,9 @@
     window.__wakeHue3D?.(1000);
   }
   function drawPrism(ctx, width, height, phase, bass, treble, mobile) {
-    const pivotX = width * (mobile ? .44 : .60);
-    const pivotY = height * .44;
+    const still = reduce.matches;
+    const pivotX = width * ((mobile ? .40 : .48) + (still ? 0 : .07 * Math.sin(phase * .83)));
+    const pivotY = height * (.43 + (still ? 0 : .085 * Math.sin(phase * 1.08)));
     const length = Math.hypot(width, height) * 1.15;
     const glow = ctx.createRadialGradient(pivotX, pivotY, 0, pivotX, pivotY, length * .62);
     glow.addColorStop(0, '#471521');
@@ -76,10 +76,10 @@
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, width, height);
     ctx.globalCompositeOperation = 'screen';
-    const drift = reduce.matches ? 0 : Math.sin(phase * .32) * .13;
-    const power = reduce.matches ? .22 + .055 * Math.sin(phase * .45) : bass;
+    const drift = still ? 0 : Math.sin(phase * 1.35) * .35;
+    const power = still ? .22 + .055 * Math.sin(phase * .45) : Math.min(1, .08 + bass * 1.7);
     for (const [index, rgb] of spectrum.entries()) {
-      const angle = -.54 + (index - 3) * (.095 + .048 * power) + drift;
+      const angle = -.50 + (index - 3) * (.10 + .10 * power) + drift;
       const pin = Math.max(1, length * (.006 + power * .012));
       const x = pivotX + Math.cos(angle) * length;
       const y = pivotY + Math.sin(angle) * length;
@@ -103,7 +103,7 @@
     ctx.moveTo(pivotX - length, pivotY + length * .15);
     ctx.lineTo(pivotX, pivotY);
     ctx.stroke();
-    if (!reduce.matches && treble > .025) {
+    if (!still && treble > .025) {
       ctx.fillStyle = `rgba(255,221,209,${Math.min(.7, treble * 1.7)})`;
       for (let i = 0; i < 18; i++) {
         const reach = (.07 + ((i * 17) % 19) / 50) * width;
@@ -114,7 +114,7 @@
     ctx.globalCompositeOperation = 'source-over';
   }
   function tickPrism(now, bass, bins, mobile) {
-    if (window.__hueCurrentTrack?.num !== '01') { stopPrism(); return; }
+    if (!playbackIdle() || window.__hueCurrentTrack?.num !== '01') { stopPrism(); return; }
     if (prismSince === null) prismSince = now;
     if (now - prismSince < PRISM_DELAY) return;
     if (prismContext === undefined) prismContext = prism.getContext('2d', {alpha:false});
@@ -131,6 +131,7 @@
       prismFrame = Number.isFinite(prismFrame) ? now - (now - prismFrame) % interval : now;
     }
     if (!prismActive) {
+      window.__drawHuePrismForeground();
       prismActive = true;
       body.classList.add('hue-prism-active');
       window.__sleepHue3D?.();
@@ -138,8 +139,8 @@
   }
   function reconcile() {
     attachAudio();
-    if (!available()) { clearTimeout(timer); timer=null; setHidden(false); stop(true); return; }
-    if (!motionAllowed()) stop(false);
+    if (!available()) { clearTimeout(timer); timer=null; setHidden(false); stopPrism(); stop(true); return; }
+    if (!playbackIdle()) { stopPrism(); stop(false); }
   }
   function arm() {
     clearTimeout(timer); timer=null;
@@ -152,7 +153,7 @@
     }, Math.max(0, IDLE_MS-(performance.now()-lastActivity)));
   }
   function activity() {
-    lastActivity=performance.now(); setHidden(false); stop(true); attachAudio(); arm();
+    lastActivity=performance.now(); setHidden(false); stopPrism(); stop(true); attachAudio(); arm();
   }
   function consume(e) { if (e.cancelable) e.preventDefault(); e.stopImmediatePropagation(); }
   function input(e) {
@@ -202,16 +203,16 @@
       radius:t.radius,x:window.__musicCamShiftTarget||0,y:window.__musicCamShiftYTarget||0};
     pose={theta:t.theta,phi:t.phi,radius:t.radius,x:base.x,y:base.y};
   }
-  function tick(now, playing, bass, bins) {
+  function tick(now, bass, bins) {
     attachAudio();
-    if (!motionAllowed()) { if (active) stop(false); return; }
+    const mobile=!!window.__isHueMobileDevice || innerWidth<768;
+    tickPrism(now, bass, bins, mobile);
+    if (!playbackIdle() || !body.classList.contains('music-mode')) { if (active) stop(false); return; }
     const v=window.hueViewer;
     if (!base || base.track!==window.__hueCurrentTrackIdx || base.view!==window.__mobileMusicView) captureBase(v);
     if (!active) { active=true; body.classList.add('hue-screensaver'); }
     progress=Math.max(0,Math.min(1,(audio.currentTime||0)/Math.max(1,audio.duration||window.__hueCurrentTrack?.duration||1)));
     const p=progress*4; stage=Math.min(3,Math.floor(p));
-    const mobile=!!v.__isMobileDevice || innerWidth<768;
-    tickPrism(now, bass, bins, mobile);
     if (prismActive) return;
     const u=p-stage, smooth=u*u*(3-2*u), a=keys[stage], b=keys[stage+1];
     const values=a.map((value,i)=>value+(b[i]-value)*smooth);

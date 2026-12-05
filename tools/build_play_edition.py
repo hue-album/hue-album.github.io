@@ -3733,7 +3733,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
           return tex;
         };
       }
-      const renderer = new THREE.WebGLRenderer({ antialias: !__isMobileDevice, alpha: false, powerPreference: 'high-performance' });
+      const renderer = new THREE.WebGLRenderer({ antialias: !__isMobileDevice, alpha: true, powerPreference: 'high-performance' });
       window.__hueAntialiasEnabled = !__isMobileDevice;""" + build_geometry_merge_helper_js()
 
     mobile_cyc_glsl = """if (uMusicOpticMix > 0.001) {
@@ -4802,14 +4802,29 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     assert html.count(viewer_anchor) == 1
     html = html.replace(viewer_anchor, "window.__hueTextTextures = { printTexture, lenticularBackTex };\n      " + viewer_anchor, 1)
 
-    saver_tick = "window.tickSpatialLyrics(nowSec, bassVal);\n        }\n      };"
-    assert html.count(saver_tick) == 1
-    html = html.replace(saver_tick, "window.tickSpatialLyrics(nowSec, bassVal);\n        }\n        if (window.__hueScreensaver) window.__hueScreensaver.tick(nowSec, playing, bassVal, spectrum);\n      };", 1)
-    sway_signature = "window.tickMusicTrackSway = function (nowSec, playing, audioBass)"
-    sway_call = "window.tickMusicTrackSway(now / 1000, isPlaying, smoothedBass);"
-    assert html.count(sway_signature) == html.count(sway_call) == 1
-    html = html.replace(sway_signature, "window.tickMusicTrackSway = function (nowSec, playing, audioBass, spectrum)", 1)
-    html = html.replace(sway_call, "window.tickMusicTrackSway(now / 1000, isPlaying, smoothedBass, usingRealAudio ? freqBins : null);", 1)
+    sway_call = "window.tickMusicTrackSway(now / 1000, isPlaying, smoothedBass);\n        }"
+    assert html.count(sway_call) == 1
+    html = html.replace(sway_call, sway_call + "\n        window.__hueScreensaver?.tick(now / 1000, smoothedBass, usingRealAudio ? freqBins : null);", 1)
+
+    render_scene_anchor = "function renderSceneWithOpticalFilters() {"
+    assert html.count(render_scene_anchor) == 1
+    html = html.replace(render_scene_anchor, """window.__drawHuePrismForeground = function () {
+        const background = scene.background;
+        const floorVisible = groundGroup.visible;
+        const clearAlpha = renderer.getClearAlpha();
+        try {
+          scene.background = null;
+          groundGroup.visible = false;
+          renderer.setClearAlpha(0);
+          renderSceneWithOpticalFilters();
+        } finally {
+          scene.background = background;
+          groundGroup.visible = floorVisible;
+          renderer.setClearAlpha(clearAlpha);
+        }
+      };
+
+      """ + render_scene_anchor, 1)
 
     # 非同步載入 <img> 貼圖完成後主動喚醒 3D 渲染
     draw_img_anchor = "ctx.drawImage(el, 0, 0, c.width, c.height);"
@@ -4855,7 +4870,10 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     with open(os.path.join(os.path.dirname(__file__), "screensaver_runtime.js"), encoding="utf-8-sig") as f:
         saver_js = f.read()
     prism_canvas = '<canvas id="huePrismVisual" width="1" height="1" aria-hidden="true"></canvas>'
-    html = html.replace(body_close, build_controls_html(html) + "\n" + build_play_runtime_js() + '\n' + prism_canvas + '\n<script id="hueScreensaverRuntime">' + saver_js + "</script>\n</body>", 1)
+    canvas_anchor = '<div id="canvasContainer" class="relative flex-1 w-full h-full cursor-grab active:cursor-grabbing"></div>'
+    assert html.count(canvas_anchor) == 1
+    html = html.replace(canvas_anchor, canvas_anchor.replace('</div>', prism_canvas + '</div>'), 1)
+    html = html.replace(body_close, build_controls_html(html) + "\n" + build_play_runtime_js() + '\n<script id="hueScreensaverRuntime">' + saver_js + "</script>\n</body>", 1)
 
     home_mode_paths = {
         "unfold": "M8 5h8v14H8zM8 5 2.5 8v8l5.5 3m8-14 5.5 3v8L16 19",
