@@ -12688,6 +12688,7 @@ if (uMusicOpticMix > 0.001) {
           <path stroke-linecap="round" stroke-linejoin="round" d="M17 1l4 4-4 4"/>
           <path stroke-linecap="round" stroke-linejoin="round" d="M3 11V9a4 4 0 014-4h14M7 23l-4-4 4-4"/>
           <path stroke-linecap="round" stroke-linejoin="round" d="M21 13v2a4 4 0 01-4 4H3"/>
+          <path id="repeatOneMark" aria-hidden="true" class="hidden" stroke-linecap="round" d="M10 10l2-1v6"/>
         </svg>
         <span id="dotRepeatActive" class=" absolute -bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full" style="background-color: #e40012;"></span>
       </button>
@@ -12738,7 +12739,7 @@ if (uMusicOpticMix > 0.001) {
       let currentTrackIdx = 0;
       let isPlaying = false;
       let isShuffle = false;
-      let isRepeat = true;
+      let repeatMode = 'all';
       let currentTimeSec = 0;
       let durationSec = ALBUM_TRACKS[0].duration;
       let usingRealAudio = false;
@@ -12789,10 +12790,10 @@ if (uMusicOpticMix > 0.001) {
       }
 
       function __tryNextTrackPreload() {
-        if (!__nextPreloadArmed || !isPlaying || isShuffle || audioEl.paused || audioEl.seeking || audioEl.readyState < 3 || audioEl.error) return;
+        if (!__nextPreloadArmed || !isPlaying || isShuffle || repeatMode === 'one' || audioEl.paused || audioEl.seeking || audioEl.readyState < 3 || audioEl.error) return;
         if (document.body.classList.contains('gate-locked')) return;
         const nextTrack = ALBUM_TRACKS[(currentTrackIdx + 1) % ALBUM_TRACKS.length];
-        if ((!isRepeat && currentTrackIdx === ALBUM_TRACKS.length - 1) || !nextTrack || !nextTrack.audio || __preloadedAudioSet.has(nextTrack.audio) || nextTrack.audio === __loadedAudioUrl) {
+        if ((repeatMode === 'off' && currentTrackIdx === ALBUM_TRACKS.length - 1) || !nextTrack || !nextTrack.audio || __preloadedAudioSet.has(nextTrack.audio) || nextTrack.audio === __loadedAudioUrl) {
           __nextPreloadArmed = false;
           return;
         }
@@ -12818,7 +12819,7 @@ if (uMusicOpticMix > 0.001) {
           __nextPreloadTimer = null;
         }
         if (document.body.classList.contains('gate-locked')) return;
-        if (!isPlaying || isShuffle) return; // Random automatic next track is not known yet.
+        if (!isPlaying || isShuffle || repeatMode === 'one') return;
         __nextPreloadTimer = setTimeout(function () {
           __nextPreloadTimer = null;
           __nextPreloadArmed = true;
@@ -12994,8 +12995,14 @@ if (uMusicOpticMix > 0.001) {
       }
 
       function updateShuffleRepeatColors() {
+        const isRepeat = repeatMode !== 'off';
         if (btnShuffle) btnShuffle.setAttribute('aria-pressed', String(isShuffle));
-        if (btnRepeat) btnRepeat.setAttribute('aria-pressed', String(isRepeat));
+        if (btnRepeat) {
+          const label = { all: '全專輯循環', one: '單曲循環', off: '關閉循環' }[repeatMode];
+          btnRepeat.setAttribute('aria-pressed', String(isRepeat));
+          btnRepeat.setAttribute('aria-label', label);
+          document.getElementById('repeatOneMark').classList.toggle('hidden', repeatMode !== 'one');
+        }
         const track = ALBUM_TRACKS[currentTrackIdx] || ALBUM_TRACKS[0];
         const activeColor = (track && track.color) ? track.color : '#e40012';
         if (btnShuffle) {
@@ -13102,13 +13109,18 @@ if (uMusicOpticMix > 0.001) {
       }
 
       function nextTrackAuto() {
+        if (repeatMode === 'one') {
+          seekToTime(0);
+          setPlayingState(true);
+          return;
+        }
         if (isShuffle) {
           let nextIdx = Math.floor(Math.random() * ALBUM_TRACKS.length);
           if (nextIdx === currentTrackIdx && ALBUM_TRACKS.length > 1) {
             nextIdx = (nextIdx + 1) % ALBUM_TRACKS.length;
           }
           loadTrack(nextIdx, true);
-        } else if (isRepeat || currentTrackIdx < ALBUM_TRACKS.length - 1) {
+        } else if (repeatMode === 'all' || currentTrackIdx < ALBUM_TRACKS.length - 1) {
           loadTrack(currentTrackIdx + 1, true);
         } else {
           setPlayingState(false);
@@ -13424,7 +13436,9 @@ if (uMusicOpticMix > 0.001) {
       }
       if (btnRepeat) {
         btnRepeat.addEventListener('click', function () {
-          isRepeat = !isRepeat;
+          repeatMode = { all: 'one', one: 'off', off: 'all' }[repeatMode];
+          audioEl.loop = repeatMode === 'one';
+          __scheduleNextTrackPreload();
           updateShuffleRepeatColors();
         });
       }

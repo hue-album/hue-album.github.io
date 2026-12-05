@@ -183,15 +183,34 @@ def main():
         labels=c.eval_js("['btnPlayerShuffle','btnPlayerPrev','btnPlayerPlayPause','btnPlayerNext','btnPlayerRepeat','btnPlayerToggleTracks','playerProgressSlider'].map(id=>({id,label:document.getElementById(id).getAttribute('aria-label')}))")
         assert all(x['label'] for x in labels),labels
         report['accessible_names']=labels
-        for sel in ['#btnPlayerShuffle','#btnPlayerRepeat']:
-            c.eval_js(f'document.querySelector({json.dumps(sel)}).focus()')
-            before=c.eval_js(f'document.querySelector({json.dumps(sel)}).getAttribute("aria-pressed")')
-            playing=c.eval_js('window.__hueIsMusicPlaying')
-            key(' ','Space',32)
-            after=c.eval_js(f'document.querySelector({json.dumps(sel)}).getAttribute("aria-pressed")')
-            assert after!=before and c.eval_js('window.__hueIsMusicPlaying')==playing
-            if after!='true': key(' ','Space',32)
-            assert c.eval_js(f'getComputedStyle(document.querySelector({json.dumps(sel)})).outlineWidth')=='2px'
+        c.eval_js("document.getElementById('btnPlayerShuffle').focus()")
+        before=c.eval_js("document.getElementById('btnPlayerShuffle').getAttribute('aria-pressed')")
+        playing=c.eval_js('window.__hueIsMusicPlaying')
+        key(' ','Space',32)
+        after=c.eval_js("document.getElementById('btnPlayerShuffle').getAttribute('aria-pressed')")
+        assert after!=before and c.eval_js('window.__hueIsMusicPlaying')==playing
+        if after!='true': key(' ','Space',32)
+        assert c.eval_js("getComputedStyle(document.getElementById('btnPlayerShuffle')).outlineWidth")=='2px'
+        c.eval_js("document.getElementById('btnPlayerRepeat').focus()")
+        repeat_state = """(() => {
+            const button = document.getElementById('btnPlayerRepeat');
+            return [button.getAttribute('aria-label'), button.getAttribute('aria-pressed'),
+                !document.getElementById('repeatOneMark').classList.contains('hidden'), audioPlayer.loop];
+        })()"""
+        assert c.eval_js(repeat_state) == ['全專輯循環', 'true', False, False]
+        was_playing = c.eval_js('window.__hueIsMusicPlaying')
+        key(' ', 'Space', 32)
+        assert c.eval_js(repeat_state) == ['單曲循環', 'true', True, True]
+        assert c.eval_js('window.__hueIsMusicPlaying') == was_playing
+        wait('!audioPlayer.paused && Number.isFinite(audioPlayer.duration)')
+        track_idx = c.eval_js('window.__hueCurrentTrackIdx')
+        c.eval_js('audioPlayer.currentTime = audioPlayer.duration - 0.35')
+        wait(f'!audioPlayer.paused && !audioPlayer.seeking && audioPlayer.currentTime < 5 && window.__hueCurrentTrackIdx === {track_idx}')
+        key(' ', 'Space', 32)
+        assert c.eval_js(repeat_state) == ['關閉循環', 'false', False, False]
+        key(' ', 'Space', 32)
+        assert c.eval_js(repeat_state) == ['全專輯循環', 'true', False, False]
+        assert c.eval_js("getComputedStyle(document.getElementById('btnPlayerRepeat')).outlineWidth") == '2px'
         click('#btnPlayerPlayPause')
         assert c.eval_js("audioPlayer.paused && document.getElementById('btnPlayerPlayPause').getAttribute('aria-label')==='播放'")
         click('#btnMusicViewHandle')

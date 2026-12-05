@@ -4334,10 +4334,10 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
       }
 
       function __tryNextTrackPreload() {
-        if (!__nextPreloadArmed || !isPlaying || isShuffle || audioEl.paused || audioEl.seeking || audioEl.readyState < 3 || audioEl.error) return;
+        if (!__nextPreloadArmed || !isPlaying || isShuffle || repeatMode === 'one' || audioEl.paused || audioEl.seeking || audioEl.readyState < 3 || audioEl.error) return;
         if (document.body.classList.contains('gate-locked')) return;
         const nextTrack = ALBUM_TRACKS[(currentTrackIdx + 1) % ALBUM_TRACKS.length];
-        if ((!isRepeat && currentTrackIdx === ALBUM_TRACKS.length - 1) || !nextTrack || !nextTrack.audio || __preloadedAudioSet.has(nextTrack.audio) || nextTrack.audio === __loadedAudioUrl) {
+        if ((repeatMode === 'off' && currentTrackIdx === ALBUM_TRACKS.length - 1) || !nextTrack || !nextTrack.audio || __preloadedAudioSet.has(nextTrack.audio) || nextTrack.audio === __loadedAudioUrl) {
           __nextPreloadArmed = false;
           return;
         }
@@ -4363,7 +4363,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
           __nextPreloadTimer = null;
         }
         if (document.body.classList.contains('gate-locked')) return;
-        if (!isPlaying || isShuffle) return; // Random automatic next track is not known yet.
+        if (!isPlaying || isShuffle || repeatMode === 'one') return;
         __nextPreloadTimer = setTimeout(function () {
           __nextPreloadTimer = null;
           __nextPreloadArmed = true;
@@ -4693,7 +4693,30 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         (tick_music_boot_old, tick_music_boot_new),
         ("function applyPresetMode(mode, instant = false) {", "function applyPresetMode(mode, instant = false) {\n        if (typeof window.__wakeHue3D === 'function') window.__wakeHue3D(2000);"),
         ("function updatePlayIcons() {", "function updatePlayIcons() {\n        if (btnPlayPause) { btnPlayPause.setAttribute('aria-label', isPlaying ? '暫停' : '播放'); btnPlayPause.setAttribute('aria-pressed', String(isPlaying)); }"),
-        ("function updateShuffleRepeatColors() {", "function updateShuffleRepeatColors() {\n        if (btnShuffle) btnShuffle.setAttribute('aria-pressed', String(isShuffle));\n        if (btnRepeat) btnRepeat.setAttribute('aria-pressed', String(isRepeat));"),
+        ("let isRepeat = true;", "let repeatMode = 'all';"),
+        (
+            'd="M21 13v2a4 4 0 01-4 4H3"/>',
+            'd="M21 13v2a4 4 0 01-4 4H3"/>\n          <path id="repeatOneMark" aria-hidden="true" class="hidden" stroke-linecap="round" d="M10 10l2-1v6"/>',
+        ),
+        ("function updateShuffleRepeatColors() {", """function updateShuffleRepeatColors() {
+        const isRepeat = repeatMode !== 'off';
+        if (btnShuffle) btnShuffle.setAttribute('aria-pressed', String(isShuffle));
+        if (btnRepeat) {
+          const label = { all: '全專輯循環', one: '單曲循環', off: '關閉循環' }[repeatMode];
+          btnRepeat.setAttribute('aria-pressed', String(isRepeat));
+          btnRepeat.setAttribute('aria-label', label);
+          document.getElementById('repeatOneMark').classList.toggle('hidden', repeatMode !== 'one');
+        }"""),
+        ("function nextTrackAuto() {", """function nextTrackAuto() {
+        if (repeatMode === 'one') {
+          seekToTime(0);
+          setPlayingState(true);
+          return;
+        }"""),
+        ("else if (isRepeat || currentTrackIdx", "else if (repeatMode === 'all' || currentTrackIdx"),
+        ("isRepeat = !isRepeat;", """repeatMode = { all: 'one', one: 'off', off: 'all' }[repeatMode];
+          audioEl.loop = repeatMode === 'one';
+          __scheduleNextTrackPreload();"""),
         ("function updateProgressUI() {", "function updateProgressUI() {\n        const accessibleTime = formatTime(currentTimeSec) + ' / ' + formatTime(durationSec);\n        if (sliderEl && sliderEl.getAttribute('aria-valuetext') !== accessibleTime) sliderEl.setAttribute('aria-valuetext', accessibleTime);"),
         ("function setMusicMode(enable) {", "function setMusicMode(enable) {\n        if (typeof window.__wakeHue3D === 'function') window.__wakeHue3D(2200);"),
         ("if (nextState) {\n          setPlayingState(true);\n          updateActiveLyricHighlight(true);", "if (nextState) {\n          updateActiveLyricHighlight(true);"),
