@@ -436,8 +436,8 @@ const HUE_MORE_MELODY =
       ctx.rotate(angle);
       ctx.globalAlpha = strength * presence * transmission * clamp(.18 + opening * .20 + wave * .51 + pulse * .32);
       ctx.drawImage(textures.shaft, 0, -shaftWidth / 2, shaftLength, shaftWidth);
-      // 偶發雲隙日暈七彩折射（約每 12.5 秒在主光束柔和綻放約 4 秒再淡回純白日光，清晰但高級不搶主體）
-      const prismGate = reduced ? 0 : soften((Math.sin(time * .50 - .2) - .48) / .38) * soften((opening - .28) / .34);
+      // 偶發雲隙日暈七彩折射（在 reduced-motion 系統下同樣柔和呈現，僅放慢呼吸節奏）
+      const prismGate = soften((Math.sin(time * (reduced ? .28 : .50) - .2) - .48) / .38) * soften((opening - .28) / .34);
       if (prismGate > .01 && rayIndex < 2) {
         ctx.globalAlpha = strength * presence * transmission * prismGate * (.56 + .28 * wave + .22 * pulse);
         ctx.drawImage(textures.prism, 0, -shaftWidth * .68, shaftLength, shaftWidth * 1.36);

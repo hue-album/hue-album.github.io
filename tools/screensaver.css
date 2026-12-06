@@ -1,31 +1,6 @@
-/* Controls fade as one layer; lyrics remain visible. No overlay intercepts the scene. */
-body.hue-idle-ui .hue-saver-control {
-  opacity: 0 !important;
-  visibility: hidden !important;
-  pointer-events: none !important;
-  transition: opacity .65s ease, visibility 0s linear .65s !important;
-}
-body.hue-idle-ui #mobileCoverTiltHint { opacity: 0 !important; }
-#huePrismVisual {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 5s ease-in-out, visibility 0s linear 5s;
-}
-body.hue-prism-active #huePrismVisual {
-  opacity: 1;
-  visibility: visible;
-  transition: opacity 5s ease-in-out, visibility 0s;
-}
-body.hue-prism-layer #canvasContainer > canvas:not(#huePrismVisual) {
-  position: relative;
-  z-index: 1;
-}
-@media (prefers-reduced-motion: reduce) {
-  body.hue-idle-ui .hue-saver-control { transition: opacity .2s ease, visibility 0s linear .2s !important; }
-}
+body.hue-idle-ui .hue-saver-control{opacity:0!important;visibility:hidden!important;pointer-events:none!important;transition:opacity .65s ease,visibility 0s linear .65s!important}
+body.hue-idle-ui #mobileCoverTiltHint{opacity:0!important}
+#huePrismVisual{position:absolute;top:0;right:0;bottom:0;left:0;z-index:0;width:100%;height:100%;pointer-events:none;opacity:0;visibility:hidden;transition:opacity 5s ease-in-out,visibility 0s linear 5s}
+body.hue-prism-active #huePrismVisual{opacity:1;visibility:visible;transition:opacity 5s ease-in-out,visibility 0s}
+body.hue-prism-layer #canvasContainer>canvas:not(#huePrismVisual){position:relative;z-index:1}
+@media(prefers-reduced-motion:reduce){body.hue-idle-ui .hue-saver-control{transition:opacity .2s ease,visibility 0s linear .2s!important}}

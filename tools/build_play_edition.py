@@ -613,6 +613,7 @@ def build_head_css():
     html, body, #canvasContainer {
       overscroll-behavior: none;
       -webkit-tap-highlight-color: transparent;
+      width: 100%; height: 100%; height: 100vh; height: 100dvh;
       background: #ffffff !important;
       background-color: #ffffff !important;
     }
@@ -1000,7 +1001,7 @@ def build_head_css():
 
     #rgbLightboxOverlay {
       position: fixed;
-      inset: 0;
+      top: 0; right: 0; bottom: 0; left: 0;
       z-index: 200;
       opacity: 0;
       visibility: hidden;
@@ -1420,12 +1421,13 @@ def build_head_css():
     /* 4. RGB 互動入場密碼門 (#hueRgbGate) */
     #hueRgbGate {
       position: fixed;
-      inset: 0;
+      top: 0; right: 0; bottom: 0; left: 0;
+      width: 100%; height: 100%;
       z-index: 120;
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: clamp(16px, 3vw, 36px);
+      padding: 24px; padding: clamp(16px, 3vw, 36px);
       background: #ffffff;
       transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1), transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.65s;
       overflow: hidden;
@@ -1434,7 +1436,7 @@ def build_head_css():
     #hueRgbGate.is-unlocked { opacity: 0; transform: scale(1.015); visibility: hidden; pointer-events: none; transition-duration: 0.52s; }
     #hueGateVersion {
       position: absolute;
-      inset: auto 0 max(14px, env(safe-area-inset-bottom));
+      left: 0; right: 0; bottom: 14px; bottom: max(14px, env(safe-area-inset-bottom));
       z-index: 1;
       color: #52525b;
       font: 10px/1.4 ui-monospace, monospace;
@@ -1467,7 +1469,7 @@ def build_head_css():
       #hueRgbGate:not(.is-entered) #rgbMemoryActions { transform: none; filter: none; }
     }
 
-    #rgbGateAura { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+    #rgbGateAura { position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; overflow: hidden; }
     #rgbGateAura::before {
       content: "";
       position: absolute;
@@ -1502,7 +1504,7 @@ def build_head_css():
     .rgb-aura-blob.is-active { opacity: 1; }
     #hueRgbGate.is-remembered .rgb-aura-blob.is-active { opacity: .25; }
 
-    #rgbRippleStage { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
+    #rgbRippleStage { position: fixed; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; overflow: hidden; z-index: 1; }
     .rgb-ripple-ring {
       position: fixed;
       width: 64px;
@@ -4982,8 +4984,9 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
       }
     },true));
     </script>"""
-    play_css = "\n".join(
-        line for line in map(str.strip, build_head_css().splitlines())
+    play_css = "".join(
+        re.sub(r"\s*([{:;,}])\s*", r"\1", line)
+        for line in map(str.strip, build_head_css().splitlines())
         if line and not re.fullmatch(r"/\*.*?\*/", line)
     )
     html = html.replace(head_close, play_css + '\n<style id="hueScreensaverStyles">' + saver_css + "</style>\n" + saver_key_guard + "\n</head>", 1)

@@ -128,7 +128,7 @@
     if (b.classList.contains('gate-locked') || b.classList.contains('rgb-lightbox-open')) return;
     const tag = e.target?.tagName;
     if (tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
-    if (tag === 'INPUT' && e.target !== slider) return;
+    if (tag === 'INPUT' && e.target !== slider && e.target.id !== 'rgbPassInput') return;
 
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
@@ -148,6 +148,9 @@
       } else {
         armAutoClose();
       }
+    } else if (e.code === 'KeyE' || e.key === 'e' || e.key === 'E') {
+      e.preventDefault();
+      window.__hueScreensaver?.startPrism?.();
     }
   });
 })();
