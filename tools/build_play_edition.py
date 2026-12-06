@@ -5002,6 +5002,12 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         prismGroundPoint.set(0, groundGroup.position.y, 0).project(camera);
         return THREE.MathUtils.clamp((1 - prismGroundPoint.y) * 0.5, 0.47, 0.84);
       };
+      window.__huePrewarm3DBackdrop = function (trk) {
+        if (!trk || !window.__syncHueBackdropScene) return;
+        window.__syncHueBackdropScene(THREE, scene, camera, groundGroup.position.y, stickerEnvironment, trk, 0.001, __isLowPowerGPU, renderer);
+        if (typeof renderer.compile === 'function') renderer.compile(scene, camera);
+        window.__syncHueBackdropScene(THREE, scene, camera, groundGroup.position.y, stickerEnvironment, '', 0, __isLowPowerGPU, renderer);
+      };
       function renderHuePrismLayer() {
         const prismLayer = document.body.classList.contains('hue-prism-layer');
         const trk = (prismLayer && window.__hueCurrentTrack) ? window.__hueCurrentTrack.num : '';

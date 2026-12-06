@@ -22,10 +22,32 @@ function stopPrism(){
   body.classList.remove('hue-prism-active');
   prismFadeTimer=setTimeout(()=>{body.classList.remove('hue-prism-layer');prismFadeTimer=null;if(window.__wakeHue3D)window.__wakeHue3D(1000);},PFADE);
 }
+const warmedTracks=new Set();
+let warmTimer=null;
 function sizePrism(mobile,force){
   if(prismContext===undefined)prismContext=prism.getContext('2d',{alpha:false});
-  if(prismContext&&(!prismActive||force)){const s=Math.min(1,(mobile?480:960)/Math.max(innerWidth,innerHeight));prism.width=Math.round(innerWidth*s);prism.height=Math.round(innerHeight*s);}
+  if(prismContext&&(!prismActive||force)){const s=Math.min(1,(mobile?480:960)/Math.max(innerWidth,innerHeight)),nw=Math.round(innerWidth*s),nh=Math.round(innerHeight*s);if(prism.width!==nw||prism.height!==nh){prism.width=nw;prism.height=nh;}}
   return!!prismContext;
+}
+function prewarmTrack(track,mobile){
+  if(!track||warmedTracks.has(track)||prismActive||body.classList.contains('gate-locked'))return;
+  const draw=window.__hueBackdropDraw&&window.__hueBackdropDraw(track);
+  if(!draw)return;
+  warmedTracks.add(track);
+  const lowPower=mobile||!!window.__isHueSmartTV;
+  if(sizePrism(lowPower)){try{draw(prismContext,64,64,0,0,reduce.matches);}catch(e){}}
+  if(typeof window.__huePrewarm3DBackdrop==='function'){try{window.__huePrewarm3DBackdrop(track);}catch(e){}}
+}
+function schedulePrewarm(track){
+  if(warmTimer){clearTimeout(warmTimer);warmTimer=null;}
+  if(!track||warmedTracks.has(track))return;
+  warmTimer=setTimeout(()=>{
+    warmTimer=null;
+    const mobile=!!window.__isHueMobileDevice||innerWidth<768;
+    const run=()=>prewarmTrack(track,mobile);
+    if(typeof requestIdleCallback==='function')requestIdleCallback(run,{timeout:1500});
+    else run();
+  },1200);
 }
 function tickPrism(now,bass,mobile){
   const track=window.__hueCurrentTrack&&window.__hueCurrentTrack.num,draw=(window.__hueBackdropDraw&&window.__hueBackdropDraw(track))||null;
@@ -41,7 +63,7 @@ function tickPrism(now,bass,mobile){
     if(!canPrism()||!draw){stopPrism();return;}
     if(track!==prismTrack){stopPrism();prismTrack=track;}
     if(!hidden){prismSince=null;return;}
-    if(prismSince===null)prismSince=now;
+    if(prismSince===null){prismSince=now;prewarmTrack(track,mobile);}
     if(performance.now()-lastActivity<IDLE+PFADE||now-prismSince<PDELAY)return;
   }
   const lowPower=mobile||!!window.__isHueSmartTV;
@@ -88,12 +110,12 @@ function input(e){
 document.addEventListener('visibilitychange',()=>{down=false;eating=false;eatKey=null;activity();});
 window.addEventListener('blur',()=>{down=false;eating=false;eatKey=null;activity();});
 window.addEventListener('resize',()=>{base=null;pose=null;lastTick=null;if(prismActive){sizePrism(!!window.__isHueMobileDevice||innerWidth<768,true);prismFrame=-Infinity;}activity();});
-document.addEventListener('hue:trackchange',e=>{if(!prismActive&&prismTrack&&(e.detail&&e.detail.num)!==prismTrack)stopPrism();});
+document.addEventListener('hue:trackchange',e=>{const n=e.detail&&e.detail.num;if(prismActive)pausedSince=performance.now()/1000+1.2;if(!prismActive&&prismTrack&&n!==prismTrack)stopPrism();if(n)schedulePrewarm(n);});
 if(reduce.addEventListener)reduce.addEventListener('change',()=>{stop(true);reconcile();});
 else if(reduce.addListener)reduce.addListener(()=>{stop(true);reconcile();});
 const contextClass=()=>['gate-locked','music-mode','rgb-lightbox-open','top-bar-open','bottom-bar-open'].filter(x=>body.classList.contains(x)).join(' ');
 let oldContext=contextClass();
-new MutationObserver(()=>{const c=contextClass();if(c!==oldContext){oldContext=c;activity();}}).observe(body,{attributes:true,attributeFilter:['class']});
+new MutationObserver(()=>{const c=contextClass();if(c!==oldContext){oldContext=c;activity();if(!body.classList.contains('gate-locked')&&window.__hueCurrentTrack&&window.__hueCurrentTrack.num)schedulePrewarm(window.__hueCurrentTrack.num);}}).observe(body,{attributes:true,attributeFilter:['class']});
 if(drawer)new MutationObserver(()=>activity()).observe(drawer,{attributes:true,attributeFilter:['class']});
 const keys=[[0,.015,1.04,0],[.045,-.015,.98,-12],[-.035,.025,1.02,13],[.055,-.01,.96,8],[0,.01,1.06,0]];
 function captureBase(v){const t=v.targetSpherical;base={track:window.__hueCurrentTrackIdx,view:window.__mobileMusicView,theta:reduce.matches?t.theta:(typeof window.__musicBaseTheta==='number'?window.__musicBaseTheta:t.theta),phi:reduce.matches?t.phi:(typeof window.__musicBasePhi==='number'?window.__musicBasePhi:t.phi),radius:t.radius,x:window.__musicCamShiftTarget||0,y:window.__musicCamShiftYTarget||0};pose={theta:t.theta,phi:t.phi,radius:t.radius,x:base.x,y:base.y};}
