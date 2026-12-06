@@ -79,7 +79,7 @@ def main():
         assert layer['sameParent'] and layer['frontZ'] > layer['backdropZ'] and layer['alpha'], layer
         assert layer['size'] <= (960 if label.startswith('desktop') else 480) and layer['fade'] >= 5, layer
         audio_time = c.eval_js('audioPlayer.currentTime')
-        frame_probe = ("hueViewer.scene.getObjectByName('hue-crown-caustics')?.material.map.version"
+        frame_probe = ("hueViewer.scene.getObjectByName('hue-gem-caustics')?.material.map.version"
                        if track == '03' else 'huePrismVisual.toDataURL()')
         first_frame = c.eval_js(frame_probe)
         pose = '({spin:hueViewer.getCDSpinAngle(), radius:hueViewer.camSpherical.radius, theta:hueViewer.camSpherical.theta})'
@@ -301,10 +301,10 @@ def main():
             reaction = c.eval_js("""(() => {
                 const ctx = huePrismVisual.getContext('2d');
                 const {scene, camera} = hueViewer;
-                const crown = scene.getObjectByName('hue-diamond-crown');
-                const receiver = scene.getObjectByName('hue-crown-caustics');
-                if (!crown?.visible || !receiver?.visible) return [];
-                const floor = crown.position.y;
+                const gem = scene.getObjectByName('hue-cut-gem');
+                const receiver = scene.getObjectByName('hue-gem-caustics');
+                if (!gem?.visible || !receiver?.visible) return [];
+                const floor = gem.position.y;
                 const peak = (source, minimum) => {
                     const digits = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_';
                     for (let i = 70 * 8; i < 95 * 8; i++)
@@ -315,7 +315,7 @@ def main():
                 const frame = (at, reduced) => {
                     __drawHueMajesty(ctx, huePrismVisual.width, huePrismVisual.height, at, 0, reduced);
                     __syncHueMajestyScene(THREE, scene, camera, floor, null, true, 1, innerWidth < 768);
-                    return [receiver.scale.x, crown.children[2].material.emissiveIntensity];
+                    return [receiver.material.opacity, gem.children[0].material.uniforms.glint.value];
                 };
                 const compare = (field, dimension, at, reduced) => {
                     if (at === null) return 0;
@@ -330,16 +330,24 @@ def main():
                 const low = peak(HUE_MAJESTY_AUDIO.low, 47);
                 const high = peak(HUE_MAJESTY_AUDIO.glint, 49);
                 try {
-                    const center = crown.position.clone().add(new THREE.Vector3(0, 15 * crown.scale.x, 0)).project(camera);
+                    const foot = gem.position.clone().project(camera);
+                    const tip = gem.position.clone().add(new THREE.Vector3(0, 1.32 * gem.scale.y, 0)).project(camera);
+                    const canvas = receiver.material.map.image;
+                    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+                    let brightCoverage = 0;
+                    for (let i = 3; i < pixels.length; i += 4)
+                        if (pixels[i] > 89) brightCoverage++;
+                    const albumDepth = new THREE.Vector3(0, 0, 0).project(camera).z;
                     return [compare('low', 0, low, false), compare('glint', 1, high, false),
                         compare('low', 0, low, true), compare('glint', 1, high, true),
-                        receiver.position.y - floor, center.x, center.y, receiver.material.map.image.width];
+                        receiver.position.y - floor, foot.x, (tip.y - foot.y) / 2, canvas.width,
+                        brightCoverage / (canvas.width * canvas.height), foot.z - albumDepth];
                 } finally { frame(audioPlayer.currentTime, false); }
             })()""")
-            assert reaction[0] >= .27 and reaction[1] >= 1, reaction
+            assert reaction[0] >= .40 and reaction[1] >= 1, reaction
             assert 0 < reaction[2] < reaction[0] and 0 < reaction[3] < reaction[1], reaction
-            assert 0 < reaction[4] < .5 and abs(reaction[5]) < .9 and abs(reaction[6]) < .85, reaction
-            assert reaction[7] <= 224, reaction
+            assert 0 < reaction[4] < .5 and 0 < reaction[5] < .7 and .48 <= reaction[6] <= .62, reaction
+            assert reaction[7] <= 224 and .0005 < reaction[8] < .34 and reaction[9] > 0, reaction
             print('[MAJESTY_AUDIO_RESPONSE]', reaction, flush=True)
         print('[PRISM_PROFILE_PASSED]', label, layer, flush=True)
     try:

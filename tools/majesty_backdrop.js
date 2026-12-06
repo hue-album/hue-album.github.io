@@ -65,7 +65,6 @@ const HUE_MAJESTY_AUDIO = {
   const clamp = n => Math.max(0, Math.min(1, n));
   const mix = (a, b, t) => a + (b - a) * t;
   const smooth = n => { const t = clamp(n); return t * t * (3 - 2 * t); };
-  const tips = [-1.42, -.71, 0, .71, 1.42];
   let installation;
   let frame;
 
@@ -91,80 +90,175 @@ const HUE_MAJESTY_AUDIO = {
     };
   }
 
-  function crownMesh(THREE) {
-    const points = [];
-    const colors = [];
-    const rim = [];
-    const radius = 20;
-    const count = 60;
-    const shades = [0xc5dae8, 0xffffff, 0xaabfd3, 0xeaf1f5, 0xc7d5e5].map(color => new THREE.Color(color));
-    const rows = [];
-    for (let i = 0; i < count; i++) {
-      const angle = i * Math.PI * 2 / count - Math.PI;
-      let top = 8;
-      for (const [peakIndex, tip] of tips.entries())
-        top = Math.max(top, 8 + (19 - Math.abs(peakIndex - 2) * 2.9) * clamp(1 - Math.abs(angle - tip) / .31));
-      const point = (size, y) => [Math.sin(angle) * size, y, Math.cos(angle) * size];
-      rows.push([point(radius, 1.4), point(radius + 1.35, 5.3), point(radius + 1.1, top),
-        point(radius - 2.3, top - .7), point(radius - 2.5, 1.4)]);
-      rim.push(new THREE.Vector3(...rows[i][2]));
-    }
+  const gemHeight = 1.32;
+  // A slanted table, uneven shoulders and an off-center point give the stone
+  // a different silhouette from every angle. The same hull drives both ray passes.
+  function cutGem(THREE) {
+    const table = [[-.57, -.22], [-.24, -.56], [.29, -.47], [.60, -.14], [.39, .37], [-.37, .42]]
+      .map(([x, z]) => [x, 1.23 + .13 * x - .11 * z, z]);
+    const points = [...table,
+      [-.99, .76, -.18], [-.68, .90, -.72], [.06, .81, -.87], [.56, .93, -.64],
+      [.94, .87, -.09], [.69, .71, .55], [.10, .78, .81], [-.65, .61, .62],
+      [-.57, .37, -.34], [.48, .40, .24], [-.23, .065, -.13], [-.04, 0, .06], [.10, .14, .29]
+    ].map(point => new THREE.Vector3(...point));
 
-    const face = (a, b, c, shade) => {
-      points.push(...a, ...b, ...c);
-      for (let i = 0; i < 3; i++) colors.push(shade.r, shade.g, shade.b);
-    };
-    for (let i = 0; i < count; i++) {
-      const a = rows[i];
-      const b = rows[(i + 1) % count];
-      for (let level = 0; level < a.length; level++) {
-        const next = (level + 1) % a.length;
-        face(a[level], b[level], a[next], shades[(i + level) % shades.length]);
-        face(a[next], b[level], b[next], shades[(i + level + 2) % shades.length]);
+    const planes = [];
+    const faces = [];
+    const positions = [];
+    const epsilon = .0001;
+    for (let i = 0; i < points.length; i++) {
+      for (let j = i + 1; j < points.length; j++) {
+        for (let k = j + 1; k < points.length; k++) {
+          const n = points[j].clone().sub(points[i]).cross(points[k].clone().sub(points[i]));
+          if (n.lengthSq() < epsilon * epsilon) continue;
+          n.normalize();
+          let d = n.dot(points[i]);
+          const distances = points.map(point => n.dot(point) - d);
+          const positive = distances.some(value => value > epsilon);
+          const negative = distances.some(value => value < -epsilon);
+          if (positive && negative) continue;
+          if (positive) { n.negate(); d = -d; }
+          if (planes.some(plane => plane.n.dot(n) > 1 - epsilon && Math.abs(plane.d - d) < epsilon)) continue;
+          const edge = points.filter((_, index) => Math.abs(distances[index]) < epsilon);
+          const center = edge.reduce((sum, point) => sum.add(point), new THREE.Vector3()).divideScalar(edge.length);
+          const u = edge[0].clone().sub(center).normalize();
+          const v = n.clone().cross(u);
+          const angle = point => Math.atan2(point.clone().sub(center).dot(v), point.clone().sub(center).dot(u));
+          edge.sort((a, b) => angle(a) - angle(b));
+          const plane = {n, d};
+          planes.push(plane);
+          for (let index = 1; index < edge.length - 1; index++) {
+            const [a, b, c] = [edge[0], edge[index], edge[index + 1]];
+            positions.push(...a.toArray(), ...b.toArray(), ...c.toArray());
+            faces.push({a, b, c, n});
+          }
+        }
       }
     }
-    const surface = new THREE.BufferGeometry();
-    surface.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-    surface.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    surface.computeVertexNormals();
-    return {surface, rim: new THREE.BufferGeometry().setFromPoints(rim)};
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.computeVertexNormals();
+    return {geometry, planes, faces};
   }
 
-  function prepare(THREE, scene, environment, mobile) {
-    const crown = new THREE.Group();
-    crown.name = 'hue-diamond-crown';
-    const {surface, rim} = crownMesh(THREE);
-    const common = {
-      color: 0xeaf5ff, vertexColors: true, roughness: .13, metalness: .29,
-      transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false,
-      envMap: environment, envMapIntensity: 1.15
-    };
-    const glass = mobile ? new THREE.MeshStandardMaterial(common)
-      : new THREE.MeshPhysicalMaterial({...common, clearcoat: .86, clearcoatRoughness: .11});
-    const body = new THREE.Mesh(surface, glass);
-    body.renderOrder = 73;
-    crown.add(body);
-    const silver = new THREE.LineBasicMaterial({color: 0x7c9ab2, transparent: true, opacity: 0, depthWrite: false});
-    const edge = new THREE.LineLoop(rim, silver);
-    edge.renderOrder = 74;
-    crown.add(edge);
-    const jewel = new THREE.MeshStandardMaterial({
-      color: 0xd6e9f7, envMap: environment, envMapIntensity: 1.28,
-      emissive: 0xdbebff, emissiveIntensity: 0, roughness: .10, metalness: .23,
-      flatShading: true, transparent: true, opacity: 0, depthWrite: false
+  function gemMaterial(THREE, planes, mobile) {
+    return new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: {
+        strength: {value: 0}, glint: {value: 0}, rearDepth: {value: 0},
+        eyeLocal: {value: new THREE.Vector3()}, lightLocal: {value: new THREE.Vector3()},
+        hull: {value: planes.map(({n, d}) => new THREE.Vector4(n.x, n.y, n.z, d))}
+      },
+      vertexShader: [
+        'uniform float rearDepth;',
+        'varying vec3 entryPoint;',
+        'varying vec3 entryNormal;',
+        'void main() {',
+        '  entryPoint = position;',
+        '  entryNormal = normal;',
+        '  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
+        '  gl_Position.z = max(gl_Position.z, rearDepth * gl_Position.w);',
+        '}'
+      ].join('\n'),
+      fragmentShader: [
+        'precision highp float;',
+        '#define FACE_COUNT ' + planes.length,
+        '#define BOUNCES ' + (mobile ? 4 : 6),
+        'uniform vec4 hull[FACE_COUNT];',
+        'uniform vec3 eyeLocal;',
+        'uniform vec3 lightLocal;',
+        'uniform float strength;',
+        'uniform float glint;',
+        'varying vec3 entryPoint;',
+        'varying vec3 entryNormal;',
+        'vec3 studio(vec3 d) {',
+        '  float sky = smoothstep(-0.46, 0.62, d.y);',
+        '  vec3 col = mix(vec3(0.58, 0.62, 0.69), vec3(0.87, 0.91, 0.95), sky);',
+        '  float dark = smoothstep(0.57, 0.79, dot(d, normalize(vec3(0.75, 0.14, 0.58))));',
+        '  dark = max(dark, smoothstep(0.75, 0.91, dot(d, normalize(vec3(-0.42, 0.35, -0.80)))));',
+        '  col = mix(col, vec3(0.08, 0.11, 0.17), dark * 0.90);',
+        '  float strip = (1.0 - smoothstep(0.055, 0.11, abs(dot(d, normalize(vec3(0.87, 0.44, 0.20))))))',
+        '                * smoothstep(0.02, 0.80, d.y - d.z * 0.62);',
+        '  float key = smoothstep(0.93, 0.991, dot(d, lightLocal));',
+        '  return mix(col, vec3(1.0), max(key, strip));',
+        '}',
+        'void exitFace(vec3 p, vec3 r, out vec3 n, out float t) {',
+        '  t = 100.0;',
+        '  n = vec3(0.0, 1.0, 0.0);',
+        '  for (int i = 0; i < FACE_COUNT; ++i) {',
+        '    vec4 f = hull[i];',
+        '    float cosine = dot(f.xyz, r);',
+        '    float dist = (f.w - dot(f.xyz, p)) / max(cosine, 0.0001);',
+        '    if (cosine > 0.0001 && dist > 0.00003 && dist < t) { t = dist; n = f.xyz; }',
+        '  }',
+        '}',
+        'void main() {',
+        '  vec3 n = normalize(entryNormal);',
+        '  vec3 incident = normalize(entryPoint - eyeLocal);',
+        '  vec3 reflected = reflect(incident, n);',
+        '  vec3 r = refract(incident, n, 1.0 / 2.417);',
+        '  vec3 p = entryPoint + r * 0.0004;',
+        '  vec3 through = studio(r);',
+        '  float pathFound = 0.0;',
+        '  for (int bounce = 0; bounce < BOUNCES; ++bounce) {',
+        '    vec3 wall;',
+        '    float travel;',
+        '    exitFace(p, r, wall, travel);',
+        '    if (travel > 20.0) break;',
+        '    vec3 green = refract(r, -wall, 2.417);',
+        '    if (dot(green, green) > 0.5) {',
+        '      vec3 red = refract(r, -wall, 2.398);',
+        '      vec3 blue = refract(r, -wall, 2.442);',
+        '      if (dot(red, red) < 0.5) red = green;',
+        '      if (dot(blue, blue) < 0.5) blue = green;',
+        '      through = vec3(studio(red).r, studio(green).g, studio(blue).b);',
+        '      pathFound = 1.0;',
+        '      break;',
+        '    }',
+        '    p += r * travel;',
+        '    r = reflect(r, wall);',
+        '    p += r * 0.0004;',
+        '    through = mix(studio(r), vec3(0.75, 0.80, 0.87), 0.26);',
+        '  }',
+        '  float fresnel = 0.17 + 0.83 * pow(1.0 - max(dot(-incident, n), 0.0), 5.0);',
+        '  float peak = max(dot(reflected, lightLocal), 0.0);',
+        '  float spec = smoothstep(0.946, 0.995, peak);',
+        '  vec3 color = mix(through, studio(reflected), fresnel);',
+        '  color = mix(color, vec3(1.0), clamp(spec * (0.32 + 0.64 * glint), 0.0, 1.0));',
+        '  float alpha = mix(0.78, 0.67, pathFound) + fresnel * 0.19 + spec * 0.12;',
+        '  gl_FragColor = vec4(color, min(alpha, 1.0) * strength);',
+        '}'
+      ].join('\n')
     });
-    const cut = new THREE.OctahedronGeometry(1);
-    for (const [index, angle] of tips.entries()) {
-      const delta = Math.abs(index - 2);
-      const stone = new THREE.Mesh(cut, jewel);
-      stone.position.set(Math.sin(angle) * 21.1, 26 - delta * 2.9, Math.cos(angle) * 21.1);
-      stone.scale.set(2.65 - delta * .34, 4.2 - delta * .58, 2.4 - delta * .27);
-      stone.rotation.y = angle + .3;
-      stone.renderOrder = 75;
-      crown.add(stone);
-    }
+  }
 
-    // A small render texture on the existing world-space floor receives the projected rays.
+  function sampleFacets(faces, subdivisions) {
+    return faces.map(({a, b, c, n}) => {
+      const u = b.clone().sub(a);
+      const v = c.clone().sub(a);
+      const points = [];
+      for (let i = 0; i <= subdivisions; i++) {
+        const row = [];
+        for (let j = 0; j <= subdivisions - i; j++) {
+          // Offset from shared edges so there is a unique entrance plane.
+          row.push(a.clone().addScaledVector(u, .9996 * i / subdivisions + .00013)
+            .addScaledVector(v, .9996 * j / subdivisions + .00013));
+        }
+        points.push(row);
+      }
+      return {n, points, area: u.cross(v).length() / (subdivisions * subdivisions)};
+    });
+  }
+
+  function prepare(THREE, scene, mobile) {
+    const gem = new THREE.Group();
+    gem.name = 'hue-cut-gem';
+    const {geometry, planes, faces} = cutGem(THREE);
+    const glass = gemMaterial(THREE, planes, mobile);
+    const body = new THREE.Mesh(geometry, glass);
+    body.renderOrder = -10;
+    gem.add(body);
+
     const tile = document.createElement('canvas');
     tile.width = tile.height = mobile ? 160 : 224;
     const texture = new THREE.CanvasTexture(tile);
@@ -175,64 +269,111 @@ const HUE_MAJESTY_AUDIO = {
       map: texture, transparent: true, opacity: 0, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -1, toneMapped: false
     });
-    const receiver = new THREE.Mesh(new THREE.PlaneGeometry(152, 152), receiverMaterial);
-    receiver.name = 'hue-crown-caustics';
+    const receiver = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), receiverMaterial);
+    receiver.name = 'hue-gem-caustics';
     receiver.rotation.x = -Math.PI / 2;
-    receiver.renderOrder = 69;
-    crown.visible = receiver.visible = false;
-    scene.add(crown, receiver);
-    const incident = new THREE.Vector3(.37, -.89, .25).normalize();
-    const samples = Array.from({length: 8}, (_, i) => {
-      const phase = i * Math.PI / 4;
-      const normal = new THREE.Vector3(Math.cos(phase) * .68, .73, Math.sin(phase) * .68).normalize();
-      const eta = 1 / 2.417;
-      const cosine = incident.dot(normal);
-      const transmitted = Math.sqrt(1 - eta * eta * (1 - cosine * cosine));
-      const light = incident.clone().multiplyScalar(eta).addScaledVector(normal, -eta * cosine - transmitted);
-      return {phase, x: light.x / -light.y, z: light.z / -light.y};
-    });
-    return {scene, crown, glass, silver, jewel, receiver, receiverMaterial, texture, ctx: tile.getContext('2d'),
-      samples, anchor: new THREE.Vector3(), ray: new THREE.Vector3(), pivot: new THREE.Vector3(), lastSample: -1};
+    receiver.renderOrder = -9;
+    gem.visible = receiver.visible = false;
+    scene.add(gem, receiver);
+    return {scene, gem, body, glass, receiver, receiverMaterial, texture, ctx: tile.getContext('2d'),
+      planes, facets: sampleFacets(faces, mobile ? 6 : 8), axis: new THREE.Vector3(0, 1, 0), incident: new THREE.Vector3(),
+      entry: new THREE.Vector3(), inward: new THREE.Vector3(), direction: new THREE.Vector3(),
+      exit: new THREE.Vector3(), anchor: new THREE.Vector3(),
+      ray: new THREE.Vector3(), pivot: new THREE.Vector3(), top: new THREE.Vector3(), lastSample: -1};
   }
 
-  function paintCaustics(state, light) {
+  function refract(direction, normal, eta, result) {
+    const cosine = direction.dot(normal);
+    const discriminant = 1 - eta * eta * (1 - cosine * cosine);
+    if (discriminant < 0) return false;
+    result.copy(direction).multiplyScalar(eta).addScaledVector(normal, -eta * cosine - Math.sqrt(discriminant));
+    return true;
+  }
+
+  function traceToFloor(state, point, normal, ior) {
+    const {incident, inward, entry, direction, exit, planes} = state;
+    refract(incident, normal, 1 / ior, direction);
+    entry.copy(point).addScaledVector(direction, .0003);
+    let path = 1;
+    for (let bounce = 0; bounce < 6; bounce++) {
+      let nearest = Infinity;
+      let hit = -1;
+      for (let i = 0; i < planes.length; i++) {
+        const face = planes[i];
+        const cosine = face.n.dot(direction);
+        if (cosine < .0001) continue;
+        const distance = (face.d - face.n.dot(entry)) / cosine;
+        if (distance > .00003 && distance < nearest) { nearest = distance; hit = i; }
+      }
+      if (hit < 0) return null;
+      entry.addScaledVector(direction, nearest);
+      const wall = planes[hit].n;
+      path = path * 37 + hit + 1;
+      if (refract(direction, inward.copy(wall).negate(), ior, exit)) {
+        if (exit.y > -.13) return null;
+        entry.addScaledVector(exit, entry.y / -exit.y);
+        return {x: entry.x, z: entry.z, path, strength: .84 ** bounce};
+      }
+      direction.reflect(wall);
+      entry.addScaledVector(direction, .0003);
+    }
+    return null;
+  }
+
+  function paintCaustics(state, light, spin, groundWidth, groundOffset) {
     const ctx = state.ctx;
     const size = ctx.canvas.width;
+    const pixelScale = size / groundWidth;
     const mid = size / 2;
+    const centerY = mid - groundOffset * pixelScale;
     ctx.clearRect(0, 0, size, size);
-    const soft = ctx.createRadialGradient(mid, mid, 0, mid, mid, mid * .69);
-    soft.addColorStop(0, 'rgba(107,131,148,.29)');
-    soft.addColorStop(.25, 'rgba(170,188,199,.17)');
-    soft.addColorStop(1, 'rgba(225,235,244,0)');
-    ctx.fillStyle = soft;
+    const shade = ctx.createRadialGradient(mid, centerY, 1, mid, centerY, pixelScale * 1.9);
+    shade.addColorStop(0, 'rgba(139,153,173,.21)');
+    shade.addColorStop(.38, 'rgba(153,164,180,.15)');
+    shade.addColorStop(1, 'rgba(168,177,196,0)');
+    ctx.fillStyle = shade;
     ctx.fillRect(0, 0, size, size);
-    ctx.lineCap = 'round';
-
-    const phase = light.reduced ? 0 : light.time * .36;
-    for (const {phase: bearing, x, z} of state.samples) {
-      const ripple = .90 + .09 * Math.sin(phase + bearing * 2) + light.high * .08;
-      const dx = Math.cos(bearing) * .57 + x * .42;
-      const dy = Math.sin(bearing) * .57 + z * .42;
-      const sx = mid + dx * mid * .18;
-      const sy = mid + dy * mid * .18;
-      const ex = mid + dx * mid * ripple;
-      const ey = mid + dy * mid * ripple;
-      const shine = ctx.createLinearGradient(sx, sy, ex, ey);
-      shine.addColorStop(0, 'rgba(255,251,234,0)');
-      shine.addColorStop(.29, 'rgba(190,142,61,' + (.48 + light.warmth * .22) + ')');
-      shine.addColorStop(.54, 'rgba(225,184,104,.63)');
-      shine.addColorStop(.69, 'rgba(131,182,224,.60)');
-      shine.addColorStop(1, 'rgba(163,196,229,0)');
-      ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      ctx.quadraticCurveTo(mid + dx * mid * .62 - dy * mid * .17,
-        mid + dy * mid * .62 + dx * mid * .17, ex, ey);
-      ctx.strokeStyle = shine;
-      ctx.lineWidth = size * (.045 + light.high * .009);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,248,226,' + (.31 + light.high * .31) + ')';
-      ctx.lineWidth = size * .012;
-      ctx.stroke();
+    const cos = Math.cos(spin);
+    const sin = Math.sin(spin);
+    const project = hit => hit && ({
+      x: mid + (hit.x * cos + hit.z * sin) * pixelScale,
+      y: centerY + (hit.z * cos - hit.x * sin) * pixelScale,
+      path: hit.path, strength: hit.strength
+    });
+    const spectrum = [[2.402, 232, 192, 142], [2.417, 249, 252, 255], [2.439, 137, 169, 215]];
+    // Rasterize neighboring light samples only when they left through the same
+    // sequence of facets. Separate ray paths naturally leave separate shards.
+    for (const {n, points, area} of state.facets) {
+      const exposure = -state.incident.dot(n);
+      if (exposure < .10) continue;
+      const inputArea = area * pixelScale * pixelScale;
+      const height = points.length - 1;
+      for (const [ior, r, g, blue] of spectrum) {
+        const rows = points.map(row => row.map(point => project(traceToFloor(state, point, n, ior))));
+        const draw = (p, q, t) => {
+          if (!p || !q || !t || p.path !== q.path || p.path !== t.path) return;
+          const area = Math.abs((q.x - p.x) * (t.y - p.y) - (q.y - p.y) * (t.x - p.x));
+          const alpha = Math.min(.93, inputArea / Math.max(.35, area) * exposure * p.strength *
+            (ior === 2.417 ? 1.6 : .72) * (.73 + light.low * .66));
+          if (alpha < .021) return;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(q.x, q.y);
+          ctx.lineTo(t.x, t.y);
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(' + [r, g, blue, alpha] + ')';
+          ctx.fill();
+          ctx.strokeStyle = ctx.fillStyle;
+          ctx.lineWidth = .55;
+          ctx.stroke();
+        };
+        for (let i = 0; i < height; i++) {
+          for (let j = 0; j < height - i; j++) {
+            draw(rows[i][j], rows[i + 1][j], rows[i][j + 1]);
+            if (j + i < height - 1) draw(rows[i + 1][j], rows[i + 1][j + 1], rows[i][j + 1]);
+          }
+        }
+      }
     }
     state.texture.needsUpdate = true;
   }
@@ -249,47 +390,71 @@ const HUE_MAJESTY_AUDIO = {
     return light.cue;
   };
 
-  window.__syncHueMajestyScene = function (THREE, scene, camera, floor, environment, active, opacity, mobile) {
+  window.__syncHueMajestyScene = function (THREE, scene, camera, floor, _environment, active, opacity, mobile) {
     if (!active || !frame || opacity <= .002) {
-      if (installation) installation.crown.visible = installation.receiver.visible = false;
+      if (installation) installation.gem.visible = installation.receiver.visible = false;
       return;
     }
-    if (!installation || installation.scene !== scene)
-      installation = prepare(THREE, scene, environment, mobile);
+    if (!installation || installation.scene !== scene) installation = prepare(THREE, scene, mobile);
     const state = installation;
     const light = frame;
     camera.updateMatrixWorld();
-    // Ground the crown at the visible side of the album on both camera aspects.
     state.pivot.set(0, floor, 0).project(camera);
-    state.ray.set(mobile ? .57 : .52, Math.max(-.70, Math.min(-.26, state.pivot.y - .13)), .45)
-      .unproject(camera).sub(camera.position).normalize();
+    const screenX = mobile ? .32 : .39;
+    const screenY = mobile ? -.09 : Math.max(-.34, Math.min(-.24, state.pivot.y + .27));
+    state.ray.set(screenX, screenY, .45).unproject(camera).sub(camera.position).normalize();
     const distance = (floor - camera.position.y) / state.ray.y;
     if (!Number.isFinite(distance) || distance <= 0) {
-      state.crown.visible = state.receiver.visible = false;
+      state.gem.visible = state.receiver.visible = false;
       return;
     }
     state.anchor.copy(camera.position).addScaledVector(state.ray, distance);
-    state.crown.visible = state.receiver.visible = true;
-    state.crown.position.copy(state.anchor);
-    state.crown.scale.setScalar(mobile ? .88 : 1.12);
-    const spin = light.reduced ? .08 : Math.sin(light.time * .56) * .31;
-    state.crown.rotation.y = Math.atan2(camera.position.x - state.anchor.x, camera.position.z - state.anchor.z) + spin;
-    state.glass.opacity = opacity * (.56 + light.high * .09);
-    state.silver.opacity = opacity * (.49 + light.high * .17);
-    state.jewel.opacity = opacity * (.70 + light.high * .20);
-    state.jewel.emissiveIntensity = .12 + light.high * .58;
+    const height = mobile ? 1.01 : 1.15;
+    if (state.anchor.distanceToSquared(state.gem.position) > .01 || state.lastHeight !== height ||
+        Math.abs(state.lastDistance - distance) > .1 || Math.abs(state.lastFov - camera.fov) > .01) {
+      let low = 0;
+      let high = distance;
+      for (let i = 0; i < 13; i++) {
+        const midpoint = (low + high) / 2;
+        state.top.copy(state.anchor).addScaledVector(state.axis, midpoint * gemHeight).project(camera);
+        if (state.top.y - screenY < height) low = midpoint;
+        else high = midpoint;
+      }
+      const scale = (low + high) / 2;
+      state.gem.scale.set(scale * (mobile ? .54 : .96), scale, scale * (mobile ? .49 : .88));
+      state.lastHeight = height;
+      state.lastDistance = distance;
+      state.lastFov = camera.fov;
+    }
+    state.gem.visible = state.receiver.visible = true;
+    state.gem.position.copy(state.anchor);
+    const heading = Math.atan2(camera.position.x - state.anchor.x, camera.position.z - state.anchor.z);
+    const spin = light.reduced ? -.38 : -.38 + Math.sin(light.time * .17) * .26;
+    state.gem.rotation.y = heading + spin;
+    state.gem.updateMatrixWorld(true);
+    state.body.worldToLocal(state.glass.uniforms.eyeLocal.value.copy(camera.position));
+    state.top.copy(state.anchor).addScaledVector(state.ray, state.gem.scale.y * 1.8).project(camera);
+    state.glass.uniforms.rearDepth.value = state.top.z;
+    state.glass.uniforms.strength.value = opacity;
+    state.glass.uniforms.glint.value = .10 + light.high * .74;
 
+    const drift = light.reduced ? 0 : Math.sin(light.time * .21) * .16;
+    state.incident.set(.58 + drift, -.72, .38 - drift * .4).normalize().applyAxisAngle(state.axis, -spin);
+    state.glass.uniforms.lightLocal.value.copy(state.incident).negate();
     state.receiver.position.copy(state.anchor);
     state.receiver.position.y = floor + .31;
-    state.receiver.position.x -= 8;
-    state.receiver.position.z -= 6;
-    state.receiver.rotation.z = state.crown.rotation.y + light.high * .14;
-    state.receiver.scale.setScalar((mobile ? .81 : 1.09) * light.spread * (1 + .43 * light.low));
-    state.receiverMaterial.opacity = opacity * (.69 + .18 * light.low + .12 * light.high);
-    const sample = Math.floor(light.time * 10);
-    if (sample !== state.lastSample) {
-      paintCaustics(state, light);
+    const offset = .36;
+    state.receiver.position.x += Math.sin(heading) * state.gem.scale.y * offset;
+    state.receiver.position.z += Math.cos(heading) * state.gem.scale.y * offset;
+    state.receiver.rotation.z = heading;
+    const width = mobile ? 3.85 : 4.9;
+    state.receiver.scale.setScalar(state.gem.scale.y * width);
+    state.receiverMaterial.opacity = opacity * (.55 + .41 * light.low);
+    const sample = Math.floor(light.time * (mobile ? 8 : 12));
+    if (sample !== state.lastSample || light.reduced !== state.lastReduced) {
+      paintCaustics(state, light, spin, width, offset);
       state.lastSample = sample;
+      state.lastReduced = light.reduced;
     }
   };
 })();
