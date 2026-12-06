@@ -659,18 +659,19 @@ def build_head_css():
     }
     body.is-smart-tv * { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
     body.is-smart-tv button:focus { outline: 2px solid #0f172a; outline-offset: 2px; }
+    body.is-smart-tv #canvasContainer { pointer-events: none !important; }
+    body.is-smart-tv #btnTopShelfToggle,
+    body.is-smart-tv #btnBottomShelfToggle,
+    body.is-smart-tv #playBottomControls,
+    body.is-smart-tv #btnEnterMusicPlayer,
+    body.is-smart-tv #musicTopRightControls { display: none !important; }
     body.is-smart-tv #musicModeBottomBar button { background: transparent; border: 0; }
     body.is-smart-tv #btnPlayerPlayPause { background: #0f172a !important; color: #ffffff !important; }
     body.is-smart-tv #playerTrackListDrawer { background: rgba(255,255,255,0.96) !important; border: 1px solid rgba(15,23,42,0.12) !important; }
     body.is-smart-tv #playerTrackListDrawer button { background: transparent !important; border: 0 !important; }
     body.is-smart-tv #btnPlayerToggleTracks { background: rgba(255,255,255,0.92) !important; border: 1px solid rgba(15,23,42,0.1) !important; }
-    body.is-smart-tv.tv-cinema-2d #canvasContainer canvas:not(#huePrismVisual) { opacity: 0 !important; pointer-events: none !important; }
     #musicModeBottomBar { width: 540px; max-width: 90vw; }
-    body.is-smart-tv #musicModeBottomBar { width: 540px; max-width: 64vw; transform: translateX(-50%) scale(1.45); transform-origin: bottom center; bottom: 24px; }
-    body.is-smart-tv #musicModeLyricsFloat { transform: scale(1.4); transform-origin: top left; top: 34px; left: 40px; }
-    body.is-smart-tv #musicTopRightControls { transform: scale(1.4); transform-origin: top right; top: 22px; right: 26px; }
-    body.is-smart-tv #btnTopShelfToggle { transform: translateX(-50%) scale(1.45); transform-origin: top center; top: 16px; }
-    body.is-smart-tv #btnBottomShelfToggle { transform: translateX(-50%) scale(1.45); transform-origin: bottom center; }
+    body.is-smart-tv #musicModeBottomBar { width: 540px; max-width: 64vw; transform: translateX(-50%) scale(1.4); transform-origin: bottom center; bottom: 22px; }
     main { height: calc(100vh - 48px); height: calc(100dvh - 48px); }
     @media (min-width: 640px) { main { height: calc(100vh - 56px); height: calc(100dvh - 56px); } }
     @supports not (inset: 0) {
@@ -3019,6 +3020,7 @@ def build_play_runtime_js():
         if (trackFavicon && trackFavicon.href !== artworkUrl) trackFavicon.href = artworkUrl;
         if (!("mediaSession" in navigator) || typeof window.MediaMetadata !== "function") return;
         const title = track.num + " " + track.zh + (track.en ? " (" + track.en + ")" : "");
+        const pngIconUrl = new URL("assets/icon-512.png", document.baseURI).href;
         navigator.mediaSession.metadata = new MediaMetadata({{
           title: title,
           artist: "hue",
@@ -3027,6 +3029,10 @@ def build_play_runtime_js():
             src: artworkUrl,
             sizes: "768x768",
             type: "image/webp"
+          }}, {{
+            src: pngIconUrl,
+            sizes: "512x512",
+            type: "image/png"
           }}]
         }});
       }}
@@ -4374,12 +4380,10 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     animate_start_old = "            function animate() {\n        requestAnimationFrame(animate);"
     animate_start_new = """            function animate() {
         __animateRafId = null;
-        if (window.__hueTv2DActive) return;
-        if (__isSmartTV && typeof lyricSheets !== 'undefined' && lyricSheets && lyricSheets.length) {
-          const __showTvLyrics = (state.lyricsFan || 0) > 0.04 || (state.pull || 0) > 0.04 || (state.explode || 0) > 0.04 || (state.explodeH || 0) > 0.04 || (state.knolling || 0) > 0.04;
-          for (let __li = 0; __li < lyricSheets.length; __li++) {
-            if (lyricSheets[__li]) lyricSheets[__li].visible = __showTvLyrics;
-          }
+        if (__isSmartTV) {
+          if (typeof albumRoot !== 'undefined' && albumRoot) albumRoot.visible = false;
+          if (typeof shadowMesh !== 'undefined' && shadowMesh) shadowMesh.visible = false;
+          if (typeof state !== 'undefined' && state) state.autoRotate = false;
         }"""
 
     animate_sleep_old = "const elapsed = clock.getElapsedTime();"
@@ -5108,7 +5112,8 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         f.write(guide_js)
     guide_url = os.path.relpath(os.path.join(assets_dir, guide_name), os.path.dirname(out_html)).replace(os.sep, "/")
     guide_css = open(os.path.join(TOOLS_DIR, "onboarding.css"), encoding="utf-8").read()
-    html = html.replace("</head>", '<style id="hueGuideStyles">' + guide_css + '</style>\n<script defer src="' + guide_url + '"></script>\n</head>', 1)
+    pwa_head = '<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="assets/icon-512.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="theme-color" content="#ffffff">'
+    html = html.replace("</head>", pwa_head + '\n<style id="hueGuideStyles">' + guide_css + '</style>\n<script defer src="' + guide_url + '"></script>\n</head>', 1)
 
     # 掃描完整生成頁產出精簡靜態 Tailwind 3.4.17 CSS，並轉換新版空格 rgb() 語法以相容 Chromium 63（2019 Tizen 5.0 電視）
     tw_static_css = build_static_tailwind_css(html)

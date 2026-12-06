@@ -31,7 +31,7 @@ function tickPrism(now,bass,mobile){
   const track=window.__hueCurrentTrack&&window.__hueCurrentTrack.num,draw=(window.__hueBackdropDraw&&window.__hueBackdropDraw(track))||null;
   if(prismActive){
     if(!draw||!audio){stopPrism();return;}
-    if(audio.paused){
+    if(audio.paused&&!window.__isHueSmartTV){
       if(pausedSince===null)pausedSince=now;
       if(now-pausedSince>(audio.ended?1.5:.2)){pausedSince=null;stopPrism();return;}
     }else pausedSince=null;
@@ -47,7 +47,7 @@ function tickPrism(now,bass,mobile){
   const lowPower=mobile||!!window.__isHueSmartTV;
   if(!sizePrism(lowPower))return;
   const iv=reduce.matches?.125:window.__isHueSmartTV?1/15:mobile?1/20:1/30;
-  if(now-prismFrame>=iv){prismCue=draw(prismContext,prism.width,prism.height,audio.currentTime,Math.max(0,Math.min(1,bass||0)),reduce.matches);prismFrame=Number.isFinite(prismFrame)?now-(now-prismFrame)%iv:now;}
+  if(now-prismFrame>=iv){prismCue=draw(prismContext,prism.width,prism.height,(audio.paused&&window.__isHueSmartTV)?now*.4:audio.currentTime,Math.max(0,Math.min(1,bass||0)),reduce.matches);prismFrame=Number.isFinite(prismFrame)?now-(now-prismFrame)%iv:now;}
   if(!prismActive){clearTimeout(prismFadeTimer);prismActive=true;body.classList.add('hue-prism-layer','hue-prism-active');}
 }
 function reconcile(){attachAudio();if(!available()){clearTimeout(timer);timer=null;setHidden(false);if(!prismActive)stopPrism();stop(!prismActive);return;}if(!prismActive&&!canPrism())stopPrism();if(!playbackIdle())stop(false);}
