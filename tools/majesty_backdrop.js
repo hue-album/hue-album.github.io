@@ -54,79 +54,20 @@ const HUE_MAJESTY_AUDIO = {
 (() => {
   'use strict';
 
-  // Audio time, cue, glass spacing, pigment, and gold reflection.
+  // Audio time, cue, spread of the ground light, and warmth.
   const cues = [
-    [0, 'dawn', .34, .42, .21],
-    [27.52, 'longing', .49, .58, .34],
-    [58.87, 'bow', .31, .67, .19],
-    [65.48, 'majesty', 1, .92, .92],
-    [128.75, 'cloud', .72, .27, .37],
-    [147.37, 'meal', .30, .48, .22],
-    [179.17, 'majesty', .96, .86, .83],
-    [201, 'constraint', .13, .91, .24],
-    [242.54, 'finale', 1, 1, 1],
-    [264, 'afterglow', .67, .34, .49],
-  ];
-  const panels = [
-    // Side, height, scale, lean, opacity, gold surface.
-    [-1, .36, .94, -.35, .86, false],
-    [1, .40, 1.06, .42, .81, false],
-    [-1, .26, .75, -.46, .67, true],
-    [1, .28, .69, .23, .60, true],
-    [-1, .45, .54, -.18, .48, false],
-    [1, .52, .49, .55, .47, false],
+    [0, 'dawn', .71, .16], [27.52, 'longing', .84, .26], [58.87, 'bow', .75, .22],
+    [65.48, 'majesty', 1.12, .68], [128.75, 'cloud', .89, .30], [147.37, 'meal', .76, .28],
+    [179.17, 'majesty', 1.12, .64], [201, 'constraint', .66, .19],
+    [242.54, 'finale', 1.23, .83], [264, 'afterglow', .85, .38],
   ];
   const digits = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_';
   const clamp = n => Math.max(0, Math.min(1, n));
   const mix = (a, b, t) => a + (b - a) * t;
   const smooth = n => { const t = clamp(n); return t * t * (3 - 2 * t); };
-  const bell = n => Math.exp(-n * n);
-  let textures;
-
-  function surface(width, height) {
-    const tile = document.createElement('canvas');
-    tile.width = width;
-    tile.height = height;
-    return tile;
-  }
-
-  function facet(gold) {
-    const tile = surface(128, 208);
-    const ctx = tile.getContext('2d');
-    const photo = ctx.createImageData(tile.width, tile.height);
-    const pigment = gold ? [240, 191, 112] : [199, 55, 78];
-    for (let y = 0; y < tile.height; y++) {
-      const v = 2 * y / (tile.height - 1) - 1;
-      for (let x = 0; x < tile.width; x++) {
-        const u = 2 * x / (tile.width - 1) - 1;
-        const bend = .30 * v;
-        const edge = Math.abs(u - bend) + .58 * Math.abs(v);
-        const mask = 1 - smooth((edge - .57) / .36);
-        const bevel = bell((edge - .64) / .11);
-        const seam = bell((u - bend + .26 * v + .13) / .091);
-        const frost = .43 + .20 * Math.cos(u * 6 - v * 4) + .12 * Math.sin(u * 13 + v * 8);
-        const white = clamp(bevel * .31 + seam * .36 + frost * .32);
-        const i = (y * tile.width + x) * 4;
-        for (let channel = 0; channel < 3; channel++)
-          photo.data[i + channel] = mix(pigment[channel], 255, white);
-        photo.data[i + 3] = 255 * mask * (.28 + .37 * frost + .33 * bevel + .20 * seam);
-      }
-    }
-    ctx.putImageData(photo, 0, 0);
-    return tile;
-  }
-
-  function halo(color) {
-    const tile = surface(96, 96);
-    const ctx = tile.getContext('2d');
-    const gradient = ctx.createRadialGradient(48, 48, 0, 48, 48, 48);
-    gradient.addColorStop(0, color + 'ff');
-    gradient.addColorStop(.43, color + '96');
-    gradient.addColorStop(1, color + '00');
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, 96, 96);
-    return tile;
-  }
+  const tips = [-1.42, -.71, 0, .71, 1.42];
+  let installation;
+  let frame;
 
   function audioAt(source, time) {
     const sample = Math.max(0, Math.min(source.length - 1, time * 8));
@@ -135,61 +76,220 @@ const HUE_MAJESTY_AUDIO = {
     return mix(digits.indexOf(source[index]), digits.indexOf(source[next]), sample - index) / 63;
   }
 
-  function paint(ctx, image, x, y, width, height, angle, opacity) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(angle);
-    ctx.globalAlpha = clamp(opacity);
-    ctx.drawImage(image, -width / 2, -height / 2, width, height);
-    ctx.restore();
+  function lightAt(time, reduced) {
+    let index = cues.length - 1;
+    while (index > 0 && time < cues[index][0]) index--;
+    const [start, cue, spread, warmth] = cues[index];
+    const [, , previousSpread, previousWarmth] = cues[Math.max(0, index - 1)];
+    const blend = smooth((time - start) / 6);
+    return {
+      time, reduced, cue,
+      spread: mix(previousSpread, spread, blend),
+      warmth: mix(previousWarmth, warmth, blend),
+      low: audioAt(HUE_MAJESTY_AUDIO.low, time - .06) * (reduced ? .33 : 1),
+      high: audioAt(HUE_MAJESTY_AUDIO.glint, time - .035) * (reduced ? .43 : 1)
+    };
+  }
+
+  function crownMesh(THREE) {
+    const points = [];
+    const colors = [];
+    const rim = [];
+    const radius = 20;
+    const count = 60;
+    const shades = [0xc5dae8, 0xffffff, 0xaabfd3, 0xeaf1f5, 0xc7d5e5].map(color => new THREE.Color(color));
+    const rows = [];
+    for (let i = 0; i < count; i++) {
+      const angle = i * Math.PI * 2 / count - Math.PI;
+      let top = 8;
+      for (const [peakIndex, tip] of tips.entries())
+        top = Math.max(top, 8 + (19 - Math.abs(peakIndex - 2) * 2.9) * clamp(1 - Math.abs(angle - tip) / .31));
+      const point = (size, y) => [Math.sin(angle) * size, y, Math.cos(angle) * size];
+      rows.push([point(radius, 1.4), point(radius + 1.35, 5.3), point(radius + 1.1, top),
+        point(radius - 2.3, top - .7), point(radius - 2.5, 1.4)]);
+      rim.push(new THREE.Vector3(...rows[i][2]));
+    }
+
+    const face = (a, b, c, shade) => {
+      points.push(...a, ...b, ...c);
+      for (let i = 0; i < 3; i++) colors.push(shade.r, shade.g, shade.b);
+    };
+    for (let i = 0; i < count; i++) {
+      const a = rows[i];
+      const b = rows[(i + 1) % count];
+      for (let level = 0; level < a.length; level++) {
+        const next = (level + 1) % a.length;
+        face(a[level], b[level], a[next], shades[(i + level) % shades.length]);
+        face(a[next], b[level], b[next], shades[(i + level + 2) % shades.length]);
+      }
+    }
+    const surface = new THREE.BufferGeometry();
+    surface.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    surface.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    surface.computeVertexNormals();
+    return {surface, rim: new THREE.BufferGeometry().setFromPoints(rim)};
+  }
+
+  function prepare(THREE, scene, environment, mobile) {
+    const crown = new THREE.Group();
+    crown.name = 'hue-diamond-crown';
+    const {surface, rim} = crownMesh(THREE);
+    const common = {
+      color: 0xeaf5ff, vertexColors: true, roughness: .13, metalness: .29,
+      transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false,
+      envMap: environment, envMapIntensity: 1.15
+    };
+    const glass = mobile ? new THREE.MeshStandardMaterial(common)
+      : new THREE.MeshPhysicalMaterial({...common, clearcoat: .86, clearcoatRoughness: .11});
+    const body = new THREE.Mesh(surface, glass);
+    body.renderOrder = 73;
+    crown.add(body);
+    const silver = new THREE.LineBasicMaterial({color: 0x7c9ab2, transparent: true, opacity: 0, depthWrite: false});
+    const edge = new THREE.LineLoop(rim, silver);
+    edge.renderOrder = 74;
+    crown.add(edge);
+    const jewel = new THREE.MeshStandardMaterial({
+      color: 0xd6e9f7, envMap: environment, envMapIntensity: 1.28,
+      emissive: 0xdbebff, emissiveIntensity: 0, roughness: .10, metalness: .23,
+      flatShading: true, transparent: true, opacity: 0, depthWrite: false
+    });
+    const cut = new THREE.OctahedronGeometry(1);
+    for (const [index, angle] of tips.entries()) {
+      const delta = Math.abs(index - 2);
+      const stone = new THREE.Mesh(cut, jewel);
+      stone.position.set(Math.sin(angle) * 21.1, 26 - delta * 2.9, Math.cos(angle) * 21.1);
+      stone.scale.set(2.65 - delta * .34, 4.2 - delta * .58, 2.4 - delta * .27);
+      stone.rotation.y = angle + .3;
+      stone.renderOrder = 75;
+      crown.add(stone);
+    }
+
+    // A small render texture on the existing world-space floor receives the projected rays.
+    const tile = document.createElement('canvas');
+    tile.width = tile.height = mobile ? 160 : 224;
+    const texture = new THREE.CanvasTexture(tile);
+    texture.generateMipmaps = false;
+    texture.minFilter = THREE.LinearFilter;
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const receiverMaterial = new THREE.MeshBasicMaterial({
+      map: texture, transparent: true, opacity: 0, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -1, toneMapped: false
+    });
+    const receiver = new THREE.Mesh(new THREE.PlaneGeometry(152, 152), receiverMaterial);
+    receiver.name = 'hue-crown-caustics';
+    receiver.rotation.x = -Math.PI / 2;
+    receiver.renderOrder = 69;
+    crown.visible = receiver.visible = false;
+    scene.add(crown, receiver);
+    const incident = new THREE.Vector3(.37, -.89, .25).normalize();
+    const samples = Array.from({length: 8}, (_, i) => {
+      const phase = i * Math.PI / 4;
+      const normal = new THREE.Vector3(Math.cos(phase) * .68, .73, Math.sin(phase) * .68).normalize();
+      const eta = 1 / 2.417;
+      const cosine = incident.dot(normal);
+      const transmitted = Math.sqrt(1 - eta * eta * (1 - cosine * cosine));
+      const light = incident.clone().multiplyScalar(eta).addScaledVector(normal, -eta * cosine - transmitted);
+      return {phase, x: light.x / -light.y, z: light.z / -light.y};
+    });
+    return {scene, crown, glass, silver, jewel, receiver, receiverMaterial, texture, ctx: tile.getContext('2d'),
+      samples, anchor: new THREE.Vector3(), ray: new THREE.Vector3(), pivot: new THREE.Vector3(), lastSample: -1};
+  }
+
+  function paintCaustics(state, light) {
+    const ctx = state.ctx;
+    const size = ctx.canvas.width;
+    const mid = size / 2;
+    ctx.clearRect(0, 0, size, size);
+    const soft = ctx.createRadialGradient(mid, mid, 0, mid, mid, mid * .69);
+    soft.addColorStop(0, 'rgba(107,131,148,.29)');
+    soft.addColorStop(.25, 'rgba(170,188,199,.17)');
+    soft.addColorStop(1, 'rgba(225,235,244,0)');
+    ctx.fillStyle = soft;
+    ctx.fillRect(0, 0, size, size);
+    ctx.lineCap = 'round';
+
+    const phase = light.reduced ? 0 : light.time * .36;
+    for (const {phase: bearing, x, z} of state.samples) {
+      const ripple = .90 + .09 * Math.sin(phase + bearing * 2) + light.high * .08;
+      const dx = Math.cos(bearing) * .57 + x * .42;
+      const dy = Math.sin(bearing) * .57 + z * .42;
+      const sx = mid + dx * mid * .18;
+      const sy = mid + dy * mid * .18;
+      const ex = mid + dx * mid * ripple;
+      const ey = mid + dy * mid * ripple;
+      const shine = ctx.createLinearGradient(sx, sy, ex, ey);
+      shine.addColorStop(0, 'rgba(255,251,234,0)');
+      shine.addColorStop(.29, 'rgba(190,142,61,' + (.48 + light.warmth * .22) + ')');
+      shine.addColorStop(.54, 'rgba(225,184,104,.63)');
+      shine.addColorStop(.69, 'rgba(131,182,224,.60)');
+      shine.addColorStop(1, 'rgba(163,196,229,0)');
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(mid + dx * mid * .62 - dy * mid * .17,
+        mid + dy * mid * .62 + dx * mid * .17, ex, ey);
+      ctx.strokeStyle = shine;
+      ctx.lineWidth = size * (.045 + light.high * .009);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,248,226,' + (.31 + light.high * .31) + ')';
+      ctx.lineWidth = size * .012;
+      ctx.stroke();
+    }
+    state.texture.needsUpdate = true;
   }
 
   window.__drawHueMajesty = function (ctx, width, height, time, _bass, reduced) {
-    textures ??= {ruby: facet(false), gold: facet(true), roseMist: halo('#e9999f'), white: halo('#fffaf0')};
-    let index = cues.length - 1;
-    while (index > 0 && time < cues[index][0]) index--;
-    const [start, cue, openingTo, pigmentTo, goldTo] = cues[index];
-    const [, , openingFrom, pigmentFrom, goldFrom] = cues[Math.max(0, index - 1)];
-    const blend = smooth((time - start) / 6);
-    const opening = mix(openingFrom, openingTo, blend);
-    const pigment = mix(pigmentFrom, pigmentTo, blend);
-    const gold = mix(goldFrom, goldTo, blend);
-    const bass = audioAt(HUE_MAJESTY_AUDIO.low, time - .10) * (reduced ? .36 : 1);
-    const glint = audioAt(HUE_MAJESTY_AUDIO.glint, time - .05) * (reduced ? .49 : 1);
-    const floorY = height * (window.__huePrismFloor?.() ?? .72);
-    const span = Math.min(width, floorY);
-    const mobile = width < height;
-    const drift = reduced ? 0 : Math.sin(time * .48) * .76 + Math.sin(time * .79) * .24;
-    ctx.fillStyle = '#fcfaf9';
+    const light = lightAt(time, reduced);
+    if (ctx.canvas.id === 'huePrismVisual') frame = light;
+    const wash = ctx.createLinearGradient(0, 0, 0, height * .65);
+    wash.addColorStop(0, '#f5f8fb');
+    wash.addColorStop(.56, '#fcfaf5');
+    wash.addColorStop(1, '#ffffff');
+    ctx.fillStyle = wash;
     ctx.fillRect(0, 0, width, height);
+    return light.cue;
+  };
 
-    paint(ctx, textures.roseMist, width * (.5 + drift * .13), floorY * .24,
-      width * 1.22, floorY * .77, drift * .15, .13 + pigment * .22);
-    for (const [i, [side, level, size, angle, strength, warm]] of panels.entries()) {
-      if (mobile && i >= 4) break;
-      const echo = i < 2 ? bass : bass * .68;
-      const sway = reduced ? 0 : Math.sin(time * .51 + i * .96);
-      const distance = .18 + opening * .155 + echo * .10;
-      const x = width * (.5 + side * (distance - (warm ? .062 : 0)) + sway * .046);
-      const y = floorY * (level - .058 * opening - sway * .039);
-      const w = span * size * (.54 + .17 * echo);
-      const h = floorY * size * (.85 + opening * .20 + echo * .23);
-      const lean = angle + sway * .073;
-      const opacity = strength * (warm ? .32 + gold * .39 : .53 + pigment * .40);
-      paint(ctx, warm ? textures.gold : textures.ruby, x, y, w, h, lean, opacity);
-      if (glint > .025 && (warm || i < 2)) {
-        const pass = reduced ? -.08 : sway * .15;
-        paint(ctx, textures.white, x + w * pass, y - h * .10, w * .26,
-          h * (.47 + .18 * opening), lean + .17, glint * opacity * (.73 + gold * .25));
-      }
+  window.__syncHueMajestyScene = function (THREE, scene, camera, floor, environment, active, opacity, mobile) {
+    if (!active || !frame || opacity <= .002) {
+      if (installation) installation.crown.visible = installation.receiver.visible = false;
+      return;
     }
+    if (!installation || installation.scene !== scene)
+      installation = prepare(THREE, scene, environment, mobile);
+    const state = installation;
+    const light = frame;
+    camera.updateMatrixWorld();
+    // Ground the crown at the visible side of the album on both camera aspects.
+    state.pivot.set(0, floor, 0).project(camera);
+    state.ray.set(mobile ? .57 : .52, Math.max(-.70, Math.min(-.26, state.pivot.y - .13)), .45)
+      .unproject(camera).sub(camera.position).normalize();
+    const distance = (floor - camera.position.y) / state.ray.y;
+    if (!Number.isFinite(distance) || distance <= 0) {
+      state.crown.visible = state.receiver.visible = false;
+      return;
+    }
+    state.anchor.copy(camera.position).addScaledVector(state.ray, distance);
+    state.crown.visible = state.receiver.visible = true;
+    state.crown.position.copy(state.anchor);
+    state.crown.scale.setScalar(mobile ? .88 : 1.12);
+    const spin = light.reduced ? .08 : Math.sin(light.time * .56) * .31;
+    state.crown.rotation.y = Math.atan2(camera.position.x - state.anchor.x, camera.position.z - state.anchor.z) + spin;
+    state.glass.opacity = opacity * (.56 + light.high * .09);
+    state.silver.opacity = opacity * (.49 + light.high * .17);
+    state.jewel.opacity = opacity * (.70 + light.high * .20);
+    state.jewel.emissiveIntensity = .12 + light.high * .58;
 
-    ctx.globalAlpha = 1;
-    const floor = ctx.createLinearGradient(0, floorY * .58, 0, floorY * .96);
-    floor.addColorStop(0, '#ffffff00');
-    floor.addColorStop(1, '#ffffff');
-    ctx.fillStyle = floor;
-    ctx.fillRect(0, floorY * .58, width, height);
-    return cue;
+    state.receiver.position.copy(state.anchor);
+    state.receiver.position.y = floor + .31;
+    state.receiver.position.x -= 8;
+    state.receiver.position.z -= 6;
+    state.receiver.rotation.z = state.crown.rotation.y + light.high * .14;
+    state.receiver.scale.setScalar((mobile ? .81 : 1.09) * light.spread * (1 + .43 * light.low));
+    state.receiverMaterial.opacity = opacity * (.69 + .18 * light.low + .12 * light.high);
+    const sample = Math.floor(light.time * 10);
+    if (sample !== state.lastSample) {
+      paintCaustics(state, light);
+      state.lastSample = sample;
+    }
   };
 })();

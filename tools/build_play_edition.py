@@ -4895,7 +4895,11 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         return THREE.MathUtils.clamp((1 - prismGroundPoint.y) * 0.5, 0.47, 0.84);
       };
       function renderHuePrismLayer() {
-        if (!document.body.classList.contains('hue-prism-layer')) {
+        const prismLayer = document.body.classList.contains('hue-prism-layer');
+        const crownActive = prismLayer && window.__hueCurrentTrack?.num === '03';
+        window.__syncHueMajestyScene?.(THREE, scene, camera, groundGroup.position.y, stickerEnvironment,
+          crownActive, crownActive ? window.__hueScreensaver.prismOpacity() : 0, __isMobileDevice);
+        if (!prismLayer) {
           renderSceneWithOpticalFilters();
           return;
         }

@@ -79,16 +79,20 @@ def main():
         assert layer['sameParent'] and layer['frontZ'] > layer['backdropZ'] and layer['alpha'], layer
         assert layer['size'] <= (960 if label.startswith('desktop') else 480) and layer['fade'] >= 5, layer
         audio_time = c.eval_js('audioPlayer.currentTime')
-        first_frame = c.eval_js('huePrismVisual.toDataURL()')
+        frame_probe = ("hueViewer.scene.getObjectByName('hue-crown-caustics')?.material.map.version"
+                       if track == '03' else 'huePrismVisual.toDataURL()')
+        first_frame = c.eval_js(frame_probe)
         pose = '({spin:hueViewer.getCDSpinAngle(), radius:hueViewer.camSpherical.radius, theta:hueViewer.camSpherical.theta})'
         before = c.eval_js(pose)
         time.sleep(1.2)
         after = c.eval_js(pose)
+        exceptions = [e for e in c.events if e.get('method') == 'Runtime.exceptionThrown']
+        assert not exceptions, exceptions
         assert abs(after['spin'] - before['spin']) > 0.02, (before, after)
         if label in ('desktop_more', 'mobile_lyrics', 'mobile_iris', 'desktop_majesty', 'mobile_majesty'):
             assert abs(after['radius'] - before['radius']) > 0.01 or abs(after['theta'] - before['theta']) > 0.001, (before, after)
         assert c.eval_js('audioPlayer.currentTime') > audio_time + 0.4
-        assert first_frame != c.eval_js('huePrismVisual.toDataURL()'), 'Backdrop is stationary'
+        assert first_frame != c.eval_js(frame_probe), 'Backdrop is stationary'
         floor_pixels = c.eval_js("""(() => {
             const canvas = document.getElementById('huePrismVisual');
             const ctx = canvas.getContext('2d');
@@ -295,8 +299,12 @@ def main():
                     time.sleep(.1)
                 v.save_shot(c, str(out), label + '_' + cue + '.png')
             reaction = c.eval_js("""(() => {
-                const canvas = document.createElement('canvas'); canvas.width = 224; canvas.height = 380;
-                const ctx = canvas.getContext('2d');
+                const ctx = huePrismVisual.getContext('2d');
+                const {scene, camera} = hueViewer;
+                const crown = scene.getObjectByName('hue-diamond-crown');
+                const receiver = scene.getObjectByName('hue-crown-caustics');
+                if (!crown?.visible || !receiver?.visible) return [];
+                const floor = crown.position.y;
                 const peak = (source, minimum) => {
                     const digits = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_';
                     for (let i = 70 * 8; i < 95 * 8; i++)
@@ -305,28 +313,33 @@ def main():
                     return null;
                 };
                 const frame = (at, reduced) => {
-                    __drawHueMajesty(ctx, canvas.width, canvas.height, at, 0, reduced);
-                    return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+                    __drawHueMajesty(ctx, huePrismVisual.width, huePrismVisual.height, at, 0, reduced);
+                    __syncHueMajestyScene(THREE, scene, camera, floor, null, true, 1, innerWidth < 768);
+                    return [receiver.scale.x, crown.children[2].material.emissiveIntensity];
                 };
-                const compare = (field, at, reduced) => {
+                const compare = (field, dimension, at, reduced) => {
                     if (at === null) return 0;
-                    const before = frame(at, reduced);
+                    const before = frame(at, reduced)[dimension];
                     const saved = HUE_MAJESTY_AUDIO[field];
                     HUE_MAJESTY_AUDIO[field] = '0';
                     try {
-                        const after = frame(at, reduced);
-                        let change = 0;
-                        for (let i = 0; i < before.length; i++) change = Math.max(change, Math.abs(before[i] - after[i]));
-                        return change;
+                        const after = frame(at, reduced)[dimension];
+                        return (before - after) / after;
                     } finally { HUE_MAJESTY_AUDIO[field] = saved; }
                 };
                 const low = peak(HUE_MAJESTY_AUDIO.low, 47);
                 const high = peak(HUE_MAJESTY_AUDIO.glint, 49);
-                return [compare('low', low, false), compare('glint', high, false),
-                    compare('low', low, true), compare('glint', high, true), low, high];
+                try {
+                    const center = crown.position.clone().add(new THREE.Vector3(0, 15 * crown.scale.x, 0)).project(camera);
+                    return [compare('low', 0, low, false), compare('glint', 1, high, false),
+                        compare('low', 0, low, true), compare('glint', 1, high, true),
+                        receiver.position.y - floor, center.x, center.y, receiver.material.map.image.width];
+                } finally { frame(audioPlayer.currentTime, false); }
             })()""")
-            assert reaction[0] >= 16 and reaction[1] >= 8, reaction
-            assert 2 <= reaction[2] < reaction[0] and 2 <= reaction[3] < reaction[1], reaction
+            assert reaction[0] >= .27 and reaction[1] >= 1, reaction
+            assert 0 < reaction[2] < reaction[0] and 0 < reaction[3] < reaction[1], reaction
+            assert 0 < reaction[4] < .5 and abs(reaction[5]) < .9 and abs(reaction[6]) < .85, reaction
+            assert reaction[7] <= 224, reaction
             print('[MAJESTY_AUDIO_RESPONSE]', reaction, flush=True)
         print('[PRISM_PROFILE_PASSED]', label, layer, flush=True)
     try:
