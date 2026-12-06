@@ -658,6 +658,13 @@ def build_head_css():
       body { --hue-player-bottom: max(14px, env(safe-area-inset-bottom)); }
     }
     body.is-smart-tv * { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+    body.is-smart-tv button:focus { outline: 2px solid #0f172a; outline-offset: 2px; }
+    body.is-smart-tv #musicModeBottomBar button { background: transparent; border: 0; }
+    body.is-smart-tv #btnPlayerPlayPause { background: #0f172a !important; color: #ffffff !important; }
+    body.is-smart-tv #playerTrackListDrawer { background: rgba(255,255,255,0.96) !important; border: 1px solid rgba(15,23,42,0.12) !important; }
+    body.is-smart-tv #playerTrackListDrawer button { background: transparent !important; border: 0 !important; }
+    body.is-smart-tv #btnPlayerToggleTracks { background: rgba(255,255,255,0.92) !important; border: 1px solid rgba(15,23,42,0.1) !important; }
+    body.is-smart-tv.tv-cinema-2d #canvasContainer canvas:not(#huePrismVisual) { opacity: 0 !important; pointer-events: none !important; }
     #musicModeBottomBar { width: 540px; max-width: 90vw; }
     body.is-smart-tv #musicModeBottomBar { width: 540px; max-width: 64vw; transform: translateX(-50%) scale(1.45); transform-origin: bottom center; bottom: 24px; }
     body.is-smart-tv #musicModeLyricsFloat { transform: scale(1.4); transform-origin: top left; top: 34px; left: 40px; }
@@ -2243,7 +2250,7 @@ def build_play_runtime_js():
         const hv = window.hueViewer;
         if (!hv || !hv.renderer) return;
         const isMob = !!hv.__isMobileDevice || window.innerWidth < 768;
-        const cap = window.__isHueSmartTV ? 0.7 : (isMob ? (document.body.classList.contains("music-mode") ? 1.5 : 1.0) : 2);
+        const cap = window.__isHueSmartTV ? 0.5 : (isMob ? (document.body.classList.contains("music-mode") ? 1.5 : 1.0) : 2);
         hv.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
       }};
 
@@ -3811,12 +3818,15 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
       function __mkMobStdAlpha(p) {
         if (!__isLowPowerGPU) return new THREE.MeshPhysicalMaterial(p);
         const stdP = __stripPhysProps(p);
+        if (__isSmartTV) { delete stdP.envMap; delete stdP.envMapIntensity; }
         stdP.alphaTest = 0.015;
         return new THREE.MeshStandardMaterial(stdP);
       }
       function __mkMobStd(p) {
         if (!__isLowPowerGPU) return new THREE.MeshPhysicalMaterial(p);
-        return new THREE.MeshStandardMaterial(__stripPhysProps(p));
+        const stdP = __stripPhysProps(p);
+        if (__isSmartTV) { delete stdP.envMap; delete stdP.envMapIntensity; }
+        return new THREE.MeshStandardMaterial(stdP);
       }
       function __loadTextTexture(url) {
         const loader = new THREE.TextureLoader();
@@ -4364,10 +4374,12 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     animate_start_old = "            function animate() {\n        requestAnimationFrame(animate);"
     animate_start_new = """            function animate() {
         __animateRafId = null;
-        if (__isSmartTV) {
-          const __tvNow = performance.now();
-          if (__tvNow - __lastTvRenderMs < 40) { __scheduleAnimate(); return; }
-          __lastTvRenderMs = __tvNow;
+        if (window.__hueTv2DActive) return;
+        if (__isSmartTV && typeof lyricSheets !== 'undefined' && lyricSheets && lyricSheets.length) {
+          const __showTvLyrics = (state.lyricsFan || 0) > 0.04 || (state.pull || 0) > 0.04 || (state.explode || 0) > 0.04 || (state.explodeH || 0) > 0.04 || (state.knolling || 0) > 0.04;
+          for (let __li = 0; __li < lyricSheets.length; __li++) {
+            if (lyricSheets[__li]) lyricSheets[__li].visible = __showTvLyrics;
+          }
         }"""
 
     animate_sleep_old = "const elapsed = clock.getElapsedTime();"
@@ -4648,7 +4660,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         ("dirLight1.castShadow = true;", "dirLight1.castShadow = false;"),
         (
             "renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));",
-            "renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, __isSmartTV ? 0.7 : (__isMobileDevice ? 1.0 : 2)));",
+            "renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, __isSmartTV ? 0.5 : (__isMobileDevice ? 1.0 : 2)));",
         ),
         (
             "const dirLight2 = new THREE.DirectionalLight(0x93c5fd, 0.65);",
@@ -4664,11 +4676,11 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         ),
         (
             "ambientLight.intensity = THREE.MathUtils.lerp(ambientLight.intensity, curPreset.ambientIntensity, lDamp);",
-            "ambientLight.intensity = THREE.MathUtils.lerp(ambientLight.intensity, curPreset.ambientIntensity + (__isLowPowerGPU ? 0.12 : 0), lDamp);",
+            "ambientLight.intensity = THREE.MathUtils.lerp(ambientLight.intensity, curPreset.ambientIntensity + (__isSmartTV ? 0.34 : (__isLowPowerGPU ? 0.12 : 0)), lDamp);",
         ),
         (
             "ambientLight.intensity = THREE.MathUtils.lerp(ambientLight.intensity, 0.28, lDamp);",
-            "ambientLight.intensity = THREE.MathUtils.lerp(ambientLight.intensity, 0.28 + (__isLowPowerGPU ? 0.10 : 0), lDamp);",
+            "ambientLight.intensity = THREE.MathUtils.lerp(ambientLight.intensity, 0.28 + (__isSmartTV ? 0.28 : (__isLowPowerGPU ? 0.10 : 0)), lDamp);",
         ),
         (inner_sheen_front_old, inner_sheen_front_new),
         (inner_sheen_back_old, inner_sheen_back_new),
@@ -5088,7 +5100,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     # Noncritical player modules are deferred and content-addressed.
     guide_js = "\n".join(
         Path(TOOLS_DIR, name).read_text(encoding="utf-8")
-        for name in ("onboarding.js", "player_volume.js", "caustic_backdrop.js", "iris_audio_events.js", "iris_backdrop.js", "majesty_backdrop.js", "fishtank_backdrop.js", "conquest_backdrop.js", "weight_backdrop.js", "hero_backdrop.js", "playdead_backdrop.js", "devour_backdrop.js")
+        for name in ("onboarding.js", "player_volume.js", "tv_mode.js", "caustic_backdrop.js", "iris_audio_events.js", "iris_backdrop.js", "majesty_backdrop.js", "fishtank_backdrop.js", "conquest_backdrop.js", "weight_backdrop.js", "hero_backdrop.js", "playdead_backdrop.js", "devour_backdrop.js")
     )
     guide_name = "play-ui-" + hashlib.sha256(guide_js.encode("utf-8")).hexdigest()[:12] + ".js"
     os.makedirs(assets_dir, exist_ok=True)
@@ -5098,8 +5110,18 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     guide_css = open(os.path.join(TOOLS_DIR, "onboarding.css"), encoding="utf-8").read()
     html = html.replace("</head>", '<style id="hueGuideStyles">' + guide_css + '</style>\n<script defer src="' + guide_url + '"></script>\n</head>', 1)
 
-    # 掃描完整生成頁產出精簡靜態 Tailwind 3.4.17 CSS
+    # 掃描完整生成頁產出精簡靜態 Tailwind 3.4.17 CSS，並轉換新版空格 rgb() 語法以相容 Chromium 63（2019 Tizen 5.0 電視）
     tw_static_css = build_static_tailwind_css(html)
+    tw_static_css = re.sub(
+        r"rgb\(\s*(\d+)\s+(\d+)\s+(\d+)\s*/\s*(var\([^)]+\)|[^)]+?)\s*\)",
+        r"rgba(\1,\2,\3,\4)",
+        tw_static_css,
+    )
+    tw_static_css = re.sub(
+        r"rgb\(\s*(\d+)\s+(\d+)\s+(\d+)\s*\)",
+        r"rgb(\1,\2,\3)",
+        tw_static_css,
+    )
     html = html.replace(
         "<!--HUE_TAILWIND_STATIC_CSS_SLOT-->",
         f'<style id="hueTailwindStaticCss">{tw_static_css}</style>',
