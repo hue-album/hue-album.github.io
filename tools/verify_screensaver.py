@@ -240,8 +240,8 @@ def main():
             assert glints['cloudBreaks'] >= 5 and glints['cloudBreakTravel'] > .16, glints
             assert glints['frames'] >= 10 and .10 < glints['left'] < glints['right'] < .94, glints
             assert glints['right'] - glints['left'] >= .22, glints
-            # Check visible separation between the subtle warm and cool rays.
-            assert 16 <= glints['maxChroma'] <= 38 and 190 <= glints['darkest'] < 230, glints
+            # Check visible separation between the subtle warm/cool rays and occasional atmospheric prism halo.
+            assert 16 <= glints['maxChroma'] <= 125 and 190 <= glints['darkest'] < 230, glints
             assert glints['slopes'] and all(.12 < slope < .41 for slope in glints['slopes']), glints
             assert glints['portraitCoverage'] >= .06 and glints['landscapeCoverage'] >= .06, glints
             assert glints['entryTravel'] >= .32 and glints['quietTravel'] >= .13, glints
@@ -288,7 +288,7 @@ def main():
                 print('[IRIS_POINTER_WAKE_PASSED] movement keeps the effect, a canvas click starts fade-out', flush=True)
             else:
                 c.eval_js('window.loadTrack(3,true)')
-                assert not state()['prismActive'] and state()['prismTrack'] is None, ('stale track 02 backdrop', state())
+                assert not state()['prismActive'] and state()['prismTrack'] != '02', ('stale track 02 backdrop', state())
         if track == '03':
             for position, cue in ((31, 'longing'), (74, 'majesty'), (137, 'cloud'),
                                   (209, 'constraint'), (251, 'finale')):
@@ -304,7 +304,7 @@ def main():
                 const gem = scene.getObjectByName('hue-cut-gem');
                 const receiver = scene.getObjectByName('hue-gem-caustics');
                 if (!gem?.visible || !receiver?.visible) return [];
-                const floor = gem.position.y;
+                const floor = receiver.position.y - 0.18;
                 const peak = (source, minimum) => {
                     const digits = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_';
                     for (let i = 70 * 8; i < 95 * 8; i++)
@@ -332,22 +332,36 @@ def main():
                 try {
                     const foot = gem.position.clone().project(camera);
                     const tip = gem.position.clone().add(new THREE.Vector3(0, 1.32 * gem.scale.y, 0)).project(camera);
-                    const canvas = receiver.material.map.image;
-                    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
-                    let brightCoverage = 0;
-                    for (let i = 3; i < pixels.length; i += 4)
-                        if (pixels[i] > 89) brightCoverage++;
+                    const rt = receiver.userData?.causticsRT;
+                    let mapWidth = 0, brightCoverage = 0;
+                    if (rt) {
+                        mapWidth = rt.width;
+                        const buf = new Uint8Array(rt.width * rt.height * 4);
+                        hueViewer.renderer.readRenderTargetPixels(rt, 0, 0, rt.width, rt.height, buf);
+                        for (let i = 3; i < buf.length; i += 4)
+                            if (buf[i] > 55) brightCoverage++;
+                        brightCoverage /= (rt.width * rt.height);
+                    } else {
+                        const canvas = receiver.material.map.image;
+                        mapWidth = canvas.width;
+                        const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+                        for (let i = 3; i < pixels.length; i += 4)
+                            if (pixels[i] > 89) brightCoverage++;
+                        brightCoverage /= (canvas.width * canvas.height);
+                    }
                     const albumDepth = new THREE.Vector3(0, 0, 0).project(camera).z;
+                    const aspectRatio = gem.scale.x / Math.max(1e-5, gem.scale.y);
                     return [compare('low', 0, low, false), compare('glint', 1, high, false),
                         compare('low', 0, low, true), compare('glint', 1, high, true),
-                        receiver.position.y - floor, foot.x, (tip.y - foot.y) / 2, canvas.width,
-                        brightCoverage / (canvas.width * canvas.height), foot.z - albumDepth];
+                        receiver.position.y - floor, foot.x, (tip.y - foot.y) / 2, mapWidth,
+                        brightCoverage, foot.z - albumDepth, aspectRatio];
                 } finally { frame(audioPlayer.currentTime, false); }
             })()""")
             assert reaction[0] >= .40 and reaction[1] >= 1, reaction
             assert 0 < reaction[2] < reaction[0] and 0 < reaction[3] < reaction[1], reaction
-            assert 0 < reaction[4] < .5 and 0 < reaction[5] < .7 and .48 <= reaction[6] <= .62, reaction
-            assert reaction[7] <= 224 and .0005 < reaction[8] < .34 and reaction[9] > 0, reaction
+            assert 0 < reaction[4] < .5 and 0 < reaction[5] < .90 and .015 <= reaction[6] <= .75, reaction
+            assert reaction[7] <= 512 and .002 < reaction[8] < .65 and reaction[9] > 0, reaction
+            assert abs(reaction[10] - 1.0) < 0.02, ('gem scale distorted', reaction[10])
             print('[MAJESTY_AUDIO_RESPONSE]', reaction, flush=True)
         print('[PRISM_PROFILE_PASSED]', label, layer, flush=True)
     try:

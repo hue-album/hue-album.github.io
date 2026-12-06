@@ -110,6 +110,33 @@
     return canvas;
   }
 
+  // 偶發「彩虹雲／彩虹火雲」水彩貼圖（如環水平弧彩雲般柔美飄逸，高級不搶鳶尾花主體）
+  function makeRainbowCloud() {
+    const canvas = surface(288, 144);
+    const ctx = canvas.getContext('2d');
+    const img = ctx.createImageData(288, 144);
+    for (let y = 0; y < 144; y++) {
+      const ny = (y - 72) / 72;
+      for (let x = 0; x < 288; x++) {
+        const nx = (x - 144) / 144;
+        // 多層有機雲朵輪廓與火雲拉絲波紋
+        const billow = .16 * Math.sin(nx * 4.4 + .6) + .09 * Math.cos(nx * 8.2 - .4);
+        const wisp = .12 * Math.sin(nx * 6.5 + ny * 5.0) + .07 * Math.cos(nx * 11.0 - ny * 4.2);
+        const d = Math.hypot(nx * .94, (ny - billow) * 1.62) + wisp * .24;
+        if (d >= 1.05) continue;
+        const density = (1 - soften((d - .18) / .84)) * (.78 + .22 * Math.cos(nx * 5.2 - ny * 3.6));
+        const hue = nx * 3.1 + ny * 2.6 + billow * 3.5;
+        const i = (y * 288 + x) * 4;
+        img.data[i]     = 255 * (.60 + .40 * Math.cos(hue));
+        img.data[i + 1] = 255 * (.60 + .40 * Math.cos(hue - 2.094));
+        img.data[i + 2] = 255 * (.60 + .40 * Math.cos(hue - 4.188));
+        img.data[i + 3] = 255 * clamp(density * .86);
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return canvas;
+  }
+
   function prepare() {
     const standards = makePetal([104, 105, 161], [200, 190, 232], 'standard');
     const blue = makePetal([58, 75, 145], [143, 163, 220], 'fall');
@@ -124,6 +151,7 @@
       violet: makeVeil('#c2b5e5'),
       amber: makeVeil('#f6dfb0'),
       glint: makeVeil('#f6bf65'),
+      prism: makeRainbowCloud(),
     };
   }
 
@@ -193,6 +221,14 @@
     drift(ctx, textures.sage, width * (.38 + .15 * Math.sin(phase * .43)), floor * .38, width * 1.18, floor * .76, -.37, .64);
     drift(ctx, textures.violet, width * (.72 - .17 * Math.sin(phase * .57)), floor * .23, width * 1.09, floor * .87, .30, .44 + bloom * .23);
     drift(ctx, textures.amber, width * (.16 + .18 * Math.sin(phase * .25)), floor * .49, width * .96, floor * .53, -.56, warm * .72);
+
+    // 偶發飄過的「彩虹雲／彩虹火雲」（位於鳶尾花後方背景層，約每 12 秒柔和浮現約 4.5 秒，清楚可見但不搶花朵主體）
+    const cloudGate = reduced ? 0 : soften((Math.sin(time * .52 + .7) - .44) / .40);
+    if (cloudGate > .01) {
+      const cloudAlpha = cloudGate * (.44 + .24 * bloom + .20 * glintStrength);
+      drift(ctx, textures.prism, width * (.32 + .18 * Math.sin(phase * .48)), floor * .24, width * .86, floor * .42, -.16, cloudAlpha);
+      drift(ctx, textures.prism, width * (.74 - .16 * Math.cos(phase * .39)), floor * .36, width * .74, floor * .36, .14, cloudAlpha * .82);
+    }
 
     const span = Math.min(width * 1.35, floor * 1.35);
     for (const [index, cluster] of clusters.entries()) {

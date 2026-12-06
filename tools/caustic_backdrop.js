@@ -186,6 +186,30 @@ const HUE_MORE_MELODY =
     return canvas;
   }
 
+  // 偶發日暈七彩稜鏡光柱貼圖（清晰可見但柔霧高級的大氣光譜色散）
+  function makePrismShaft(width = 224, height = 84) {
+    const canvas = buffer(width, height);
+    const ctx = canvas.getContext('2d');
+    const image = ctx.createImageData(canvas.width, canvas.height);
+    for (let x = 0; x < canvas.width; x++) {
+      const along = x / (canvas.width - 1);
+      const taper = soften(along / .08) * (1 - soften((along - .26) / .74));
+      const spread = .14 + .32 * along;
+      for (let y = 0; y < canvas.height; y++) {
+        const across = 2 * y / (canvas.height - 1) - 1;
+        const env = bell(across / (spread * 1.48)) * (1 - soften((Math.abs(across) - .80) / .20));
+        const hue = across * 4.2 + along * 2.0;
+        const i = (y * canvas.width + x) * 4;
+        image.data[i]     = 255 * (.62 + .38 * Math.cos(hue));
+        image.data[i + 1] = 255 * (.62 + .38 * Math.cos(hue - 2.094));
+        image.data[i + 2] = 255 * (.62 + .38 * Math.cos(hue - 4.188));
+        image.data[i + 3] = 255 * clamp(env * taper * .90);
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+    return canvas;
+  }
+
   function makeCloud() {
     const canvas = buffer(192, 80);
     const ctx = canvas.getContext('2d');
@@ -353,6 +377,7 @@ const HUE_MORE_MELODY =
   window.__drawHueCaustic = function (ctx, width, height, time, _bass, reduced) {
     textures ??= {
       shaft: makeShaft(), accent: makeShaft(160, 64, true), cloudRay: makeShaft(144, 56),
+      prism: makePrismShaft(),
       cloud: makeCloud(), mist: fog('cecece'), shadow: fog('92949a'),
       glow: fog('ffffff'), glint: fog('fff8e9', 96)
     };
@@ -411,6 +436,12 @@ const HUE_MORE_MELODY =
       ctx.rotate(angle);
       ctx.globalAlpha = strength * presence * transmission * clamp(.18 + opening * .20 + wave * .51 + pulse * .32);
       ctx.drawImage(textures.shaft, 0, -shaftWidth / 2, shaftLength, shaftWidth);
+      // 偶發雲隙日暈七彩折射（約每 12.5 秒在主光束柔和綻放約 4 秒再淡回純白日光，清晰但高級不搶主體）
+      const prismGate = reduced ? 0 : soften((Math.sin(time * .50 - .2) - .48) / .38) * soften((opening - .28) / .34);
+      if (prismGate > .01 && rayIndex < 2) {
+        ctx.globalAlpha = strength * presence * transmission * prismGate * (.56 + .28 * wave + .22 * pulse);
+        ctx.drawImage(textures.prism, 0, -shaftWidth * .68, shaftLength, shaftWidth * 1.36);
+      }
       if (!reduced && rayIndex < 2) {
         const travel = lightTravelAt(time - delay);
         if (travel) {

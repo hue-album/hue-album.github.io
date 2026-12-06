@@ -12,13 +12,13 @@
       </svg>
     </button>
     <div id="hueVolumePanel" hidden>
-      <input id="playerVolumeSlider" type="range" min="0" max="100" value="100" aria-label="音量" aria-orientation="vertical" aria-valuetext="100%">
+      <input id="playerVolumeSlider" type="range" min="0" max="100" value="70" aria-label="音量" aria-orientation="vertical" aria-valuetext="70%">
     </div>`;
   progress.appendChild(control);
   const style = document.createElement('style');
   style.textContent = `
     #hueVolumeControl {--volume-height:clamp(112px,24vh,164px);--volume-target:44px;
-      --volume-slider-height:calc(var(--volume-height) - 36px);--volume-level:1;--volume-color:#e40012}
+      --volume-slider-height:calc(var(--volume-height) - 36px);--volume-level:0.7;--volume-color:#e40012}
     #btnPlayerVolume[aria-expanded=true] {color:#0f172a}
     .hue-volume-glass {transition:height .28s cubic-bezier(.22,1,.36,1)}
     #hueVolumeControl:has(#btnPlayerVolume[aria-expanded=true]) .hue-volume-glass {height:var(--volume-height)}
@@ -45,6 +45,23 @@
   const soundIcon = button.querySelector('[data-sound]');
   const muteIcon = button.querySelector('[data-mute]');
   let lastAudiblePercent = Number(slider.value);
+  let autoCloseTimer = null;
+  const AUTO_CLOSE_MS = 5000;
+  function clearAutoClose() {
+    if (autoCloseTimer) {
+      clearTimeout(autoCloseTimer);
+      autoCloseTimer = null;
+    }
+  }
+  function armAutoClose() {
+    clearAutoClose();
+    if (!panel.hidden) {
+      autoCloseTimer = setTimeout(() => {
+        autoCloseTimer = null;
+        if (!panel.hidden) setOpen(false);
+      }, AUTO_CLOSE_MS);
+    }
+  }
   function syncColor(track) {
     control.style.setProperty('--volume-color', track?.color || '#e40012');
   }
@@ -54,6 +71,8 @@
     panel.hidden = !open;
     button.setAttribute('aria-expanded', String(open));
     syncButtonLabel();
+    if (open) armAutoClose();
+    else clearAutoClose();
   }
   function syncButtonLabel() {
     button.setAttribute('aria-label', panel.hidden ? '音量' : slider.value === '0' ? '恢復音量' : '靜音');
@@ -62,7 +81,7 @@
     const percent = Number(slider.value);
     const level = percent / 100;
     if (percent > 0) lastAudiblePercent = percent;
-    window.__hueSetVolume(level);
+    window.__hueSetVolume?.(level);
     slider.setAttribute('aria-valuetext', `${percent}%`);
     control.style.setProperty('--volume-level', level);
     control.toggleAttribute('data-empty', level === 0);
@@ -70,6 +89,8 @@
     muteIcon.toggleAttribute('hidden', level !== 0);
     syncButtonLabel();
   }
+  // 預設音量設為 70%
+  applyVolume();
   button.addEventListener('click', () => {
     if (panel.hidden) {
       setOpen(true);
@@ -78,9 +99,18 @@
     } else {
       slider.value = slider.value === '0' ? lastAudiblePercent : 0;
       applyVolume();
+      armAutoClose();
     }
   });
-  slider.addEventListener('input', applyVolume);
+  slider.addEventListener('input', () => {
+    applyVolume();
+    armAutoClose();
+  });
+  ['pointerdown', 'change', 'keydown', 'wheel'].forEach(ev => {
+    control.addEventListener(ev, () => {
+      if (!panel.hidden) armAutoClose();
+    }, {passive: true});
+  });
   document.addEventListener('pointerdown', e => {
     if (!panel.hidden && !control.contains(e.target)) setOpen(false);
   });

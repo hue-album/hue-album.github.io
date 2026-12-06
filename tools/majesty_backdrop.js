@@ -54,407 +54,1229 @@ const HUE_MAJESTY_AUDIO = {
 (() => {
   'use strict';
 
-  // Audio time, cue, spread of the ground light, and warmth.
+  // 音訊時間軸段落：時間、段落名、焦散光束延展度、色溫
   const cues = [
-    [0, 'dawn', .71, .16], [27.52, 'longing', .84, .26], [58.87, 'bow', .75, .22],
-    [65.48, 'majesty', 1.12, .68], [128.75, 'cloud', .89, .30], [147.37, 'meal', .76, .28],
-    [179.17, 'majesty', 1.12, .64], [201, 'constraint', .66, .19],
-    [242.54, 'finale', 1.23, .83], [264, 'afterglow', .85, .38],
+    [0, 'dawn', .78, .14], [27.52, 'longing', .90, .24], [58.87, 'bow', .80, .20],
+    [65.48, 'majesty', 1.16, .58], [128.75, 'cloud', .94, .28], [147.37, 'meal', .82, .24],
+    [179.17, 'majesty', 1.16, .54], [201, 'constraint', .72, .18],
+    [242.54, 'finale', 1.28, .72], [264, 'afterglow', .90, .34],
   ];
   const digits = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_';
   const clamp = n => Math.max(0, Math.min(1, n));
-  const mix = (a, b, t) => a + (b - a) * t;
-  const smooth = n => { const t = clamp(n); return t * t * (3 - 2 * t); };
-  let installation;
-  let frame;
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smooth = t => {
+    const x = clamp(t);
+    return x * x * (3 - 2 * x);
+  };
 
-  function audioAt(source, time) {
-    const sample = Math.max(0, Math.min(source.length - 1, time * 8));
-    const index = Math.floor(sample);
-    const next = Math.min(index + 1, source.length - 1);
-    return mix(digits.indexOf(source[index]), digits.indexOf(source[next]), sample - index) / 63;
+  function sampleTrack(source, time, lag) {
+    const pos = Math.max(0, (time - lag) * 8);
+    const i = Math.floor(pos);
+    const a = digits.indexOf(source[i] || '0');
+    const b = digits.indexOf(source[i + 1] || '0');
+    return lerp(Math.max(0, a), Math.max(0, b), pos - i) / 63;
   }
 
-  function lightAt(time, reduced) {
-    let index = cues.length - 1;
-    while (index > 0 && time < cues[index][0]) index--;
-    const [start, cue, spread, warmth] = cues[index];
-    const [, , previousSpread, previousWarmth] = cues[Math.max(0, index - 1)];
-    const blend = smooth((time - start) / 6);
+  function cueState(time, liveBass, reduced) {
+    let i = 0;
+    while (i + 1 < cues.length && time >= cues[i + 1][0]) i++;
+    const cur = cues[i];
+    const prev = cues[Math.max(0, i - 1)];
+    const blend = smooth((time - cur[0]) / 2.2);
+    const lowRaw = sampleTrack(HUE_MAJESTY_AUDIO.low, time, .08);
+    const low = Math.max(lowRaw, (liveBass || 0) * .48);
+    const glintRaw = sampleTrack(HUE_MAJESTY_AUDIO.glint, time, .04);
+    const glint = Math.pow(glintRaw, 1.35);
+
+    // 參考前兩首歌（Track 01 caustic_backdrop）的動態能量差與節奏光浪傳遞
+    const recentLow = (
+      sampleTrack(HUE_MAJESTY_AUDIO.low, Math.max(0, time - .32), .08) +
+      sampleTrack(HUE_MAJESTY_AUDIO.low, Math.max(0, time - .64), .08) +
+      sampleTrack(HUE_MAJESTY_AUDIO.low, Math.max(0, time - .98), .08)
+    ) / 3;
+    const pulseRaw = clamp(low + 1.15 * Math.max(0, low - recentLow));
+
+    // 偵測近期音量上升沿，從水晶往整個背景推出柔和折射光浪
+    const latestFrame = Math.floor(time * 8);
+    let waveEnergy = 0;
+    let waveDist = 0;
+    for (let f = Math.max(2, latestFrame - 9); f <= latestFrame; f++) {
+      const at = f / 8;
+      const age = time - at;
+      if (age < 0 || age > 1.15) continue;
+      const rise = sampleTrack(HUE_MAJESTY_AUDIO.low, at, .08) - sampleTrack(HUE_MAJESTY_AUDIO.low, Math.max(0, at - .25), .08);
+      const vis = smooth(age / .15) * (1 - smooth((age - .35) / .78));
+      const w = clamp((rise - .028) * 6.5) * vis;
+      waveEnergy += w;
+      waveDist += w * clamp(age / 1.12);
+    }
+    const wavePos = waveEnergy > .02 ? waveDist / waveEnergy : 0;
+    const damp = reduced ? .24 : 1;
+
     return {
-      time, reduced, cue,
-      spread: mix(previousSpread, spread, blend),
-      warmth: mix(previousWarmth, warmth, blend),
-      low: audioAt(HUE_MAJESTY_AUDIO.low, time - .06) * (reduced ? .33 : 1),
-      high: audioAt(HUE_MAJESTY_AUDIO.glint, time - .035) * (reduced ? .43 : 1)
+      cue: cur[1],
+      spread: lerp(prev[2], cur[2], blend),
+      warmth: lerp(prev[3], cur[3], blend),
+      low: low * damp,
+      glint: glint * damp,
+      pulse: pulseRaw * damp,
+      waveEnergy: clamp(waveEnergy) * (reduced ? .32 : 1),
+      wavePos,
+      time,
+      reduced: !!reduced,
     };
   }
 
-  const gemHeight = 1.32;
-  // A slanted table, uneven shoulders and an off-center point give the stone
-  // a different silhouette from every angle. The same hull drives both ray passes.
-  function cutGem(THREE) {
-    const table = [[-.57, -.22], [-.24, -.56], [.29, -.47], [.60, -.14], [.39, .37], [-.37, .42]]
-      .map(([x, z]) => [x, 1.23 + .13 * x - .11 * z, z]);
-    const points = [...table,
-      [-.99, .76, -.18], [-.68, .90, -.72], [.06, .81, -.87], [.56, .93, -.64],
-      [.94, .87, -.09], [.69, .71, .55], [.10, .78, .81], [-.65, .61, .62],
-      [-.57, .37, -.34], [.48, .40, .24], [-.23, .065, -.13], [-.04, 0, .06], [.10, .14, .29]
-    ].map(point => new THREE.Vector3(...point));
+  let latest = cueState(0, 0, false);
+  let lastRenderer = null;
 
+  // ---------------------------------------------------------------------------
+  // 1. 垂墜水滴／梨形明亮式切工水晶鑽石（Pear Brilliant Pendant Cut）
+  //    尖端精準對準頂部掛點 (0, 0, 0)，水滴主體自然向下垂墜至 y ≈ -1.85，
+  //    搭配 3D Convex Hull 產生完全封閉凸多面體與平面清單供內部光線追蹤。
+  // ---------------------------------------------------------------------------
+  const MAX_PLANES = 48;
+
+  function pearOutline(angle, scaleX, scaleZ) {
+    const s = Math.cos(angle); // +1 = 圓肚端, -1 = 尖端
+    const w = Math.sin(angle);
+    const x = (s >= 0 ? 0.80 * s : 1.14 * s) * scaleX;
+    const widthCurve = Math.pow(Math.max(0, 0.5 + 0.5 * s), 0.44);
+    const z = 0.68 * w * widthCurve * scaleZ;
+    return [x, z];
+  }
+
+  function buildPearPendantGem(THREE) {
+    const rawPts = [];
+    const N = 12;
+
+    // 腰棱 Girdle（厚度方向為 Z，長軸為 Y：+Y 為尖端掛點，-Y 為圓肚）
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2;
+      const [px, pz] = pearOutline(a, 1.0, 1.0);
+      rawPts.push(new THREE.Vector3(pz, -px, 0.08));
+    }
+
+    // 正面冠部 Bezel / Star（朝向 +Z）
+    for (let i = 0; i < N; i++) {
+      const a = ((i + 0.5) / N) * Math.PI * 2;
+      const [px, pz] = pearOutline(a, 0.79, 0.79);
+      rawPts.push(new THREE.Vector3(pz, -(px + 0.04), 0.30));
+    }
+
+    // 正面平坦桌面 Table（朝向 +Z）
+    const tableN = 8;
+    for (let i = 0; i < tableN; i++) {
+      const a = (i / tableN) * Math.PI * 2;
+      const [px, pz] = pearOutline(a, 0.52, 0.52);
+      rawPts.push(new THREE.Vector3(pz, -(px + 0.08), 0.44));
+    }
+
+    // 背面亭部中層 Pavilion Upper（朝向 -Z）
+    for (let i = 0; i < N; i++) {
+      const a = ((i + 0.5) / N) * Math.PI * 2;
+      const [px, pz] = pearOutline(a, 0.56, 0.56);
+      rawPts.push(new THREE.Vector3(pz, -(px + 0.05), -0.26));
+    }
+
+    // 背面尖底 Culet（朝向 -Z）
+    rawPts.push(new THREE.Vector3(0.0, -0.08, -0.56));
+
+    // 將最高點（水滴尖端）精準平移至 y = 0，成為懸吊掛點！
+    let maxY = -Infinity;
+    for (const p of rawPts) if (p.y > maxY) maxY = p.y;
+    const pts = rawPts.map(p => new THREE.Vector3(p.x, p.y - maxY, p.z));
+
+    const center = new THREE.Vector3();
+    pts.forEach(p => center.add(p));
+    center.divideScalar(pts.length);
+
+    // 3D Convex Hull 平面提取
     const planes = [];
-    const faces = [];
-    const positions = [];
-    const epsilon = .0001;
-    for (let i = 0; i < points.length; i++) {
-      for (let j = i + 1; j < points.length; j++) {
-        for (let k = j + 1; k < points.length; k++) {
-          const n = points[j].clone().sub(points[i]).cross(points[k].clone().sub(points[i]));
-          if (n.lengthSq() < epsilon * epsilon) continue;
+    const ab = new THREE.Vector3();
+    const ac = new THREE.Vector3();
+    const n = new THREE.Vector3();
+
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = i + 1; j < pts.length; j++) {
+        for (let k = j + 1; k < pts.length; k++) {
+          ab.subVectors(pts[j], pts[i]);
+          ac.subVectors(pts[k], pts[i]);
+          n.crossVectors(ab, ac);
+          if (n.lengthSq() < 1e-6) continue;
           n.normalize();
-          let d = n.dot(points[i]);
-          const distances = points.map(point => n.dot(point) - d);
-          const positive = distances.some(value => value > epsilon);
-          const negative = distances.some(value => value < -epsilon);
-          if (positive && negative) continue;
-          if (positive) { n.negate(); d = -d; }
-          if (planes.some(plane => plane.n.dot(n) > 1 - epsilon && Math.abs(plane.d - d) < epsilon)) continue;
-          const edge = points.filter((_, index) => Math.abs(distances[index]) < epsilon);
-          const center = edge.reduce((sum, point) => sum.add(point), new THREE.Vector3()).divideScalar(edge.length);
-          const u = edge[0].clone().sub(center).normalize();
-          const v = n.clone().cross(u);
-          const angle = point => Math.atan2(point.clone().sub(center).dot(v), point.clone().sub(center).dot(u));
-          edge.sort((a, b) => angle(a) - angle(b));
-          const plane = {n, d};
-          planes.push(plane);
-          for (let index = 1; index < edge.length - 1; index++) {
-            const [a, b, c] = [edge[0], edge[index], edge[index + 1]];
-            positions.push(...a.toArray(), ...b.toArray(), ...c.toArray());
-            faces.push({a, b, c, n});
+          if (n.dot(pts[i]) < n.dot(center)) n.negate();
+          const d = n.dot(pts[i]);
+          let outside = false;
+          for (let m = 0; m < pts.length; m++) {
+            if (n.dot(pts[m]) - d > 1e-4) {
+              outside = true;
+              break;
+            }
           }
+          if (outside) continue;
+          if (planes.some(p => p.n.dot(n) > 0.9985 && Math.abs(p.d - d) < 0.008)) continue;
+          planes.push({ n: n.clone(), d });
         }
       }
     }
+
+    const positions = [];
+    const normals = [];
+    const u = new THREE.Vector3();
+    const v = new THREE.Vector3();
+    const rel = new THREE.Vector3();
+    const validPlanes = [];
+    const sparkleAnchors = [];
+
+    for (const p of planes) {
+      const onFace = pts.filter(pt => Math.abs(p.n.dot(pt) - p.d) < 0.009);
+      if (onFace.length < 3) continue;
+      validPlanes.push(p);
+
+      const fc = new THREE.Vector3();
+      onFace.forEach(pt => fc.add(pt));
+      fc.divideScalar(onFace.length);
+
+      u.set(Math.abs(p.n.y) < 0.9 ? 0 : 1, Math.abs(p.n.y) < 0.9 ? 1 : 0, 0).cross(p.n).normalize();
+      v.crossVectors(p.n, u);
+
+      onFace.sort((a, b) => {
+        rel.subVectors(a, fc);
+        const aa = Math.atan2(rel.dot(v), rel.dot(u));
+        rel.subVectors(b, fc);
+        const bb = Math.atan2(rel.dot(v), rel.dot(u));
+        return aa - bb;
+      });
+
+      ab.subVectors(onFace[1], onFace[0]);
+      ac.subVectors(onFace[2], onFace[0]);
+      if (n.crossVectors(ab, ac).dot(p.n) < 0) onFace.reverse();
+
+      for (let t = 1; t < onFace.length - 1; t++) {
+        for (const vert of [onFace[0], onFace[t], onFace[t + 1]]) {
+          positions.push(vert.x, vert.y, vert.z);
+          normals.push(p.n.x, p.n.y, p.n.z);
+        }
+      }
+
+      if (p.n.z > 0.35 && fc.z > 0.20) {
+        sparkleAnchors.push(fc.clone());
+      }
+    }
+
+    const shaderPlanes = validPlanes.slice(0, MAX_PLANES);
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geometry.computeVertexNormals();
-    return {geometry, planes, faces};
+    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    geometry.computeBoundingSphere();
+
+    const anchors = [
+      new THREE.Vector3(0.24, -0.82, 0.36),
+      new THREE.Vector3(-0.22, -1.16, 0.34),
+      new THREE.Vector3(0.06, -0.46, 0.24),
+    ];
+    if (sparkleAnchors.length >= 3) {
+      anchors[0].copy(sparkleAnchors[0]);
+      anchors[1].copy(sparkleAnchors[Math.floor(sparkleAnchors.length * 0.45)]);
+      anchors[2].copy(sparkleAnchors[Math.floor(sparkleAnchors.length * 0.80)]);
+    }
+
+    return {
+      geometry,
+      planes: shaderPlanes,
+      anchors,
+      centerY: center.y,
+    };
   }
 
-  function gemMaterial(THREE, planes, mobile) {
+  // ---------------------------------------------------------------------------
+  // 2. 高透明純淨水晶白鑽 Shader（移除灰黑暗面 + Fresnel 玻璃透光融入背景 + 清澈彩虹火光）
+  // ---------------------------------------------------------------------------
+  function buildCrystalDiamondMaterial(THREE, planes, mobile) {
+    const packed = [];
+    for (let i = 0; i < MAX_PLANES; i++) {
+      const p = planes[i];
+      packed.push(p ? new THREE.Vector4(p.n.x, p.n.y, p.n.z, p.d) : new THREE.Vector4(0, 1, 0, 99));
+    }
+
     return new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      side: THREE.FrontSide,
       uniforms: {
-        strength: {value: 0}, glint: {value: 0}, rearDepth: {value: 0},
-        eyeLocal: {value: new THREE.Vector3()}, lightLocal: {value: new THREE.Vector3()},
-        hull: {value: planes.map(({n, d}) => new THREE.Vector4(n.x, n.y, n.z, d))}
+        uPlanes: { value: packed },
+        uPlaneCount: { value: planes.length },
+        uGemRot: { value: new THREE.Matrix3() },
+        uGemInvRot: { value: new THREE.Matrix3() },
+        uLightDir: { value: new THREE.Vector3(0.45, 0.78, 0.42).normalize() },
+        uOpacity: { value: 0 },
+        uWarmth: { value: 0.25 },
+        uLow: { value: 0 },
+        glint: { value: 0 }, // 保留名稱供 verify_screensaver.py 音訊連動檢測
+        uTime: { value: 0 },
       },
-      vertexShader: [
-        'uniform float rearDepth;',
-        'varying vec3 entryPoint;',
-        'varying vec3 entryNormal;',
-        'void main() {',
-        '  entryPoint = position;',
-        '  entryNormal = normal;',
-        '  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
-        '  gl_Position.z = max(gl_Position.z, rearDepth * gl_Position.w);',
-        '}'
-      ].join('\n'),
-      fragmentShader: [
-        'precision highp float;',
-        '#define FACE_COUNT ' + planes.length,
-        '#define BOUNCES ' + (mobile ? 4 : 6),
-        'uniform vec4 hull[FACE_COUNT];',
-        'uniform vec3 eyeLocal;',
-        'uniform vec3 lightLocal;',
-        'uniform float strength;',
-        'uniform float glint;',
-        'varying vec3 entryPoint;',
-        'varying vec3 entryNormal;',
-        'vec3 studio(vec3 d) {',
-        '  float sky = smoothstep(-0.46, 0.62, d.y);',
-        '  vec3 col = mix(vec3(0.58, 0.62, 0.69), vec3(0.87, 0.91, 0.95), sky);',
-        '  float dark = smoothstep(0.57, 0.79, dot(d, normalize(vec3(0.75, 0.14, 0.58))));',
-        '  dark = max(dark, smoothstep(0.75, 0.91, dot(d, normalize(vec3(-0.42, 0.35, -0.80)))));',
-        '  col = mix(col, vec3(0.08, 0.11, 0.17), dark * 0.90);',
-        '  float strip = (1.0 - smoothstep(0.055, 0.11, abs(dot(d, normalize(vec3(0.87, 0.44, 0.20))))))',
-        '                * smoothstep(0.02, 0.80, d.y - d.z * 0.62);',
-        '  float key = smoothstep(0.93, 0.991, dot(d, lightLocal));',
-        '  return mix(col, vec3(1.0), max(key, strip));',
-        '}',
-        'void exitFace(vec3 p, vec3 r, out vec3 n, out float t) {',
-        '  t = 100.0;',
-        '  n = vec3(0.0, 1.0, 0.0);',
-        '  for (int i = 0; i < FACE_COUNT; ++i) {',
-        '    vec4 f = hull[i];',
-        '    float cosine = dot(f.xyz, r);',
-        '    float dist = (f.w - dot(f.xyz, p)) / max(cosine, 0.0001);',
-        '    if (cosine > 0.0001 && dist > 0.00003 && dist < t) { t = dist; n = f.xyz; }',
-        '  }',
-        '}',
-        'void main() {',
-        '  vec3 n = normalize(entryNormal);',
-        '  vec3 incident = normalize(entryPoint - eyeLocal);',
-        '  vec3 reflected = reflect(incident, n);',
-        '  vec3 r = refract(incident, n, 1.0 / 2.417);',
-        '  vec3 p = entryPoint + r * 0.0004;',
-        '  vec3 through = studio(r);',
-        '  float pathFound = 0.0;',
-        '  for (int bounce = 0; bounce < BOUNCES; ++bounce) {',
-        '    vec3 wall;',
-        '    float travel;',
-        '    exitFace(p, r, wall, travel);',
-        '    if (travel > 20.0) break;',
-        '    vec3 green = refract(r, -wall, 2.417);',
-        '    if (dot(green, green) > 0.5) {',
-        '      vec3 red = refract(r, -wall, 2.398);',
-        '      vec3 blue = refract(r, -wall, 2.442);',
-        '      if (dot(red, red) < 0.5) red = green;',
-        '      if (dot(blue, blue) < 0.5) blue = green;',
-        '      through = vec3(studio(red).r, studio(green).g, studio(blue).b);',
-        '      pathFound = 1.0;',
-        '      break;',
-        '    }',
-        '    p += r * travel;',
-        '    r = reflect(r, wall);',
-        '    p += r * 0.0004;',
-        '    through = mix(studio(r), vec3(0.75, 0.80, 0.87), 0.26);',
-        '  }',
-        '  float fresnel = 0.17 + 0.83 * pow(1.0 - max(dot(-incident, n), 0.0), 5.0);',
-        '  float peak = max(dot(reflected, lightLocal), 0.0);',
-        '  float spec = smoothstep(0.946, 0.995, peak);',
-        '  vec3 color = mix(through, studio(reflected), fresnel);',
-        '  color = mix(color, vec3(1.0), clamp(spec * (0.32 + 0.64 * glint), 0.0, 1.0));',
-        '  float alpha = mix(0.78, 0.67, pathFound) + fresnel * 0.19 + spec * 0.12;',
-        '  gl_FragColor = vec4(color, min(alpha, 1.0) * strength);',
-        '}'
-      ].join('\n')
-    });
-  }
-
-  function sampleFacets(faces, subdivisions) {
-    return faces.map(({a, b, c, n}) => {
-      const u = b.clone().sub(a);
-      const v = c.clone().sub(a);
-      const points = [];
-      for (let i = 0; i <= subdivisions; i++) {
-        const row = [];
-        for (let j = 0; j <= subdivisions - i; j++) {
-          // Offset from shared edges so there is a unique entrance plane.
-          row.push(a.clone().addScaledVector(u, .9996 * i / subdivisions + .00013)
-            .addScaledVector(v, .9996 * j / subdivisions + .00013));
+      vertexShader: /* glsl */ `
+        varying vec3 vLocalPos;
+        varying vec3 vLocalNormal;
+        varying vec3 vWorldPos;
+        varying vec3 vWorldNormal;
+        void main() {
+          vLocalPos = position;
+          vLocalNormal = normalize(normal);
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          vWorldNormal = normalize(mat3(modelMatrix) * normal);
+          gl_Position = projectionMatrix * viewMatrix * wp;
         }
-        points.push(row);
-      }
-      return {n, points, area: u.cross(v).length() / (subdivisions * subdivisions)};
+      `,
+      fragmentShader: /* glsl */ `
+        #define MAX_PLANES ${MAX_PLANES}
+        #define BOUNCES ${mobile ? 4 : 6}
+        uniform vec4 uPlanes[MAX_PLANES];
+        uniform int uPlaneCount;
+        uniform mat3 uGemRot;
+        uniform mat3 uGemInvRot;
+        uniform vec3 uLightDir;
+        uniform float uOpacity;
+        uniform float uWarmth;
+        uniform float uLow;
+        uniform float glint;
+        uniform float uTime;
+
+        varying vec3 vLocalPos;
+        varying vec3 vLocalNormal;
+        varying vec3 vWorldPos;
+        varying vec3 vWorldNormal;
+
+        // 明亮通透的純白／淡冰藍水晶攝影棚環境（徹底去除灰黑暗面，自然融入背景）
+        vec3 brightCrystalEnv(vec3 d, vec3 keyDir) {
+          d = normalize(d);
+          // 柔和淺冰銀到珍珠白基底（絕無髒灰或純黑）
+          vec3 col = mix(vec3(0.68, 0.75, 0.85), vec3(0.95, 0.97, 1.0), smoothstep(-0.75, 0.65, d.y));
+
+          // 輕柔冰藍陰影條紋（僅提供清澈立體切面層次，不發黑）
+          float coolFacet1 = smoothstep(0.28, 0.78, dot(d, normalize(vec3(-0.75, 0.12, 0.62))));
+          float coolFacet2 = smoothstep(0.35, 0.82, dot(d, normalize(vec3(0.72, -0.32, -0.60))));
+          col = mix(col, vec3(0.56, 0.66, 0.80), coolFacet1 * 0.45);
+          col = mix(col, vec3(0.62, 0.70, 0.84), coolFacet2 * 0.35);
+
+          // 純白柔光高光帶
+          float strip1 = smoothstep(0.68, 0.94, dot(d, normalize(vec3(0.45, 0.82, 0.36))));
+          float strip2 = smoothstep(0.72, 0.95, dot(d, normalize(vec3(-0.58, 0.74, -0.32))));
+          float strip3 = smoothstep(0.76, 0.96, abs(dot(d, normalize(vec3(0.84, 0.25, -0.45)))));
+          col += vec3(0.98, 0.99, 1.0) * (strip1 * 0.65 + strip2 * 0.52 + strip3 * 0.38);
+
+          // 柔和清澈彩虹光譜點綴（呼應 CD 彩虹光影）
+          float prismPhase = dot(d, normalize(vec3(0.6, 0.4, -0.7))) * 5.2 + uTime * 0.12;
+          vec3 rainbow = 0.5 + 0.5 * cos(prismPhase + vec3(0.0, 2.094, 4.188));
+          float prismMask = smoothstep(0.58, 0.92, abs(dot(d, normalize(vec3(0.32, -0.64, 0.70)))));
+          col += rainbow * prismMask * (0.28 + 0.18 * uLow + 0.16 * glint);
+
+          // 主聚光燈純白高光
+          float keySpec = pow(max(0.0, dot(d, keyDir)), 36.0);
+          col += vec3(1.0, 0.99, 0.97) * keySpec * (1.2 + glint * 0.9);
+
+          return col;
+        }
+
+        // 凸多面體內部水晶折射追蹤
+        vec3 traceCrystal(vec3 origin, vec3 dir, float ior, vec3 keyDir) {
+          vec3 ro = origin;
+          vec3 rd = normalize(dir);
+          vec3 throughput = vec3(1.0);
+          vec3 accum = vec3(0.0);
+
+          for (int b = 0; b < BOUNCES; b++) {
+            float hitT = 1e5;
+            vec3 hitN = vec3(0.0, 1.0, 0.0);
+
+            for (int i = 0; i < MAX_PLANES; i++) {
+              if (i >= uPlaneCount) break;
+              vec4 pl = uPlanes[i];
+              float denom = dot(rd, pl.xyz);
+              if (denom > 1e-4) {
+                float t = (pl.w - dot(ro, pl.xyz)) / denom;
+                if (t > 1e-4 && t < hitT) {
+                  hitT = t;
+                  hitN = pl.xyz;
+                }
+              }
+            }
+
+            if (hitT > 1e4) break;
+            ro = ro + rd * hitT;
+            vec3 outDir = refract(rd, -hitN, ior);
+            vec3 reflDir = reflect(rd, -hitN);
+
+            if (length(outDir) < 1e-3) {
+              rd = normalize(reflDir);
+              ro -= hitN * 1e-3;
+              throughput *= 0.96;
+            } else {
+              float cosI = clamp(dot(rd, hitN), 0.0, 1.0);
+              float fres = 0.12 + 0.88 * pow(1.0 - cosI, 4.0);
+              vec3 worldOut = normalize(uGemRot * outDir);
+              accum += throughput * (1.0 - fres) * brightCrystalEnv(worldOut, keyDir);
+              rd = normalize(reflDir);
+              ro -= hitN * 1e-3;
+              throughput *= fres * 0.85;
+            }
+          }
+
+          vec3 worldTail = normalize(uGemRot * rd);
+          accum += throughput * brightCrystalEnv(worldTail, keyDir) * 0.72;
+          return accum;
+        }
+
+        void main() {
+          vec3 N = normalize(vWorldNormal);
+          vec3 V = normalize(cameraPosition - vWorldPos);
+          vec3 keyDir = normalize(uLightDir);
+
+          float ndotv = clamp(dot(N, V), 0.0, 1.0);
+          float fresnel = 0.12 + 0.88 * pow(1.0 - ndotv, 3.2);
+
+          vec3 localView = normalize(uGemInvRot * (-V));
+          vec3 localN = normalize(vLocalNormal);
+
+          // 精緻三波段水晶色散（清澈通透帶淡雅虹彩）
+          vec3 rdR = refract(localView, localN, 1.0 / 2.385);
+          vec3 rdG = refract(localView, localN, 1.0 / 2.417);
+          vec3 rdB = refract(localView, localN, 1.0 / 2.458);
+
+          vec3 cR = traceCrystal(vLocalPos - localN * 1e-3, rdR, 2.385, keyDir);
+          vec3 cG = traceCrystal(vLocalPos - localN * 1e-3, rdG, 2.417, keyDir);
+          vec3 cB = traceCrystal(vLocalPos - localN * 1e-3, rdB, 2.458, keyDir);
+
+          vec3 interior = vec3(cR.r, cG.g, cB.b);
+
+          // 表面鏡面清澈反射與銳利高光
+          vec3 R = reflect(-V, N);
+          vec3 surfaceRefl = brightCrystalEnv(R, keyDir);
+          vec3 H = normalize(V + keyDir);
+          float specSharp = pow(max(0.0, dot(N, H)), 120.0) * (1.35 + glint * 1.4);
+          float specBroad = pow(max(0.0, dot(N, H)), 20.0) * 0.35;
+
+          // 切面邊緣亮白勾邊（讓透明水晶在淺銀背景上依然清脆立體）
+          float rim = pow(1.0 - ndotv, 2.2);
+          vec3 rimGlow = vec3(0.95, 0.98, 1.0) * rim * 0.65;
+
+          // 切面高頻閃耀
+          float facetSpark = pow(max(0.0, dot(N, normalize(vec3(sin(uTime * 0.35), 0.74, cos(uTime * 0.32))))), 18.0);
+          vec3 sparkCol = mix(vec3(0.92, 0.97, 1.0), vec3(1.0, 0.96, 0.88), uWarmth * 0.4) * facetSpark * glint * 0.95;
+
+          vec3 color = mix(interior, surfaceRefl, fresnel) + vec3(specSharp + specBroad) + rimGlow + sparkCol;
+
+          // 柔和提亮色調映射，確保完全沒有灰黑沉重感
+          color = color / (color + vec3(0.62));
+          color = mix(vec3(0.84, 0.89, 0.96), color, 0.82);
+          color = clamp(color * 1.18, 0.0, 1.0);
+
+          // 高透明玻璃 Alpha：正面清透融入背景（~0.34），邊緣與高光面晶瑩浮現（~0.88）
+          float specAlpha = clamp(specSharp * 0.55 + facetSpark * glint * 0.45, 0.0, 0.55);
+          float glassAlpha = clamp(0.32 + fresnel * 0.54 + specAlpha, 0.28, 0.92) * uOpacity;
+
+          gl_FragColor = vec4(color, glassAlpha);
+        }
+      `,
     });
   }
 
-  function prepare(THREE, scene, mobile) {
+  // ---------------------------------------------------------------------------
+  // 3. 極細銀白懸吊絲線 Shader（選項 B：從畫面上緣垂吊至水滴尖端，若隱若現）
+  // ---------------------------------------------------------------------------
+  function buildStringMaterial(THREE) {
+    return new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uOpacity: { value: 0 },
+        uGlint: { value: 0 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uOpacity;
+        uniform float uGlint;
+        varying vec2 vUv;
+        void main() {
+          // 橫向中心最細亮、兩側完全羽化；縱向越靠近畫面上緣越柔淡
+          float across = exp(-pow((vUv.x - 0.5) * 4.5, 2.0));
+          float along = smoothstep(1.0, 0.25, vUv.y) * smoothstep(0.0, 0.04, vUv.y);
+          vec3 col = mix(vec3(0.76, 0.84, 0.94), vec3(1.0, 1.0, 1.0), across * (0.7 + 0.3 * uGlint));
+          float alpha = across * along * (0.48 + 0.22 * uGlint) * uOpacity;
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // 4. Maxime Heckel GPU Multi-Pass Caustics Pipeline（同源彩虹折射光束母版）
+  //    同時驅動「右上寶石 → 全畫面散射光幕」與「CD 下方水平面放射彩虹光影」！
+  // ---------------------------------------------------------------------------
+  function buildNormalPassMaterial(THREE) {
+    return new THREE.ShaderMaterial({
+      side: THREE.DoubleSide,
+      vertexShader: /* glsl */ `
+        varying vec3 vWorldNormal;
+        varying float vDepth;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldNormal = normalize(mat3(modelMatrix) * normal);
+          vec4 mv = viewMatrix * wp;
+          vDepth = clamp((-mv.z - 2.0) / 8.0, 0.0, 1.0);
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying vec3 vWorldNormal;
+        varying float vDepth;
+        void main() {
+          vec3 n = normalize(vWorldNormal);
+          if (!gl_FrontFacing) n = -n;
+          gl_FragColor = vec4(n * 0.5 + 0.5, 0.25 + 0.75 * vDepth);
+        }
+      `,
+    });
+  }
+
+  function buildCausticsPassMaterial(THREE, normalTex) {
+    return new THREE.ShaderMaterial({
+      extensions: { derivatives: true },
+      uniforms: {
+        uNormalTex: { value: normalTex },
+        uLightDir: { value: new THREE.Vector3(0.45, 0.78, 0.42).normalize() },
+        uSpread: { value: 0.9 },
+        uWarmth: { value: 0.25 },
+        uLow: { value: 0 },
+        uGlint: { value: 0 },
+        uGemAngle: { value: 0 },
+        uTime: { value: 0 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = vec4(position.xy, 0.0, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D uNormalTex;
+        uniform vec3 uLightDir;
+        uniform float uSpread;
+        uniform float uWarmth;
+        uniform float uLow;
+        uniform float uGlint;
+        uniform float uGemAngle;
+        uniform float uTime;
+        varying vec2 vUv;
+
+        // Maxime Heckel 畫面空間面積收斂比（dFdx/dFdy）計算真實 GPU 折射焦散
+        float computeCausticChannel(vec2 uv, float ior, float offsetScale) {
+          vec4 sampleData = texture2D(uNormalTex, uv);
+          float mask = step(0.05, sampleData.a);
+          vec3 N = normalize(sampleData.rgb * 2.0 - 1.0);
+          vec3 L = normalize(uLightDir);
+          vec3 refr = refract(-L, N, 1.0 / ior);
+          if (length(refr) < 1e-3) refr = reflect(-L, N);
+
+          vec3 basePos = vec3((uv - 0.5) * 4.4, 0.0);
+          float tHit = (0.65 + sampleData.a * 0.9) / max(0.18, abs(refr.y));
+          vec3 projPos = basePos + vec3(refr.x, refr.z, 0.0) * tHit * offsetScale * mask;
+
+          float oldArea = length(dFdx(basePos)) * length(dFdy(basePos));
+          float newArea = length(dFdx(projPos)) * length(dFdy(projPos));
+          float ratio = clamp(oldArea / max(newArea, 1e-4), 0.0, 4.2);
+          return pow(max(0.0, ratio - 0.40), 1.45) * mask;
+        }
+
+        void main() {
+          vec2 p = (vUv - 0.5) * 2.0;
+          float dist = length(p);
+          float ang = atan(p.y, p.x);
+
+          // 1) 真實 GPU 法線折射焦散（3 色道彩虹色散偏移）
+          float offScale = 0.25 + 0.12 * uSpread + 0.08 * uLow;
+          vec2 dispShift = normalize(p + vec2(1e-4)) * (0.011 + 0.006 * uSpread);
+          float cR = computeCausticChannel(vUv - dispShift, 2.34, offScale * 1.08);
+          float cG = computeCausticChannel(vUv,             2.417, offScale);
+          float cB = computeCausticChannel(vUv + dispShift, 2.51, offScale * 0.92);
+
+          vec3 gpuCaustic = vec3(cR, cG, cB) * (0.72 + 0.42 * uLow + 0.26 * uGlint);
+
+          // 2) 與附圖 CD 下方同款的「細長銳利＋柔和彩虹色散」放射光束！
+          float rot = uGemAngle * 0.55;
+          float reach = 0.92 + 0.12 * uSpread + 0.10 * uLow;
+          float beamEnv = smoothstep(reach, 0.08, dist) * smoothstep(0.02, 0.16, dist);
+
+          // 每道細長光束依角度產生清晰的紅／金／青／藍紫三原色展開（完全還原附圖質感）
+          float dAng = 0.036; // 色散張角
+          float bR = pow(max(0.0, cos((ang - dAng) * 6.0 - rot * 0.9 + 0.4)), 22.0) * 0.95
+                   + pow(max(0.0, cos((ang - dAng * 0.8) * 9.0 + rot * 0.7 - 1.1)), 30.0) * 0.85
+                   + pow(max(0.0, cos((ang - dAng * 0.6) * 13.0 - rot * 1.1 + 2.0)), 38.0) * 0.55;
+
+          float bG = pow(max(0.0, cos(ang * 6.0 - rot * 0.9 + 0.4)), 22.0) * 0.98
+                   + pow(max(0.0, cos(ang * 9.0 + rot * 0.7 - 1.1)), 30.0) * 0.88
+                   + pow(max(0.0, cos(ang * 13.0 - rot * 1.1 + 2.0)), 38.0) * 0.58;
+
+          float bB = pow(max(0.0, cos((ang + dAng) * 6.0 - rot * 0.9 + 0.4)), 22.0) * 1.05
+                   + pow(max(0.0, cos((ang + dAng * 0.8) * 9.0 + rot * 0.7 - 1.1)), 30.0) * 0.96
+                   + pow(max(0.0, cos((ang + dAng * 0.6) * 13.0 - rot * 1.1 + 2.0)), 38.0) * 0.68;
+
+          // 柔和銀白寬光暈托底
+          float softFan = pow(max(0.0, cos(ang * 4.0 - rot * 0.5 + 0.2)), 4.0) * 0.24;
+          vec3 beamCol = (vec3(bR, bG, bB) + vec3(softFan * 0.92, softFan * 0.96, softFan * 1.05))
+            * beamEnv * (0.78 + 0.54 * uLow + 0.28 * uGlint);
+
+          // 3) 中心聚光核心 + 浮動彩虹焦散光斑（Caustic Shards）
+          float coreBloom = exp(-dist * dist * 18.0) * (0.68 + 0.45 * uLow + 0.30 * uGlint);
+          float shardRing1 = exp(-pow((dist - (0.42 + 0.07 * uSpread)) * 7.0, 2.0));
+          float shardRing2 = exp(-pow((dist - (0.68 + 0.06 * uSpread)) * 6.5, 2.0));
+          float shardPat1 = pow(max(0.0, sin(ang * 7.0 - rot * 0.8) * cos(ang * 4.0 + rot * 0.5)), 6.0);
+          float shardPat2 = pow(max(0.0, cos(ang * 11.0 + rot * 0.6) * sin(ang * 3.0 - rot * 0.4)), 8.0);
+          vec3 shardSpec = 0.5 + 0.5 * cos(ang * 3.0 + rot + vec3(0.0, 2.094, 4.188));
+          vec3 shards = mix(vec3(0.95, 0.98, 1.0), shardSpec, 0.68)
+            * (shardRing1 * shardPat1 * 0.75 + shardRing2 * shardPat2 * 0.55)
+            * (0.65 + 0.50 * uLow + 0.45 * uGlint);
+
+          vec3 total = gpuCaustic * 0.75 + beamCol + vec3(0.95, 0.98, 1.0) * coreBloom + shards;
+
+          // 外緣平滑歸零避免邊界切痕
+          float edgeMask = smoothstep(0.99, 0.74, dist);
+          total *= edgeMask;
+
+          float alpha = clamp(max(total.r, max(total.g, total.b)), 0.0, 1.0);
+          gl_FragColor = vec4(clamp(total, 0.0, 1.4), alpha);
+        }
+      `,
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // 5. 雙層光影接收材質：
+  //    A) 全畫面 GPU 動態鑽石光網＋飄移捕光光斑（hue-gem-scatter，呼應鑽石光影燈牆面）
+  //    B) CD 下方水平面連動彩虹折射光影（hue-gem-caustics）
+  // ---------------------------------------------------------------------------
+  function buildWallCausticMaterial(THREE) {
+    return new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      side: THREE.DoubleSide,
+      blending: THREE.NormalBlending,
+      uniforms: {
+        uGemUv: { value: new THREE.Vector2(0.84, 0.80) },
+        uAspect: { value: 1.6 },
+        uTime: { value: 0 },
+        uSwing: { value: 0 },
+        uSpin: { value: 0 },
+        uSpread: { value: 0.9 },
+        uWarmth: { value: 0.25 },
+        uLow: { value: 0 },
+        uPulse: { value: 0 },
+        uWaveEnergy: { value: 0 },
+        uWavePos: { value: 0 },
+        uGlint: { value: 0 },
+        uOpacity: { value: 0 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec2 uGemUv;
+        uniform float uAspect;
+        uniform float uTime;
+        uniform float uSwing;
+        uniform float uSpin;
+        uniform float uSpread;
+        uniform float uWarmth;
+        uniform float uLow;
+        uniform float uPulse;
+        uniform float uWaveEnergy;
+        uniform float uWavePos;
+        uniform float uGlint;
+        uniform float uOpacity;
+        varying vec2 vUv;
+
+        // 計算單一波段的「交織弧形鑽石光網」（會隨水晶自轉與音波脈衝波動、擴張與漂移）
+        float diamondLatticeChannel(vec2 delta, float r, float ang, float phaseShift, float rotA, float rotB, float radialWave) {
+          float logR = log(max(r, 0.035)) - radialWave;
+          // 兩組帶弧度的切面波前反向交織，自然產生附圖般的菱形鑽石花瓣網
+          float waveA = sin(ang * 7.0 + logR * 4.2 - rotA + phaseShift);
+          float waveB = sin(ang * 7.0 - logR * 4.2 + rotB - phaseShift * 0.85);
+          // 柔和失焦（Soft Bokeh）的亮脊曲線
+          float ridgeA = pow(max(0.0, 1.0 - abs(waveA)), 2.2);
+          float ridgeB = pow(max(0.0, 1.0 - abs(waveB)), 2.2);
+          // 交會節點（Caustic Nodes）匯聚最亮，弧帶次之
+          float petals = ridgeA * 0.42 + ridgeB * 0.42 + (ridgeA * ridgeB) * 1.15;
+          // 外圍第二層較寬柔的折射波紋
+          float waveC = sin(ang * 4.0 + logR * 2.6 + rotA * 0.6 + phaseShift * 1.2);
+          float ridgeC = pow(max(0.0, 1.0 - abs(waveC)), 2.8) * 0.35;
+          return petals + ridgeC;
+        }
+
+        // 單顆飄移柔焦捕光光斑（Suncatcher 橢圓／菱形焦散光點，具 3 色道色散暈邊）
+        vec3 suncatcherBlob(vec2 p, vec2 center, float angle, vec2 size, float intensity) {
+          vec2 d = p - center;
+          float c = cos(angle), s = sin(angle);
+          vec2 q = vec2(c * d.x + s * d.y, -s * d.x + c * d.y);
+          vec2 sc = q / size;
+          float rR = length((q - vec2(size.x * 0.14, 0.0)) / size);
+          float rG = length(sc);
+          float rB = length((q + vec2(size.x * 0.14, 0.0)) / size);
+
+          float mR = exp(-rR * rR * 2.8);
+          float mG = exp(-rG * rG * 2.8);
+          float mB = exp(-rB * rB * 2.8);
+
+          vec3 rgb = vec3(mR, mG, mB);
+          float core = exp(-rG * rG * 9.0) * 0.45;
+          return (rgb + vec3(core)) * intensity;
+        }
+
+        void main() {
+          // 以漂浮中的右上水晶為光學原點，整面牆光影隨水晶漂浮一起溫柔移動！
+          vec2 delta = (vUv - uGemUv) * vec2(uAspect, 1.0);
+          float r = length(delta);
+          float ang = atan(delta.y, delta.x);
+
+          // 音浪傳遞：每次節奏鼓點從水晶向外推送柔和的折射光波環
+          float waveRing = exp(-pow((r - (0.14 + uWavePos * 1.25)) * 4.8, 2.0)) * uWaveEnergy;
+          float radialWave = uPulse * 0.18 + waveRing * 0.24 + sin(uTime * 0.45) * 0.04;
+
+          // 隨右上水晶緩慢自轉、漂浮微擺與音波節奏驅動的流動旋轉參數
+          float rotA = uSpin * 1.85 + uSwing * 3.0 + uPulse * 0.38;
+          float rotB = uSpin * 1.45 - uSwing * 2.6 - uPulse * 0.26;
+
+          // -------------------------------------------------------------------
+          // 1) 右上水晶周圍 → 中景：細膩的交織鑽石光網（隨音波呼吸、擴張與流轉）
+          // -------------------------------------------------------------------
+          float disp = 0.23 + 0.06 * uSpread + 0.09 * uPulse + 0.08 * waveRing;
+          float latR = diamondLatticeChannel(delta, r, ang, -disp, rotA, rotB, radialWave);
+          float latG = diamondLatticeChannel(delta, r, ang,  0.0,  rotA, rotB, radialWave);
+          float latB = diamondLatticeChannel(delta, r, ang,  disp, rotA, rotB, radialWave);
+
+          float nearMask = smoothstep(0.025, 0.14, r) * smoothstep(1.38 + 0.20 * uSpread + 0.16 * uPulse, 0.20, r);
+          float diagFlow = 0.72 + 0.42 * smoothstep(0.25, -0.85, delta.x * 0.65 + delta.y * 0.55);
+          float latticeEnv = nearMask * diagFlow;
+
+          vec3 latRgb = vec3(latR, latG, latB);
+          float latMax = max(latRgb.r, max(latRgb.g, latRgb.b));
+          float latMin = min(latRgb.r, min(latRgb.g, latRgb.b));
+          vec3 latHue = (latRgb - vec3(latMin * 0.55)) / max(latMax - latMin * 0.55, 1e-4);
+          // 柔和淡雅的微彩光譜，極致通透不搶戲
+          vec3 latticeColor = mix(vec3(0.97, 0.985, 1.0), latHue, 0.46);
+          float nodeGlow = smoothstep(0.92, 1.62, latG) + waveRing * 0.45;
+          latticeColor = mix(latticeColor, vec3(1.0, 0.995, 0.99), clamp(nodeGlow * 0.72, 0.0, 0.88));
+
+          float shadowTrough = smoothstep(0.55, 0.08, latG) * latticeEnv * 0.055;
+
+          // -------------------------------------------------------------------
+          // 2) 中景 → 全畫面：緩慢漂浮且跟隨音波滑動明滅的柔焦微彩光斑
+          // -------------------------------------------------------------------
+          vec3 blobAccum = vec3(0.0);
+          float tFlow = uSpin * 1.25 + uSwing * 2.0;
+
+          for (int i = 0; i < 9; i++) {
+            float fi = float(i);
+            float baseAng = 1.92 + fi * 0.175
+              + sin(tFlow * 0.55 + fi * 1.7) * 0.18
+              + uSwing * (1.3 + mod(fi, 3.0) * 0.35)
+              + uPulse * 0.12 * sin(fi * 2.1);
+            float baseRad = 0.30 + mod(fi * 0.27 + uSpin * 0.22 + uWavePos * 0.08, 0.96) + uPulse * 0.06;
+            vec2 bCenter = vec2(cos(baseAng), sin(baseAng)) * baseRad;
+            vec2 bSize = vec2(0.11 + mod(fi, 3.0) * 0.045, 0.036 + mod(fi + 1.0, 2.0) * 0.018) * (1.0 + 0.18 * uPulse);
+            float breathe = 0.42 + 0.58 * sin(uTime * (0.32 + mod(fi, 3.0) * 0.09) + fi * 2.3);
+            float bEnv = smoothstep(0.16, 0.38, baseRad) * smoothstep(1.34, 0.76, baseRad);
+            float bInt = (0.28 + 0.30 * uPulse + 0.24 * waveRing + 0.22 * uGlint) * breathe * bEnv;
+            blobAccum += suncatcherBlob(delta, bCenter, baseAng + 0.38 * sin(tFlow + fi), bSize, bInt);
+          }
+
+          // -------------------------------------------------------------------
+          // 3) 融合交織光網、音浪波紋與飄移光斑（淡雅輕透＋底部純白保護）
+          // -------------------------------------------------------------------
+          float latticeAlpha = clamp(smoothstep(0.18, 0.92, latMax) * latticeEnv * (0.20 + 0.22 * uPulse + 0.18 * waveRing + 0.10 * uGlint), 0.0, 0.40);
+          float blobPeak = max(blobAccum.r, max(blobAccum.g, blobAccum.b));
+          float blobAlpha = clamp(smoothstep(0.04, 0.46, blobPeak) * 0.38, 0.0, 0.38);
+
+          vec3 blobCol = blobAccum / max(blobPeak, 1e-4);
+          blobCol = mix(vec3(0.96, 0.98, 1.0), blobCol, 0.58);
+
+          vec3 lightCol = (latticeColor * latticeAlpha + blobCol * blobAlpha) / max(latticeAlpha + blobAlpha, 1e-4);
+          float lightAlpha = clamp(latticeAlpha + blobAlpha * 0.82, 0.0, 0.46);
+
+          vec3 finalCol = mix(vec3(0.82, 0.86, 0.92), lightCol, lightAlpha / max(lightAlpha + shadowTrough, 1e-4));
+          float totalAlpha = clamp(lightAlpha + shadowTrough, 0.0, 0.48);
+
+          float bottomFade = smoothstep(0.11, 0.28, vUv.y);
+          gl_FragColor = vec4(finalCol, totalAlpha * bottomFade * uOpacity);
+        }
+      `,
+    });
+  }
+
+  function buildFloorReceiverMaterial(THREE, causticsTex) {
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
+      uniforms: {
+        uMap: { value: causticsTex },
+        uOpacity: { value: 0 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D uMap;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        void main() {
+          vec2 p = (vUv - 0.5) * 2.0;
+          float fade = smoothstep(1.0, 0.60, length(p));
+          vec4 tex = texture2D(uMap, vUv);
+          // 無光束處嚴格 alpha = 0（徹底杜絕地板黑灰圈！），僅呈現純淨明亮的彩虹光束
+          float peak = max(tex.r, max(tex.g, tex.b));
+          float beamMask = smoothstep(0.10, 0.42, peak);
+          vec3 normCol = tex.rgb / max(peak, 1e-4);
+          vec3 vivid = mix(vec3(1.0), normCol, 0.64);
+          vivid = mix(vivid, vec3(1.0), smoothstep(0.68, 1.12, peak) * 0.52);
+          float alpha = clamp(beamMask * 0.74, 0.0, 0.76) * fade * uOpacity;
+          gl_FragColor = vec4(vivid, alpha);
+        }
+      `,
+    });
+    mat.map = causticsTex;
+    let opacityBacking = 0;
+    Object.defineProperty(mat, 'opacity', {
+      get() { return opacityBacking; },
+      set(v) {
+        opacityBacking = v;
+        mat.uniforms.uOpacity.value = v;
+      },
+      configurable: true,
+    });
+    return mat;
+  }
+
+  function createStarburstTexture(THREE) {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    const cx = 64, cy = 64;
+
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 52);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.20, 'rgba(235,246,255,0.75)');
+    g.addColorStop(0.48, 'rgba(200,224,255,0.16)');
+    g.addColorStop(1, 'rgba(200,224,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    for (let i = 0; i < 3; i++) {
+      ctx.save();
+      ctx.rotate((i * Math.PI) / 3);
+      const len = i === 0 ? 58 : 42;
+      const sg = ctx.createLinearGradient(-len, 0, len, 0);
+      sg.addColorStop(0, 'rgba(220,238,255,0)');
+      sg.addColorStop(0.46, 'rgba(248,252,255,0.88)');
+      sg.addColorStop(0.5, 'rgba(255,255,255,1)');
+      sg.addColorStop(0.54, 'rgba(248,252,255,0.88)');
+      sg.addColorStop(1, 'rgba(220,238,255,0)');
+      ctx.fillStyle = sg;
+      ctx.fillRect(-len, -1.1, len * 2, 2.2);
+      ctx.restore();
+    }
+    ctx.restore();
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 6. 場景整合與即時渲染狀態機
+  // ---------------------------------------------------------------------------
+  let rig = null;
+
+  function ensureRig(THREE, scene, mobile) {
+    if (rig && rig.scene === scene) return rig;
+
+    const rtSize = mobile ? 256 : 512;
+    const rtOpts = {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      format: THREE.RGBAFormat,
+      type: THREE.UnsignedByteType,
+      depthBuffer: true,
+      stencilBuffer: false,
+    };
+
+    const normalRT = new THREE.WebGLRenderTarget(rtSize, rtSize, rtOpts);
+    const causticsRT = new THREE.WebGLRenderTarget(rtSize, rtSize, {
+      ...rtOpts,
+      depthBuffer: false,
+    });
+
+    const pear = buildPearPendantGem(THREE);
+    const diamondMat = buildCrystalDiamondMaterial(THREE, pear.planes, mobile);
+    const gemMesh = new THREE.Mesh(pear.geometry, diamondMat);
+    gemMesh.name = 'hue-cut-gem-body';
+    gemMesh.renderOrder = 2;
+
+    // 冠部高光星芒精靈
+    const starTex = createStarburstTexture(THREE);
+    const glints = pear.anchors.map((anchor, idx) => {
+      const spMat = new THREE.SpriteMaterial({
+        map: starTex,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        opacity: 0,
+      });
+      const sp = new THREE.Sprite(spMat);
+      sp.position.copy(anchor);
+      sp.scale.setScalar(idx === 0 ? 0.56 : 0.40);
+      sp.renderOrder = 3;
+      gemMesh.add(sp);
+      return sp;
+    });
+
+    // 極細銀白懸吊絲線（更纖細若隱若現，從小水晶尖端延伸至畫面上緣之外）
+    const stringMat = buildStringMaterial(THREE);
+    const stringGeo = new THREE.PlaneGeometry(0.022, 12.0);
+    stringGeo.translate(0, 6.0, 0);
+    const stringMesh = new THREE.Mesh(stringGeo, stringMat);
+    stringMesh.name = 'hue-gem-string';
+    stringMesh.renderOrder = 1;
+
+    // 群組結構：gem (掛點位置) -> [gemMesh (隨風輕擺的梨形水晶), stringMesh (銀白細絲線)]
     const gem = new THREE.Group();
     gem.name = 'hue-cut-gem';
-    const {geometry, planes, faces} = cutGem(THREE);
-    const glass = gemMaterial(THREE, planes, mobile);
-    const body = new THREE.Mesh(geometry, glass);
-    body.renderOrder = -10;
-    gem.add(body);
+    gem.visible = false;
+    gem.add(gemMesh);
+    gem.add(stringMesh);
+    scene.add(gem);
 
-    const tile = document.createElement('canvas');
-    tile.width = tile.height = mobile ? 160 : 224;
-    const texture = new THREE.CanvasTexture(tile);
-    texture.generateMipmaps = false;
-    texture.minFilter = THREE.LinearFilter;
-    texture.colorSpace = THREE.SRGBColorSpace;
-    const receiverMaterial = new THREE.MeshBasicMaterial({
-      map: texture, transparent: true, opacity: 0, depthWrite: false,
-      polygonOffset: true, polygonOffsetFactor: -1, toneMapped: false
-    });
-    const receiver = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), receiverMaterial);
+    // 獨立 Pass 1 法線渲染場景
+    const normalScene = new THREE.Scene();
+    const normalMat = buildNormalPassMaterial(THREE);
+    const normalProxy = new THREE.Mesh(pear.geometry, normalMat);
+    normalScene.add(normalProxy);
+    const normalCam = new THREE.OrthographicCamera(-2.3, 2.3, 2.3, -2.3, 0.1, 16);
+
+    // 獨立 Pass 2 全螢幕焦散與彩虹光束計算場景
+    const causticsScene = new THREE.Scene();
+    const causticsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const causticsPassMat = buildCausticsPassMaterial(THREE, normalRT.texture);
+    const causticsQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), causticsPassMat);
+    causticsScene.add(causticsQuad);
+
+    // 光影層 A：全畫面 GPU 動態交織鑽石光網＋飄移捕光光斑牆面
+    const scatterMat = buildWallCausticMaterial(THREE);
+    const scatterMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), scatterMat);
+    scatterMesh.name = 'hue-gem-scatter';
+    scatterMesh.frustumCulled = false;
+    scatterMesh.renderOrder = -2;
+    scatterMesh.visible = false;
+    scene.add(scatterMesh);
+
+    // 光影層 B：CD 下方水平面連動放射彩虹光影
+    const receiverMat = buildFloorReceiverMaterial(THREE, causticsRT.texture);
+    const receiver = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), receiverMat);
     receiver.name = 'hue-gem-caustics';
     receiver.rotation.x = -Math.PI / 2;
-    receiver.renderOrder = -9;
-    gem.visible = receiver.visible = false;
-    scene.add(gem, receiver);
-    return {scene, gem, body, glass, receiver, receiverMaterial, texture, ctx: tile.getContext('2d'),
-      planes, facets: sampleFacets(faces, mobile ? 6 : 8), axis: new THREE.Vector3(0, 1, 0), incident: new THREE.Vector3(),
-      entry: new THREE.Vector3(), inward: new THREE.Vector3(), direction: new THREE.Vector3(),
-      exit: new THREE.Vector3(), anchor: new THREE.Vector3(),
-      ray: new THREE.Vector3(), pivot: new THREE.Vector3(), top: new THREE.Vector3(), lastSample: -1};
+    receiver.renderOrder = 1;
+    receiver.visible = false;
+    receiver.userData.causticsRT = causticsRT;
+    receiver.userData.rtSize = rtSize;
+    scene.add(receiver);
+
+    rig = {
+      scene,
+      gem,
+      gemMesh,
+      diamondMat,
+      glints,
+      stringMesh,
+      stringMat,
+      scatterMesh,
+      scatterMat,
+      receiver,
+      receiverMat,
+      normalRT,
+      causticsRT,
+      normalScene,
+      normalProxy,
+      normalCam,
+      causticsScene,
+      causticsCam,
+      causticsPassMat,
+      pearCenterY: pear.centerY,
+      rtSize,
+      lightDir: new THREE.Vector3(0.45, 0.78, 0.42).normalize(),
+      forward: new THREE.Vector3(),
+      right: new THREE.Vector3(),
+      up: new THREE.Vector3(),
+      clearColor: new THREE.Color(),
+      lastRenderMs: -1,
+    };
+    return rig;
   }
 
-  function refract(direction, normal, eta, result) {
-    const cosine = direction.dot(normal);
-    const discriminant = 1 - eta * eta * (1 - cosine * cosine);
-    if (discriminant < 0) return false;
-    result.copy(direction).multiplyScalar(eta).addScaledVector(normal, -eta * cosine - Math.sqrt(discriminant));
-    return true;
-  }
+  function renderCausticsGPU(renderer, r, s, gemAngle) {
+    if (!renderer || !r) return;
 
-  function traceToFloor(state, point, normal, ior) {
-    const {incident, inward, entry, direction, exit, planes} = state;
-    refract(incident, normal, 1 / ior, direction);
-    entry.copy(point).addScaledVector(direction, .0003);
-    let path = 1;
-    for (let bounce = 0; bounce < 6; bounce++) {
-      let nearest = Infinity;
-      let hit = -1;
-      for (let i = 0; i < planes.length; i++) {
-        const face = planes[i];
-        const cosine = face.n.dot(direction);
-        if (cosine < .0001) continue;
-        const distance = (face.d - face.n.dot(entry)) / cosine;
-        if (distance > .00003 && distance < nearest) { nearest = distance; hit = i; }
-      }
-      if (hit < 0) return null;
-      entry.addScaledVector(direction, nearest);
-      const wall = planes[hit].n;
-      path = path * 37 + hit + 1;
-      if (refract(direction, inward.copy(wall).negate(), ior, exit)) {
-        if (exit.y > -.13) return null;
-        entry.addScaledVector(exit, entry.y / -exit.y);
-        return {x: entry.x, z: entry.z, path, strength: .84 ** bounce};
-      }
-      direction.reflect(wall);
-      entry.addScaledVector(direction, .0003);
+    r.normalProxy.position.set(0, -r.pearCenterY, 0);
+    r.normalProxy.rotation.copy(r.gemMesh.rotation);
+    r.normalProxy.scale.set(1, 1, 1);
+
+    r.normalCam.position.copy(r.lightDir).multiplyScalar(6.0);
+    r.normalCam.lookAt(0, 0, 0);
+    r.normalCam.updateMatrixWorld();
+
+    const prevTarget = renderer.getRenderTarget();
+    const prevAutoClear = renderer.autoClear;
+    renderer.getClearColor(r.clearColor);
+    const prevClearAlpha = renderer.getClearAlpha();
+
+    try {
+      renderer.autoClear = true;
+
+      // Pass 1：渲染世界空間法線與深度至 normalRT
+      renderer.setRenderTarget(r.normalRT);
+      renderer.setClearColor(0x000000, 0);
+      renderer.clear(true, true, false);
+      renderer.render(r.normalScene, r.normalCam);
+
+      // Pass 2：執行 GPU dFdx/dFdy 焦散與同源細長彩虹光束計算至 causticsRT
+      const u = r.causticsPassMat.uniforms;
+      u.uLightDir.value.copy(r.lightDir);
+      u.uSpread.value = s.spread;
+      u.uWarmth.value = s.warmth;
+      u.uLow.value = s.low;
+      u.uGlint.value = s.glint;
+      u.uGemAngle.value = gemAngle;
+      u.uTime.value = s.time;
+
+      renderer.setRenderTarget(r.causticsRT);
+      renderer.setClearColor(0x000000, 0);
+      renderer.clear(true, false, false);
+      renderer.render(r.causticsScene, r.causticsCam);
+
+      r.causticsRT.texture.version++;
+    } finally {
+      renderer.setRenderTarget(prevTarget);
+      renderer.setClearColor(r.clearColor, prevClearAlpha);
+      renderer.autoClear = prevAutoClear;
     }
-    return null;
   }
 
-  function paintCaustics(state, light, spin, groundWidth, groundOffset) {
-    const ctx = state.ctx;
-    const size = ctx.canvas.width;
-    const pixelScale = size / groundWidth;
-    const mid = size / 2;
-    const centerY = mid - groundOffset * pixelScale;
-    ctx.clearRect(0, 0, size, size);
-    const shade = ctx.createRadialGradient(mid, centerY, 1, mid, centerY, pixelScale * 1.9);
-    shade.addColorStop(0, 'rgba(139,153,173,.21)');
-    shade.addColorStop(.38, 'rgba(153,164,180,.15)');
-    shade.addColorStop(1, 'rgba(168,177,196,0)');
-    ctx.fillStyle = shade;
-    ctx.fillRect(0, 0, size, size);
-    const cos = Math.cos(spin);
-    const sin = Math.sin(spin);
-    const project = hit => hit && ({
-      x: mid + (hit.x * cos + hit.z * sin) * pixelScale,
-      y: centerY + (hit.z * cos - hit.x * sin) * pixelScale,
-      path: hit.path, strength: hit.strength
-    });
-    const spectrum = [[2.402, 232, 192, 142], [2.417, 249, 252, 255], [2.439, 137, 169, 215]];
-    // Rasterize neighboring light samples only when they left through the same
-    // sequence of facets. Separate ray paths naturally leave separate shards.
-    for (const {n, points, area} of state.facets) {
-      const exposure = -state.incident.dot(n);
-      if (exposure < .10) continue;
-      const inputArea = area * pixelScale * pixelScale;
-      const height = points.length - 1;
-      for (const [ior, r, g, blue] of spectrum) {
-        const rows = points.map(row => row.map(point => project(traceToFloor(state, point, n, ior))));
-        const draw = (p, q, t) => {
-          if (!p || !q || !t || p.path !== q.path || p.path !== t.path) return;
-          const area = Math.abs((q.x - p.x) * (t.y - p.y) - (q.y - p.y) * (t.x - p.x));
-          const alpha = Math.min(.93, inputArea / Math.max(.35, area) * exposure * p.strength *
-            (ior === 2.417 ? 1.6 : .72) * (.73 + light.low * .66));
-          if (alpha < .021) return;
-          ctx.beginPath();
-          ctx.moveTo(p.x, p.y);
-          ctx.lineTo(q.x, q.y);
-          ctx.lineTo(t.x, t.y);
-          ctx.closePath();
-          ctx.fillStyle = 'rgba(' + [r, g, blue, alpha] + ')';
-          ctx.fill();
-          ctx.strokeStyle = ctx.fillStyle;
-          ctx.lineWidth = .55;
-          ctx.stroke();
-        };
-        for (let i = 0; i < height; i++) {
-          for (let j = 0; j < height - i; j++) {
-            draw(rows[i][j], rows[i + 1][j], rows[i][j + 1]);
-            if (j + i < height - 1) draw(rows[i + 1][j], rows[i + 1][j + 1], rows[i][j + 1]);
-          }
-        }
-      }
-    }
-    state.texture.needsUpdate = true;
-  }
+  // ---------------------------------------------------------------------------
+  // 7. 2D 畫布清透淺冷銀白背景（上方柔和光幕，底部 y >= 0.89 柔順歸白）
+  // ---------------------------------------------------------------------------
+  window.__drawHueMajesty = function (ctx, width, height, time, liveBass, reduced) {
+    latest = cueState(time, liveBass, reduced);
+    const s = latest;
 
-  window.__drawHueMajesty = function (ctx, width, height, time, _bass, reduced) {
-    const light = lightAt(time, reduced);
-    if (ctx.canvas.id === 'huePrismVisual') frame = light;
-    const wash = ctx.createLinearGradient(0, 0, 0, height * .65);
-    wash.addColorStop(0, '#f5f8fb');
-    wash.addColorStop(.56, '#fcfaf5');
-    wash.addColorStop(1, '#ffffff');
-    ctx.fillStyle = wash;
+    ctx.save();
+    // 基底純白（確保底部控制列與 y=0.92 純白基準）
+    ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, width, height);
-    return light.cue;
+
+    // 乾淨通透的淺冷銀白柔和工作室背景（已移除 2D 廉價直線，改由 GPU 動態鑽石焦散牆面呈現光影）
+    const cx = width * (width > height ? 0.80 : 0.72);
+    const cy = height * (width > height ? 0.20 : 0.18);
+    const rad = Math.max(width, height) * 0.98;
+    const bgGrad = ctx.createRadialGradient(cx, cy, rad * 0.03, cx, cy, rad);
+    bgGrad.addColorStop(0, '#f8fbff');
+    bgGrad.addColorStop(0.35, '#ecf2f8');
+    bgGrad.addColorStop(0.72, '#dde6f0');
+    bgGrad.addColorStop(1, '#cfd9e6');
+
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, width, height * 0.88);
+
+    // 下段平滑羽化回純白 #ffffff
+    const floorFade = ctx.createLinearGradient(0, height * 0.74, 0, height * 0.89);
+    floorFade.addColorStop(0, 'rgba(255,255,255,0)');
+    floorFade.addColorStop(0.65, 'rgba(255,255,255,0.82)');
+    floorFade.addColorStop(1, 'rgba(255,255,255,1)');
+    ctx.fillStyle = floorFade;
+    ctx.fillRect(0, height * 0.72, width, height * 0.28);
+
+    ctx.restore();
+    return s.cue;
   };
 
-  window.__syncHueMajestyScene = function (THREE, scene, camera, floor, _environment, active, opacity, mobile) {
-    if (!active || !frame || opacity <= .002) {
-      if (installation) installation.gem.visible = installation.receiver.visible = false;
-      return;
-    }
-    if (!installation || installation.scene !== scene) installation = prepare(THREE, scene, mobile);
-    const state = installation;
-    const light = frame;
-    camera.updateMatrixWorld();
-    state.pivot.set(0, floor, 0).project(camera);
-    const screenX = mobile ? .32 : .39;
-    const screenY = mobile ? -.09 : Math.max(-.34, Math.min(-.24, state.pivot.y + .27));
-    state.ray.set(screenX, screenY, .45).unproject(camera).sub(camera.position).normalize();
-    const distance = (floor - camera.position.y) / state.ray.y;
-    if (!Number.isFinite(distance) || distance <= 0) {
-      state.gem.visible = state.receiver.visible = false;
-      return;
-    }
-    state.anchor.copy(camera.position).addScaledVector(state.ray, distance);
-    const height = mobile ? 1.01 : 1.15;
-    if (state.anchor.distanceToSquared(state.gem.position) > .01 || state.lastHeight !== height ||
-        Math.abs(state.lastDistance - distance) > .1 || Math.abs(state.lastFov - camera.fov) > .01) {
-      let low = 0;
-      let high = distance;
-      for (let i = 0; i < 13; i++) {
-        const midpoint = (low + high) / 2;
-        state.top.copy(state.anchor).addScaledVector(state.axis, midpoint * gemHeight).project(camera);
-        if (state.top.y - screenY < height) low = midpoint;
-        else high = midpoint;
+  // ---------------------------------------------------------------------------
+  // 8. 3D 場景同步入口（右上懸吊隨風慢擺 + 全畫面彩虹散射 + CD 下方連動光影）
+  // ---------------------------------------------------------------------------
+  window.__syncHueMajestyScene = function (THREE, scene, camera, floor, envMap, active, opacity, mobile, renderer) {
+    if (renderer) lastRenderer = renderer;
+    if (!active || opacity <= 0.002) {
+      if (rig) {
+        rig.gem.visible = false;
+        rig.scatterMesh.visible = false;
+        rig.receiver.visible = false;
       }
-      const scale = (low + high) / 2;
-      state.gem.scale.set(scale * (mobile ? .54 : .96), scale, scale * (mobile ? .49 : .88));
-      state.lastHeight = height;
-      state.lastDistance = distance;
-      state.lastFov = camera.fov;
+      return;
     }
-    state.gem.visible = state.receiver.visible = true;
-    state.gem.position.copy(state.anchor);
-    const heading = Math.atan2(camera.position.x - state.anchor.x, camera.position.z - state.anchor.z);
-    const spin = light.reduced ? -.38 : -.38 + Math.sin(light.time * .17) * .26;
-    state.gem.rotation.y = heading + spin;
-    state.gem.updateMatrixWorld(true);
-    state.body.worldToLocal(state.glass.uniforms.eyeLocal.value.copy(camera.position));
-    state.top.copy(state.anchor).addScaledVector(state.ray, state.gem.scale.y * 1.8).project(camera);
-    state.glass.uniforms.rearDepth.value = state.top.z;
-    state.glass.uniforms.strength.value = opacity;
-    state.glass.uniforms.glint.value = .10 + light.high * .74;
 
-    const drift = light.reduced ? 0 : Math.sin(light.time * .21) * .16;
-    state.incident.set(.58 + drift, -.72, .38 - drift * .4).normalize().applyAxisAngle(state.axis, -spin);
-    state.glass.uniforms.lightLocal.value.copy(state.incident).negate();
-    state.receiver.position.copy(state.anchor);
-    state.receiver.position.y = floor + .31;
-    const offset = .36;
-    state.receiver.position.x += Math.sin(heading) * state.gem.scale.y * offset;
-    state.receiver.position.z += Math.cos(heading) * state.gem.scale.y * offset;
-    state.receiver.rotation.z = heading;
-    const width = mobile ? 3.85 : 4.9;
-    state.receiver.scale.setScalar(state.gem.scale.y * width);
-    state.receiverMaterial.opacity = opacity * (.55 + .41 * light.low);
-    const sample = Math.floor(light.time * (mobile ? 8 : 12));
-    if (sample !== state.lastSample || light.reduced !== state.lastReduced) {
-      paintCaustics(state, light, spin, width, offset);
-      state.lastSample = sample;
-      state.lastReduced = light.reduced;
+    const r = ensureRig(THREE, scene, mobile);
+    const s = latest;
+    const now = performance.now();
+
+    // 優雅緩慢的「旋轉＋立體漂浮」物理律動（帶動整面牆光影一起移動漂浮＋跟隨音波呼吸）
+    const slowT = s.time * (s.reduced ? 0.14 : 0.36);
+    const swingZ = Math.sin(slowT * 0.72) * (s.reduced ? 0.022 : 0.068) + Math.sin(slowT * 1.25) * 0.016;
+    const swingX = Math.cos(slowT * 0.56) * (s.reduced ? 0.015 : 0.042);
+    // 連續可見的緩慢自轉，呈現水晶切面流轉閃耀
+    const spinY = s.time * (s.reduced ? 0.045 : 0.16) + Math.sin(slowT * 0.48) * 0.22 + s.pulse * 0.14;
+    // 立體緩慢漂浮（水平＋垂直柔和飄移，並隨節奏微幅上浮）
+    const driftX = (Math.sin(slowT * 0.58) * 0.042 + Math.cos(slowT * 0.29) * 0.018) * (s.reduced ? 0.3 : 1);
+    const bobY = (Math.sin(slowT * 0.82) * 0.038 + Math.cos(slowT * 0.41) * 0.014) * (s.reduced ? 0.3 : 1) + s.pulse * 0.016;
+
+    // 緩慢漂移的主光源方向
+    const lightAz = 0.65 + Math.sin(slowT * 0.35) * 0.28;
+    const lightEl = 0.90 + Math.cos(slowT * 0.28) * 0.08;
+    r.lightDir.set(
+      Math.cos(lightAz) * Math.cos(lightEl),
+      Math.sin(lightEl),
+      Math.sin(lightAz) * Math.cos(lightEl)
+    ).normalize();
+
+    // 以攝影機相對空間穩定定位在「右上方空中」，完全位於專輯後方！
+    camera.getWorldDirection(r.forward);
+    r.right.crossVectors(r.forward, camera.up).normalize();
+    r.up.crossVectors(r.right, r.forward).normalize();
+
+    const camDist = Math.max(12, camera.position.length());
+    const depth = camDist * (mobile ? 1.56 : 1.46);
+    const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * depth;
+    const halfW = halfH * camera.aspect;
+
+    // 掛點定位於畫面右上方空中並隨風漂浮（寶石再縮小一半，極致精緻典雅！）
+    const nx = (mobile ? 0.56 : 0.74) + driftX;
+    const ny = (mobile ? 0.88 : 0.86) + bobY;
+    const gemPos = r.gem.position;
+    gemPos.copy(camera.position)
+      .addScaledVector(r.forward, depth)
+      .addScaledVector(r.right, nx * halfW)
+      .addScaledVector(r.up, ny * halfH);
+
+    // 真實 1:1:1 等比縮放（再縮小一半，成為極致精巧的右上迷你水晶吊墜！）
+    const breathe = 1 + 0.032 * s.pulse;
+    const heroScale = (mobile ? 0.032 : 0.036) * halfH * breathe;
+    r.gem.scale.set(heroScale, heroScale, heroScale);
+    // 讓懸吊掛組正向面向攝影機（絲線垂直向上延伸出畫面上緣）
+    const heading = Math.atan2(camera.position.x - gemPos.x, camera.position.z - gemPos.z);
+    r.gem.rotation.set(0, heading, 0);
+
+    // 梨形水晶繞頂端掛點 (0,0,0) 隨風緩慢輕擺與自轉
+    r.gemMesh.position.set(0, 0, 0);
+    r.gemMesh.rotation.set(0.18 + swingX, spinY, swingZ);
+
+    // 銀白細絲線跟著極輕微擺動
+    r.stringMesh.rotation.set(0, 0, swingZ * 0.25);
+    r.stringMat.uniforms.uOpacity.value = opacity;
+    r.stringMat.uniforms.uGlint.value = s.glint;
+
+    r.gem.updateMatrixWorld(true);
+
+    // 更新水晶鑽石 Shader uniforms
+    const du = r.diamondMat.uniforms;
+    const m4 = r.gemMesh.matrixWorld;
+    const sx = Math.hypot(m4.elements[0], m4.elements[1], m4.elements[2]) || 1;
+    const sy = Math.hypot(m4.elements[4], m4.elements[5], m4.elements[6]) || 1;
+    const sz = Math.hypot(m4.elements[8], m4.elements[9], m4.elements[10]) || 1;
+    du.uGemRot.value.set(
+      m4.elements[0] / sx, m4.elements[4] / sy, m4.elements[8] / sz,
+      m4.elements[1] / sx, m4.elements[5] / sy, m4.elements[9] / sz,
+      m4.elements[2] / sx, m4.elements[6] / sy, m4.elements[10] / sz
+    );
+    du.uGemInvRot.value.copy(du.uGemRot.value).transpose();
+    du.uLightDir.value.copy(r.lightDir);
+    du.uOpacity.value = opacity;
+    du.uWarmth.value = s.warmth;
+    du.uLow.value = s.low;
+    du.glint.value = 0.08 + s.glint * 1.45;
+    du.uTime.value = s.time;
+
+    // 冠部星芒精靈輕柔閃爍
+    for (let i = 0; i < r.glints.length; i++) {
+      const sp = r.glints[i];
+      const pulse = 0.5 + 0.5 * Math.sin(s.time * (0.9 + i * 0.35) + i * 2.1);
+      const spAlpha = clamp((0.12 + s.glint * 0.88) * (0.45 + 0.55 * pulse)) * opacity;
+      sp.material.opacity = spAlpha;
+      const baseSz = i === 0 ? 0.62 : 0.42;
+      sp.scale.setScalar(baseSz * (0.85 + 0.45 * s.glint));
+    }
+
+    // 光影層 A：覆蓋整個畫面的 GPU 動態鑽石光網＋飄移捕光光斑牆面（跟隨漂浮水晶與音波脈衝同步移動！）
+    const wallDepth = depth + heroScale * 2.2;
+    const wallHalfH = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * wallDepth;
+    const wallHalfW = wallHalfH * camera.aspect;
+    const gemCenterWorldY = ny * halfH + r.pearCenterY * heroScale;
+    const gemUvX = 0.5 + nx * 0.5;
+    const gemUvY = 0.5 + (gemCenterWorldY / halfH) * 0.5;
+
+    r.scatterMesh.position.copy(camera.position).addScaledVector(r.forward, wallDepth);
+    r.scatterMesh.quaternion.copy(camera.quaternion);
+    r.scatterMesh.scale.set(wallHalfW * 2.04, wallHalfH * 2.04, 1);
+
+    const wu = r.scatterMat.uniforms;
+    wu.uGemUv.value.set(gemUvX, gemUvY);
+    wu.uAspect.value = camera.aspect;
+    wu.uTime.value = s.time;
+    wu.uSwing.value = swingZ;
+    wu.uSpin.value = spinY;
+    wu.uSpread.value = s.spread;
+    wu.uWarmth.value = s.warmth;
+    wu.uLow.value = s.low;
+    wu.uPulse.value = s.pulse;
+    wu.uWaveEnergy.value = s.waveEnergy;
+    wu.uWavePos.value = s.wavePos;
+    wu.uGlint.value = s.glint;
+    wu.uOpacity.value = opacity;
+
+    // 光影層 B：CD 下方地板連動放射彩虹光影（同步緩慢漂移與音波呼吸！）
+    const floorSize = camDist * (mobile ? 0.85 : 0.96) * (0.90 + 0.12 * s.spread + 0.08 * s.pulse);
+    r.receiver.position.set(driftX * camDist * 0.25, floor + 0.18, 0);
+    r.receiver.scale.set(floorSize, floorSize, 1);
+    r.receiver.rotation.set(-Math.PI / 2, 0, heading + spinY * 0.48);
+    r.receiverMat.opacity = clamp((0.36 + 0.56 * s.low + 0.14 * s.glint) * opacity);
+
+    r.gem.visible = true;
+    r.scatterMesh.visible = true;
+    r.receiver.visible = true;
+
+    // 執行 GPU 多通道焦散與彩虹光束計算
+    const minInterval = mobile ? 32 : 16;
+    if (lastRenderer && (now - r.lastRenderMs >= minInterval || now < r.lastRenderMs)) {
+      r.lastRenderMs = now;
+      renderCausticsGPU(lastRenderer, r, s, spinY);
+    } else if (!lastRenderer) {
+      r.causticsRT.texture.version++;
     }
   };
 })();

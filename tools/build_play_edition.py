@@ -4327,7 +4327,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         const __isDirty = !!window.__hueForceRender ||
           (now <= (window.__hueWakeUntil || 0)) ||
           !!isDragging ||
-          !!state.autoRotate ||
+          (!!state.autoRotate && (typeof audioPlayer === 'undefined' || !audioPlayer.paused)) ||
           !!isTweeningKinematics ||
           (__inMusicMode && !!window.__hueIsMusicPlaying) ||
           __cdShowcaseActive ||
@@ -4859,6 +4859,30 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
             'id="btnPlayerToggleTracks" class="group flex items-start gap-2.5 text-left py-1 pr-2.5 rounded-xl transition',
         ),
         (
+            "lineExplodeH.visible = !isPetStandalone && (explodeHRatio > 0.15) && state.showDimensions && K < 0.05 && O < 0.05;",
+            "lineExplodeH.visible = false;",
+        ),
+        (
+            "targetSpherical.theta += 0.006;",
+            "if (typeof audioPlayer === 'undefined' || !audioPlayer.paused) targetSpherical.theta += 0.0025;",
+        ),
+        (
+            '"opticTint": [0.86, 1.26, 1.14], "dichroicRim": [0.25, 0.75, 0.62], "pitchOffset": -40.0',
+            '"opticTint": [0.0, 1.34, 1.18], "dichroicRim": [0.0, 0.78, 0.64], "pitchOffset": 85.0',
+        ),
+        (
+            "if (ch.opticTint) _targetSpectrumVec.set(ch.opticTint[0], ch.opticTint[1], ch.opticTint[2]);",
+            "if (ch.opticTint) { _targetSpectrumVec.set(ch.opticTint[0], ch.opticTint[1], ch.opticTint[2]); window.__cdOpticUniforms?.uTrackSpectrumTint.value.copy(_targetSpectrumVec); }",
+        ),
+        (
+            "analyserNode = audioCtx.createAnalyser();",
+            "analyserNode = window.__hueAudioAnalyser = audioCtx.createAnalyser();",
+        ),
+        (
+            "cdTint1 = mix(cdTint1, cdOpticPeak > 1e-4 ? (cdOpticWeighted / cdOpticPeak) : cdTint1, uMusicOpticMix);",
+            "if (uTrackSpectrumTint.r < 0.05) cdTint1.r *= 0.12;",
+        ),
+        (
             "window.hueViewer = {\n        // Direction 3 Physics & Interaction APIs\n        cdDiscGroup,",
             "window.hueViewer = {\n        // Direction 3 Physics & Interaction APIs\n        __isMobileDevice,\n        __antialiasEnabled: !!window.__hueAntialiasEnabled,\n        lyricPetBaseMatType: (typeof lyricPetBaseMat !== 'undefined' && lyricPetBaseMat) ? lyricPetBaseMat.type : null,\n        frontInnerSheenVisible: function() { return (typeof frontInnerSheen !== 'undefined' && frontInnerSheen) ? frontInnerSheen.visible : null; },\n        backInnerSheenVisible: function() { return (typeof backInnerSheen !== 'undefined' && backInnerSheen) ? backInnerSheen.visible : null; },\n        inspectGeometryStats: function() { return window.__hueGeoMergeStats || null; },\n        inspectMaterials: function() {\n          let physicalCount = 0;\n          let standardCount = 0;\n          if (typeof scene !== 'undefined' && scene) {\n            scene.traverse(function(obj) {\n              if (!obj || !obj.material) return;\n              const mats = Array.isArray(obj.material) ? obj.material : [obj.material];\n              for (let i = 0; i < mats.length; i++) {\n                if (!mats[i]) continue;\n                if (mats[i].type === 'MeshPhysicalMaterial') physicalCount++;\n                else if (mats[i].type === 'MeshStandardMaterial') standardCount++;\n              }\n            });\n          }\n          return {\n            physicalCount,\n            standardCount,\n            acrylicMat: typeof acrylicMat !== 'undefined' ? acrylicMat.type : null,\n            acrylicSideMat: typeof acrylicSideMat !== 'undefined' ? acrylicSideMat.type : null,\n            petMat: typeof petMat !== 'undefined' ? petMat.type : null,\n            stickerMaterial: typeof stickerMaterial !== 'undefined' ? stickerMaterial.type : null,\n            cdMirrorMat: typeof cdMirrorMat !== 'undefined' ? cdMirrorMat.type : null,\n            cdTrackMat: typeof cdTrackMat !== 'undefined' ? cdTrackMat.type : null,\n            printMat: (typeof printMesh !== 'undefined' && printMesh && printMesh.material) ? printMesh.material.type : null,\n            hubRidgeMat: (typeof hubRidge !== 'undefined' && hubRidge && hubRidge.material) ? hubRidge.material.type : null,\n            outerEdgeMat: (typeof outerEdge !== 'undefined' && outerEdge && outerEdge.material) ? outerEdge.material.type : null,\n            cdMirrorShaderKey: (typeof cdMirrorMat !== 'undefined' && typeof cdMirrorMat.customProgramCacheKey === 'function') ? cdMirrorMat.customProgramCacheKey() : null,\n            cdTrackShaderKey: (typeof cdTrackMat !== 'undefined' && typeof cdTrackMat.customProgramCacheKey === 'function') ? cdTrackMat.customProgramCacheKey() : null\n          };\n        },\n        cdDiscGroup,",
         ),
@@ -4896,9 +4920,9 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
       };
       function renderHuePrismLayer() {
         const prismLayer = document.body.classList.contains('hue-prism-layer');
-        const crownActive = prismLayer && window.__hueCurrentTrack?.num === '03';
-        window.__syncHueMajestyScene?.(THREE, scene, camera, groundGroup.position.y, stickerEnvironment,
-          crownActive, crownActive ? window.__hueScreensaver.prismOpacity() : 0, __isMobileDevice);
+        const trk = prismLayer ? window.__hueCurrentTrack?.num : '';
+        const op = prismLayer ? window.__hueScreensaver.prismOpacity() : 0;
+        window.__syncHueBackdropScene?.(THREE, scene, camera, groundGroup.position.y, stickerEnvironment, trk, op, __isMobileDevice, renderer);
         if (!prismLayer) {
           renderSceneWithOpticalFilters();
           return;
@@ -4994,7 +5018,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     # Noncritical player modules are deferred and content-addressed.
     guide_js = "\n".join(
         Path(TOOLS_DIR, name).read_text(encoding="utf-8")
-        for name in ("onboarding.js", "player_volume.js", "caustic_backdrop.js", "iris_audio_events.js", "iris_backdrop.js", "majesty_backdrop.js")
+        for name in ("onboarding.js", "player_volume.js", "caustic_backdrop.js", "iris_audio_events.js", "iris_backdrop.js", "majesty_backdrop.js", "fishtank_backdrop.js", "conquest_backdrop.js", "weight_backdrop.js", "hero_backdrop.js", "playdead_backdrop.js", "devour_backdrop.js")
     )
     guide_name = "play-ui-" + hashlib.sha256(guide_js.encode("utf-8")).hexdigest()[:12] + ".js"
     os.makedirs(assets_dir, exist_ok=True)
