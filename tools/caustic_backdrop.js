@@ -107,18 +107,18 @@ const HUE_MORE_MELODY =
     [201.67, 'embrace', .75, .88, .87, 5],
     [207, 'afterglow', .18, .57, .80, 11],
   ];
-  // Top entry, slope, length, width, opacity, opening threshold and fan direction.
+  // Entry, slope, length, width, opacity, opening threshold, fan direction and viewport height.
   const landscapeRays = [
-    [.88, .62, 1.72, .56, .96, 0, -.3],
-    [.68, .44, 1.38, .37, .79, .27, .8],
-    [1.09, .83, 1.62, .47, .77, .35, -.8],
-    [.49, .35, 1.22, .30, .64, .42, 1],
-    [1.23, .91, 1.62, .34, .61, .48, -1],
+    [.88, .62, 1.72, .56, .96, 0, -.3, 0],
+    [.68, .44, 1.47, .37, .84, .27, .8, .14],
+    [1.09, .83, 1.72, .51, .86, .35, -.8, .29],
+    [.49, .35, 1.29, .30, .64, .42, 1, .09],
+    [1.23, .91, 1.75, .40, .74, .43, -1, .33],
   ];
   const portraitRays = [
-    [.86, .37, 1.72, .59, .97, 0, -.3],
-    [.55, .23, 1.37, .41, .83, .28, .9],
-    [1.11, .55, 1.61, .49, .81, .41, -.9],
+    [.86, .37, 1.72, .59, .97, 0, -.3, 0],
+    [.55, .23, 1.60, .43, .88, .28, .9, .18],
+    [1.11, .55, 1.78, .54, .88, .36, -.9, .37],
   ];
   // Strong measured hits are spaced out to keep the short rays readable.
   const accentHits = [];
@@ -384,7 +384,7 @@ const HUE_MORE_MELODY =
     drawTexture(ctx, textures.glow, width * (.79 + flow * .08 + melody * .17 + sway * .17), -floorY * .03,
       width * 1.39, floorY * .72, opening * (.14 + haze * .15 + energy * .17));
 
-    for (const [rayIndex, [entry, slope, length, widthRatio, strength, threshold, fan]] of rays.entries()) {
+    for (const [rayIndex, [entry, slope, length, widthRatio, strength, threshold, fan, depth]] of rays.entries()) {
       const presence = soften((opening - threshold) / .29);
       if (presence <= .01) continue;
       const delay = rayIndex * .14;
@@ -396,12 +396,14 @@ const HUE_MORE_MELODY =
       // Keep shallow rays aimed into the canvas even at their widest sweep.
       const raySway = reduced ? 0 : swayAt(time - rayIndex * .23);
       const angle = diagonalAngle(Math.atan2(floorY * slope, -width) + raySway * .091 + spread);
-      const originOffset = span * .34;
       const pitch = reduced ? 0 : rayIndex === 0 ? melody : melodyAt(time - delay);
       const entryPosition = entry + pitch * .21 + raySway * (.18 + .028 * pulse) + flow * .035;
       const transmission = cloudTransmission(clouds, entryPosition);
+      // Deeper rays enter from beyond the right edge, keeping the same shallow diagonal.
+      const sidePadding = depth > 0 ? width * (1.035 - entryPosition) / -Math.cos(angle) : 0;
+      const originOffset = Math.max(span * .34, sidePadding);
       const originX = width * entryPosition - Math.cos(angle) * originOffset;
-      const originY = -Math.sin(angle) * originOffset;
+      const originY = height * depth - Math.sin(angle) * originOffset;
       const shaftLength = Math.hypot(width, floorY * slope) * length * reach * (.56 + .61 * wave + .17 * pulse) + originOffset;
       const shaftWidth = span * widthRatio * (.31 + opening * .17 + wave * 1.01 + pulse * .79);
       ctx.save();
@@ -438,11 +440,13 @@ const HUE_MORE_MELODY =
     }
 
     ctx.globalAlpha = 1;
-    const floor = ctx.createLinearGradient(0, floorY * .56, 0, floorY * .96);
+    const fadeStart = Math.max(height * .40, floorY * .56);
+    const fadeEnd = Math.max(height * .57, floorY * .96);
+    const floor = ctx.createLinearGradient(0, fadeStart, 0, fadeEnd);
     floor.addColorStop(0, '#ffffff00');
     floor.addColorStop(1, '#fff');
     ctx.fillStyle = floor;
-    ctx.fillRect(0, floorY * .56, width, height);
+    ctx.fillRect(0, fadeStart, width, height - fadeStart);
     return cue;
   };
 })();

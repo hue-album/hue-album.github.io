@@ -128,7 +128,7 @@ def main():
                     if (img.width === 256 && img.height === 96) {
                         const transform = this.getTransform();
                         rays.push({width: height, reach: width, alpha: this.globalAlpha, x: transform.e, y: transform.f,
-                            dx: transform.a, dy: transform.b});
+                            dx: transform.a, dy: transform.b, viewport: canvas.width});
                     }
                     if (img.width === 160 && img.height === 64) beatRays.push(this.globalAlpha);
                     if (img.width === 144 && img.height === 56) {
@@ -151,6 +151,21 @@ def main():
                     __drawHueCaustic(ctx, canvas.width, canvas.height, at, 0, reduced);
                     return rays;
                 };
+                const middleLightCoverage = () => {
+                    let mostLit = 0;
+                    for (const sample of [21, 24, 27, 31, 34, 39, 55, 77, 139]) {
+                        draw(sample, false);
+                        const strip = ctx.getImageData(0, Math.floor(canvas.height * .45), canvas.width,
+                            Math.max(1, Math.floor(canvas.height * .05))).data;
+                        let lit = 0;
+                        for (let i = 0; i < strip.length; i += 4) {
+                            if (strip[i] >= 214 && strip[i] - strip[i + 2] >= 7) lit++;
+                        }
+                        mostLit = Math.max(mostLit, lit * 4 / strip.length);
+                    }
+                    return mostLit;
+                };
+                const portraitCoverage = middleLightCoverage();
                 const normal = draw(time, false);
                 const sampledSlopes = [...angles];
                 const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -166,6 +181,7 @@ def main():
                 canvas.width = 480; canvas.height = 270;
                 const desktop = draw(time, false);
                 sampledSlopes.push(...angles);
+                const landscapeCoverage = middleLightCoverage();
                 canvas.width = 224; canvas.height = 380;
                 const saved = HUE_MORE_BASS_EVENTS.splice(0);
                 try {
@@ -198,7 +214,7 @@ def main():
                             quietTravel: Math.max(...quietEntries) - Math.min(...quietEntries), accentsVisible, accentsHidden,
                             coveredRays, clearRays, cloudBreaks: cloudRayXs.length,
                             cloudBreakTravel: Math.max(...cloudRayXs) - Math.min(...cloudRayXs),
-                            slopes: [Math.min(...sampledSlopes), Math.max(...sampledSlopes)]
+                            slopes: [Math.min(...sampledSlopes), Math.max(...sampledSlopes)], portraitCoverage, landscapeCoverage
                         }];
                 } finally {
                     HUE_MORE_BASS_EVENTS.push(...saved);
@@ -207,7 +223,8 @@ def main():
             normal, reduced, baseline, reduced_baseline, intro, ember, desktop, quiet, loud, glints = response
             assert len(intro) == len(normal) == 3 and len(desktop) == 5 and len(ember) == 1, response
             for ray in intro + normal + desktop + ember:
-                assert ray['y'] < 0 and ray['x'] > 0 and ray['dx'] < 0 and ray['dy'] > 0, ray
+                assert ray['y'] < 0 or ray['x'] > ray['viewport'], ray
+                assert ray['dx'] < 0 and ray['dy'] > 0, ray
             for dimension in ('width', 'reach'):
                 assert reduced[0][dimension] > reduced_baseline[0][dimension], response
                 assert normal[0][dimension] - baseline[0][dimension] > reduced[0][dimension] - reduced_baseline[0][dimension], response
@@ -221,6 +238,7 @@ def main():
             # Check visible separation between the subtle warm and cool rays.
             assert 16 <= glints['maxChroma'] <= 38 and 190 <= glints['darkest'] < 230, glints
             assert glints['slopes'] and all(.12 < slope < .41 for slope in glints['slopes']), glints
+            assert glints['portraitCoverage'] >= .06 and glints['landscapeCoverage'] >= .06, glints
             assert glints['entryTravel'] >= .32 and glints['quietTravel'] >= .13, glints
             assert glints['accentsVisible'] >= 4 and glints['accentsHidden'] >= 4, glints
             print('[MORE_MEASURED_BASS_AND_WAVEFORM]', {'beat': normal[0], 'without_beat': baseline[0],
