@@ -131,162 +131,194 @@ const HUE_MAJESTY_AUDIO = {
   let lastRenderer = null;
 
   // ---------------------------------------------------------------------------
-  // 1. 垂墜水滴／梨形明亮式切工水晶鑽石（Pear Brilliant Pendant Cut）
-  //    尖端精準對準頂部掛點 (0, 0, 0)，水滴主體自然向下垂墜至 y ≈ -1.85，
-  //    搭配 3D Convex Hull 產生完全封閉凸多面體與平面清單供內部光線追蹤。
+  // 1. 懸吊水晶皇冠（Faceted Royal Crystal Crown）
+  //    五尖頂皇冠輪廓＋底圈折面＋五顆尖端鑽石珠＋頂部纖細拱架，
+  //    最高掛點對準 (0, 0, 0)，共用同款純淨水晶白鑽折射與彩虹火光材質。
   // ---------------------------------------------------------------------------
   const MAX_PLANES = 48;
 
-  function pearOutline(angle, scaleX, scaleZ) {
-    const s = Math.cos(angle); // +1 = 圓肚端, -1 = 尖端
-    const w = Math.sin(angle);
-    const x = (s >= 0 ? 0.80 * s : 1.14 * s) * scaleX;
-    const widthCurve = Math.pow(Math.max(0, 0.5 + 0.5 * s), 0.44);
-    const z = 0.68 * w * widthCurve * scaleZ;
-    return [x, z];
-  }
-
-  function buildPearPendantGem(THREE) {
-    const rawPts = [];
-    const N = 12;
-
-    // 腰棱 Girdle（厚度方向為 Z，長軸為 Y：+Y 為尖端掛點，-Y 為圓肚）
-    for (let i = 0; i < N; i++) {
-      const a = (i / N) * Math.PI * 2;
-      const [px, pz] = pearOutline(a, 1.0, 1.0);
-      rawPts.push(new THREE.Vector3(pz, -px, 0.08));
-    }
-
-    // 正面冠部 Bezel / Star（朝向 +Z）
-    for (let i = 0; i < N; i++) {
-      const a = ((i + 0.5) / N) * Math.PI * 2;
-      const [px, pz] = pearOutline(a, 0.79, 0.79);
-      rawPts.push(new THREE.Vector3(pz, -(px + 0.04), 0.30));
-    }
-
-    // 正面平坦桌面 Table（朝向 +Z）
-    const tableN = 8;
-    for (let i = 0; i < tableN; i++) {
-      const a = (i / tableN) * Math.PI * 2;
-      const [px, pz] = pearOutline(a, 0.52, 0.52);
-      rawPts.push(new THREE.Vector3(pz, -(px + 0.08), 0.44));
-    }
-
-    // 背面亭部中層 Pavilion Upper（朝向 -Z）
-    for (let i = 0; i < N; i++) {
-      const a = ((i + 0.5) / N) * Math.PI * 2;
-      const [px, pz] = pearOutline(a, 0.56, 0.56);
-      rawPts.push(new THREE.Vector3(pz, -(px + 0.05), -0.26));
-    }
-
-    // 背面尖底 Culet（朝向 -Z）
-    rawPts.push(new THREE.Vector3(0.0, -0.08, -0.56));
-
-    // 將最高點（水滴尖端）精準平移至 y = 0，成為懸吊掛點！
-    let maxY = -Infinity;
-    for (const p of rawPts) if (p.y > maxY) maxY = p.y;
-    const pts = rawPts.map(p => new THREE.Vector3(p.x, p.y - maxY, p.z));
-
-    const center = new THREE.Vector3();
-    pts.forEach(p => center.add(p));
-    center.divideScalar(pts.length);
-
-    // 3D Convex Hull 平面提取
-    const planes = [];
-    const ab = new THREE.Vector3();
-    const ac = new THREE.Vector3();
-    const n = new THREE.Vector3();
-
-    for (let i = 0; i < pts.length; i++) {
-      for (let j = i + 1; j < pts.length; j++) {
-        for (let k = j + 1; k < pts.length; k++) {
-          ab.subVectors(pts[j], pts[i]);
-          ac.subVectors(pts[k], pts[i]);
-          n.crossVectors(ab, ac);
-          if (n.lengthSq() < 1e-6) continue;
-          n.normalize();
-          if (n.dot(pts[i]) < n.dot(center)) n.negate();
-          const d = n.dot(pts[i]);
-          let outside = false;
-          for (let m = 0; m < pts.length; m++) {
-            if (n.dot(pts[m]) - d > 1e-4) {
-              outside = true;
-              break;
-            }
-          }
-          if (outside) continue;
-          if (planes.some(p => p.n.dot(n) > 0.9985 && Math.abs(p.d - d) < 0.008)) continue;
-          planes.push({ n: n.clone(), d });
-        }
-      }
-    }
-
+  function buildCrystalCrownGem(THREE) {
     const positions = [];
     const normals = [];
-    const u = new THREE.Vector3();
-    const v = new THREE.Vector3();
-    const rel = new THREE.Vector3();
-    const validPlanes = [];
-    const sparkleAnchors = [];
+    const ab = new THREE.Vector3();
+    const ac = new THREE.Vector3();
+    const fn = new THREE.Vector3();
 
-    for (const p of planes) {
-      const onFace = pts.filter(pt => Math.abs(p.n.dot(pt) - p.d) < 0.009);
-      if (onFace.length < 3) continue;
-      validPlanes.push(p);
+    function pushTri(a, b, c) {
+      ab.subVectors(b, a);
+      ac.subVectors(c, a);
+      fn.crossVectors(ab, ac);
+      if (fn.lengthSq() < 1e-10) return;
+      fn.normalize();
+      positions.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+      normals.push(fn.x, fn.y, fn.z, fn.x, fn.y, fn.z, fn.x, fn.y, fn.z);
+    }
 
-      const fc = new THREE.Vector3();
-      onFace.forEach(pt => fc.add(pt));
-      fc.divideScalar(onFace.length);
+    function pushQuad(a, b, c, d) {
+      pushTri(a, b, c);
+      pushTri(a, c, d);
+    }
 
-      u.set(Math.abs(p.n.y) < 0.9 ? 0 : 1, Math.abs(p.n.y) < 0.9 ? 1 : 0, 0).cross(p.n).normalize();
-      v.crossVectors(p.n, u);
-
-      onFace.sort((a, b) => {
-        rel.subVectors(a, fc);
-        const aa = Math.atan2(rel.dot(v), rel.dot(u));
-        rel.subVectors(b, fc);
-        const bb = Math.atan2(rel.dot(v), rel.dot(u));
-        return aa - bb;
-      });
-
-      ab.subVectors(onFace[1], onFace[0]);
-      ac.subVectors(onFace[2], onFace[0]);
-      if (n.crossVectors(ab, ac).dot(p.n) < 0) onFace.reverse();
-
-      for (let t = 1; t < onFace.length - 1; t++) {
-        for (const vert of [onFace[0], onFace[t], onFace[t + 1]]) {
-          positions.push(vert.x, vert.y, vert.z);
-          normals.push(p.n.x, p.n.y, p.n.z);
-        }
-      }
-
-      if (p.n.z > 0.35 && fc.z > 0.20) {
-        sparkleAnchors.push(fc.clone());
+    // 迷你八面體切面鑽石（用於五尖頂寶珠、底圈鑲鑽與頂端掛珠）
+    function addFacetedOcta(cx, cy, cz, rx, ry, rz) {
+      const top = new THREE.Vector3(cx, cy + ry, cz);
+      const bot = new THREE.Vector3(cx, cy - ry, cz);
+      const ring = [
+        new THREE.Vector3(cx + rx, cy, cz),
+        new THREE.Vector3(cx, cy, cz + rz),
+        new THREE.Vector3(cx - rx, cy, cz),
+        new THREE.Vector3(cx, cy, cz - rz),
+      ];
+      for (let i = 0; i < 4; i++) {
+        const a = ring[i];
+        const b = ring[(i + 1) % 4];
+        pushTri(top, b, a);
+        pushTri(bot, a, b);
       }
     }
 
-    const shaderPlanes = validPlanes.slice(0, MAX_PLANES);
+    // 五尖頂皇冠主體（30 切面環繞，外擴冠緣＋立體壁厚＋銳利折面）
+    const SPIKES = 5;
+    const SEG = 30;
+    const yBot = -0.64;
+    const yBand = -0.34;
+    const rOutBot = 0.70;
+    const rOutBand = 0.77;
+    const rInBot = 0.56;
+    const rInBand = 0.62;
+
+    const outBot = [];
+    const outBand = [];
+    const outTop = [];
+    const inBot = [];
+    const inBand = [];
+    const inTop = [];
+    const peakTips = [];
+
+    for (let i = 0; i < SEG; i++) {
+      const a = (i / SEG) * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const wave = 0.5 + 0.5 * Math.cos(SPIKES * a);
+      const spike = Math.pow(wave, 1.7);
+      const yTop = -0.06 + 0.58 * spike;
+      const rOutTop = 0.80 + 0.14 * spike;
+      const rInTop = rOutTop - 0.13;
+
+      outBot.push(new THREE.Vector3(ca * rOutBot, yBot, sa * rOutBot));
+      outBand.push(new THREE.Vector3(ca * rOutBand, yBand, sa * rOutBand));
+      outTop.push(new THREE.Vector3(ca * rOutTop, yTop, sa * rOutTop));
+      inBot.push(new THREE.Vector3(ca * rInBot, yBot, sa * rInBot));
+      inBand.push(new THREE.Vector3(ca * rInBand, yBand, sa * rInBand));
+      inTop.push(new THREE.Vector3(ca * rInTop, yTop, sa * rInTop));
+
+      if (i % (SEG / SPIKES) === 0) {
+        const midR = (rOutTop + rInTop) * 0.5;
+        peakTips.push(new THREE.Vector3(ca * midR, yTop, sa * midR));
+        // 每個尖頂鑲上一顆切面水晶珠
+        addFacetedOcta(ca * midR, yTop + 0.11, sa * midR, 0.085, 0.105, 0.085);
+        // 底圈正下方對應鑲上一顆菱形水晶寶石
+        addFacetedOcta(ca * (rOutBand + 0.04), (yBot + yBand) * 0.5, sa * (rOutBand + 0.04), 0.065, 0.085, 0.065);
+      }
+    }
+
+    for (let i = 0; i < SEG; i++) {
+      const j = (i + 1) % SEG;
+      // 外側下腰折面與上冠折面
+      pushQuad(outBot[i], outBot[j], outBand[j], outBand[i]);
+      pushQuad(outBand[i], outBand[j], outTop[j], outTop[i]);
+      // 內側壁面（法線朝內）
+      pushQuad(inBot[j], inBot[i], inBand[i], inBand[j]);
+      pushQuad(inBand[j], inBand[i], inTop[i], inTop[j]);
+      // 冠頂稜面與底部切面
+      pushQuad(outTop[i], outTop[j], inTop[j], inTop[i]);
+      pushQuad(inBot[i], inBot[j], outBot[j], outBot[i]);
+    }
+
+    // 五道纖細水晶拱肋從五尖頂匯聚至中央懸吊水晶珠（方便絲線正中懸吊）
+    const apexY = 0.86;
+    const archSteps = 5;
+    for (let k = 0; k < peakTips.length; k++) {
+      const tip = peakTips[k];
+      const baseA = (k / SPIKES) * Math.PI * 2;
+      const tx = -Math.sin(baseA) * 0.026;
+      const tz = Math.cos(baseA) * 0.026;
+      const prevRing = [];
+      for (let s = 0; s <= archSteps; s++) {
+        const u = s / archSteps;
+        const r = Math.hypot(tip.x, tip.z) * Math.cos(u * Math.PI * 0.5);
+        const y = tip.y + 0.05 + (apexY - (tip.y + 0.05)) * Math.sin(u * Math.PI * 0.5);
+        const cx = Math.cos(baseA) * r;
+        const cz = Math.sin(baseA) * r;
+        const th = 0.024 * (1 - u * 0.25);
+        const ring = [
+          new THREE.Vector3(cx + tx, y + th, cz + tz),
+          new THREE.Vector3(cx - tx, y + th, cz - tz),
+          new THREE.Vector3(cx - tx, y - th, cz - tz),
+          new THREE.Vector3(cx + tx, y - th, cz + tz),
+        ];
+        if (s > 0) {
+          for (let q = 0; q < 4; q++) {
+            const q2 = (q + 1) % 4;
+            pushQuad(prevRing[q], prevRing[q2], ring[q2], ring[q]);
+          }
+        }
+        prevRing.length = 0;
+        for (let q = 0; q < 4; q++) prevRing.push(ring[q]);
+      }
+    }
+    // 頂端懸吊中央鑽石寶珠
+    addFacetedOcta(0, apexY + 0.08, 0, 0.095, 0.12, 0.095);
+
+    // 將最高點平移至 y = 0 作為絲線懸吊掛點
+    let maxY = -Infinity;
+    let minY = Infinity;
+    for (let i = 1; i < positions.length; i += 3) {
+      if (positions[i] > maxY) maxY = positions[i];
+      if (positions[i] < minY) minY = positions[i];
+    }
+    for (let i = 1; i < positions.length; i += 3) {
+      positions[i] -= maxY;
+    }
+    const centerY = (minY - maxY) * 0.5;
+
+    // 建構平滑凸多面體平面包絡供內部水晶折射光線追蹤（26 個對稱切面）
+    const planes = [];
+    const hullSides = 10;
+    for (let i = 0; i < hullSides; i++) {
+      const a = (i / hullSides) * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      // 垂直腰面
+      const nSide = new THREE.Vector3(ca, 0, sa).normalize();
+      planes.push({ n: nSide, d: 0.94 });
+      // 上冠斜切面
+      const nUp = new THREE.Vector3(ca * 0.78, 0.62, sa * 0.78).normalize();
+      planes.push({ n: nUp, d: 0.92 + nUp.y * centerY });
+      // 下底斜切面
+      const nDn = new THREE.Vector3(ca * 0.78, -0.62, sa * 0.78).normalize();
+      planes.push({ n: nDn, d: 0.88 + nDn.y * centerY });
+    }
+    planes.push({ n: new THREE.Vector3(0, 1, 0), d: 0.02 });
+    planes.push({ n: new THREE.Vector3(0, -1, 0), d: -(minY - maxY) + 0.02 });
+
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
     geometry.computeBoundingSphere();
 
+    // 3 個星芒高光錨點：頂端中央寶珠 + 左右前側皇冠尖頂
     const anchors = [
-      new THREE.Vector3(0.24, -0.82, 0.36),
-      new THREE.Vector3(-0.22, -1.16, 0.34),
-      new THREE.Vector3(0.06, -0.46, 0.24),
+      new THREE.Vector3(0, -0.10, 0.08),
+      new THREE.Vector3(peakTips[0].x, peakTips[0].y + 0.11 - maxY, peakTips[0].z),
+      new THREE.Vector3(peakTips[1].x, peakTips[1].y + 0.11 - maxY, peakTips[1].z),
     ];
-    if (sparkleAnchors.length >= 3) {
-      anchors[0].copy(sparkleAnchors[0]);
-      anchors[1].copy(sparkleAnchors[Math.floor(sparkleAnchors.length * 0.45)]);
-      anchors[2].copy(sparkleAnchors[Math.floor(sparkleAnchors.length * 0.80)]);
-    }
 
     return {
       geometry,
-      planes: shaderPlanes,
+      planes: planes.slice(0, MAX_PLANES),
       anchors,
-      centerY: center.y,
+      centerY,
     };
   }
 
@@ -937,7 +969,7 @@ const HUE_MAJESTY_AUDIO = {
       depthBuffer: false,
     });
 
-    const pear = buildPearPendantGem(THREE);
+    const pear = buildCrystalCrownGem(THREE);
     const diamondMat = buildCrystalDiamondMaterial(THREE, pear.planes, mobile);
     const gemMesh = new THREE.Mesh(pear.geometry, diamondMat);
     gemMesh.name = 'hue-cut-gem-body';
@@ -1184,9 +1216,9 @@ const HUE_MAJESTY_AUDIO = {
       .addScaledVector(r.right, nx * halfW)
       .addScaledVector(r.up, ny * halfH);
 
-    // 真實 1:1:1 等比縮放（再縮小一半，成為極致精巧的右上迷你水晶吊墜！）
+    // 真實 1:1:1 等比縮放（右上精巧水晶皇冠吊墜）
     const breathe = 1 + 0.032 * s.pulse;
-    const heroScale = (mobile ? 0.032 : 0.036) * halfH * breathe;
+    const heroScale = (mobile ? 0.054 : 0.066) * halfH * breathe;
     r.gem.scale.set(heroScale, heroScale, heroScale);
     // 讓懸吊掛組正向面向攝影機（絲線垂直向上延伸出畫面上緣）
     const heading = Math.atan2(camera.position.x - gemPos.x, camera.position.z - gemPos.z);

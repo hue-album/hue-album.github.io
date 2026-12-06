@@ -7,6 +7,7 @@
   wmStyle.textContent = [
     '#huePrismTrackWatermark{position:fixed;left:32px;bottom:32px;z-index:85;pointer-events:none;opacity:0;transform:translateY(6px);transition:opacity .45s ease,transform .45s ease;font-family:sans-serif;padding:8px 16px;border-radius:9999px;background:rgba(15,23,42,0.62);color:#ffffff;font-size:13px;letter-spacing:0.08em;white-space:nowrap;}',
     '#huePrismTrackWatermark.is-visible{opacity:1;transform:translateY(0);}',
+    '@media (max-width:767px){#huePrismTrackWatermark{display:none !important;}}',
     'body.is-smart-tv #huePrismTrackWatermark{left:44px;bottom:146px;font-size:18px;padding:10px 22px;}'
   ].join('');
   document.head.appendChild(wmStyle);
@@ -18,6 +19,7 @@
 
   var wmTimer = null;
   function showTrackWatermark(track) {
+    if (window.__isHueMobileDevice || window.innerWidth < 768) return;
     if (!track || !document.body.classList.contains('hue-prism-active')) return;
     var num = track.num || '';
     var zh = track.zh || track.title || '';

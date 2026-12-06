@@ -2467,10 +2467,11 @@ def build_play_runtime_js():
       }}
       window.__setMusicViewShelfOpen = setMusicViewShelfOpen;
       viewHandle.addEventListener("click", function (e) {{
-        setMusicViewShelfOpen(true);
-        if (e.detail === 0) {{
-          switcherEl.querySelector(".mobile-view-btn.is-active").focus({{ preventScroll: true }});
-        }}
+        e.stopPropagation();
+        const drawer = document.getElementById("playerTrackListDrawer");
+        if (drawer) drawer.classList.add("hidden");
+        const nextView = (window.__mobileMusicView === "pet") ? "cd" : "pet";
+        window.setMobileMusicView(nextView);
       }});
       if (switcherEl) {{
         switcherEl.addEventListener("click", function (e) {{
