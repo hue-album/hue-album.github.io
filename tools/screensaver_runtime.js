@@ -53,96 +53,82 @@
     active=false;
     if (restore) restoreCamera();
   }
-  function playbackIdle() {
-    return hidden && available() && audio && !audio.paused && !audio.ended;
-  }
-  function stopPrism() {
-    prismSince = null;
-    prismTrack = null;
-    if (!prismActive) return;
-    prismActive = false;
-    prismCue = null;
-    prismFrame = -Infinity;
+  function canPrism(){return available()&&audio&&!audio.paused&&!audio.ended;}
+  function playbackIdle(){return hidden&&canPrism();}
+  function stopPrism(){
+    prismSince=null;prismTrack=null;
+    if(!prismActive)return;
+    prismActive=false;prismCue=null;prismFrame=-Infinity;
     body.classList.remove('hue-prism-active');
-    prismFadeTimer = setTimeout(() => {
-      body.classList.remove('hue-prism-layer');
-      prismFadeTimer = null;
-      window.__wakeHue3D?.(1000);
-    }, PRISM_FADE_MS);
+    prismFadeTimer=setTimeout(()=>{body.classList.remove('hue-prism-layer');prismFadeTimer=null;window.__wakeHue3D?.(1000);},PRISM_FADE_MS);
   }
-  function tickPrism(now, bass, mobile) {
-    const track = window.__hueCurrentTrack?.num;
-    const draw = window.__hueBackdropDraw?.(track) || null;
-    if (!playbackIdle() || !draw) { stopPrism(); return; }
-    if (track !== prismTrack) { stopPrism(); prismTrack = track; }
-    if (prismSince === null) prismSince = now;
-    if (performance.now() - lastActivity < PRISM_IDLE_MS || now - prismSince < PRISM_DELAY) return;
-    if (prismContext === undefined) prismContext = prism.getContext('2d', {alpha:false});
-    if (!prismContext) return;
-    if (!prismActive) {
-      const scale = Math.min(1, (mobile ? 480 : 960) / Math.max(innerWidth, innerHeight));
-      prism.width = Math.round(innerWidth * scale);
-      prism.height = Math.round(innerHeight * scale);
+  function tickPrism(now,bass,mobile){
+    const track=window.__hueCurrentTrack?.num,draw=window.__hueBackdropDraw?.(track)||null;
+    if(!canPrism()||!draw){stopPrism();return;}
+    if(track!==prismTrack){stopPrism();prismTrack=track;}
+    if(!prismActive){
+      if(!hidden){prismSince=null;return;}
+      if(prismSince===null)prismSince=now;
+      if(performance.now()-lastActivity<PRISM_IDLE_MS||now-prismSince<PRISM_DELAY)return;
     }
-    const interval = reduce.matches ? .125 : mobile ? 1 / 20 : 1 / 30;
-    if (now - prismFrame >= interval) {
-      prismCue = draw(prismContext, prism.width, prism.height, audio.currentTime, Math.max(0, Math.min(1, bass || 0)), reduce.matches);
-      prismFrame = Number.isFinite(prismFrame) ? now - (now - prismFrame) % interval : now;
+    if(prismContext===undefined)prismContext=prism.getContext('2d',{alpha:false});
+    if(!prismContext)return;
+    if(!prismActive){
+      const scale=Math.min(1,(mobile?480:960)/Math.max(innerWidth,innerHeight));
+      prism.width=Math.round(innerWidth*scale);prism.height=Math.round(innerHeight*scale);
     }
-    if (!prismActive) {
-      clearTimeout(prismFadeTimer);
-      prismActive = true;
-      body.classList.add('hue-prism-layer', 'hue-prism-active');
+    const interval=reduce.matches?.125:mobile?1/20:1/30;
+    if(now-prismFrame>=interval){
+      prismCue=draw(prismContext,prism.width,prism.height,audio.currentTime,Math.max(0,Math.min(1,bass||0)),reduce.matches);
+      prismFrame=Number.isFinite(prismFrame)?now-(now-prismFrame)%interval:now;
     }
+    if(!prismActive){clearTimeout(prismFadeTimer);prismActive=true;body.classList.add('hue-prism-layer','hue-prism-active');}
   }
-  function reconcile() {
+  function reconcile(){
     attachAudio();
-    if (!available()) { clearTimeout(timer); timer=null; setHidden(false); stopPrism(); stop(true); return; }
-    if (!playbackIdle()) { stopPrism(); stop(false); }
+    if(!available()){clearTimeout(timer);timer=null;setHidden(false);stopPrism();stop(true);return;}
+    if(!canPrism())stopPrism();
+    if(!playbackIdle())stop(false);
   }
-  function arm() {
-    clearTimeout(timer); timer=null;
-    if (!available() || hidden) return;
-    timer=setTimeout(() => {
-      timer=null;
-      if (!available() || down) return;
-      if (performance.now()-lastActivity < IDLE_MS-5) { arm(); return; }
-      setHidden(true); reconcile();
-    }, Math.max(0, IDLE_MS-(performance.now()-lastActivity)));
+  function arm(){
+    clearTimeout(timer);timer=null;
+    if(!available()||hidden)return;
+    timer=setTimeout(()=>{timer=null;if(!available()||down)return;if(performance.now()-lastActivity<IDLE_MS-5){arm();return;}setHidden(true);reconcile();},Math.max(0,IDLE_MS-(performance.now()-lastActivity)));
   }
-  function activity() {
-    lastActivity=performance.now(); setHidden(false); stopPrism(); stop(true); attachAudio(); arm();
-  }
-  function consume(e) { if (e.cancelable) e.preventDefault(); e.stopImmediatePropagation(); }
-  function input(e) {
-    const type=e.type, trusted=e.isTrusted, key=e.code||e.key;
-    if (trusted && type==='keydown' && eatKey===key) { activity(); consume(e); return; }
-    if (trusted && eating && /^(pointermove|touchmove|mousemove)$/.test(type)) { consume(e); return; }
-    if (trusted && type==='click' && performance.now()<skipClickUntil) { consume(e); return; }
-    if (trusted && type==='keyup' && eatKey===key) { eatKey=null; activity(); consume(e); return; }
-    if (prismActive && /^(pointermove|mousemove|touchmove|wheel|focusin)$/.test(type)) {
-      if (type==='wheel') consume(e);
+  function activity(keep){lastActivity=performance.now();setHidden(false);if(!keep)stopPrism();stop(!keep);attachAudio();arm();}
+  function consume(e){if(e.cancelable)e.preventDefault();e.stopImmediatePropagation();}
+  function input(e){
+    const type=e.type,trusted=e.isTrusted,key=e.code||e.key;
+    if(trusted&&type==='keydown'&&eatKey===key){activity(prismActive);consume(e);return;}
+    if(trusted&&eating&&/^(pointermove|touchmove|mousemove)$/.test(type)){consume(e);return;}
+    if(trusted&&type==='click'&&performance.now()<skipClickUntil){consume(e);return;}
+    if(trusted&&type==='keyup'&&eatKey===key){eatKey=null;activity(prismActive);consume(e);return;}
+    if(type==='keydown'&&/^Arrow(Left|Right|Up|Down)$/.test(e.key)&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+      activity(prismActive&&(e.key==='ArrowUp'||e.key==='ArrowDown'));return;
+    }
+    if(prismActive&&/^(pointermove|mousemove|touchmove|wheel|focusin)$/.test(type)){if(type==='wheel')consume(e);return;}
+    if(prismActive&&!e.target?.closest?.(selector)&&/^(pointerdown|pointerup|pointercancel|touchstart|touchend|touchcancel|click)$/.test(type)){
+      if(/^(pointerdown|touchstart)$/.test(type)){down=true;stop(false);}else{down=false;activity(true);}
       return;
     }
-    if (/^(pointerup|pointercancel|touchend|touchcancel)$/.test(type)) {
+    if(/^(pointerup|pointercancel|touchend|touchcancel)$/.test(type)){
       down=false;
-      if (eating && trusted) { eating=false; skipClickUntil=performance.now()+500; consume(e); activity(); return; }
-      activity(); return;
+      if(eating&&trusted){eating=false;skipClickUntil=performance.now()+500;consume(e);activity(prismActive);return;}
+      activity(prismActive);return;
     }
-    if (trusted && type==='wheel' && performance.now()<wheelUntil) { consume(e); return; }
+    if(trusted&&type==='wheel'&&performance.now()<wheelUntil){consume(e);return;}
     const wasHidden=hidden;
-    if (/^(pointerdown|touchstart)$/.test(type)) { down=true; skipClickUntil=0; }
-    if (trusted && eating && type==='touchstart') { consume(e); return; }
-    activity();
-    if (wasHidden && trusted) {
-      if (/^(pointerdown|touchstart)$/.test(type)) { eating=true; consume(e); }
-      else if (type==='wheel') { wheelUntil=performance.now()+200; consume(e); }
-      else if (type==='keydown' && !e.ctrlKey && !e.metaKey && !e.altKey) { eatKey=key; consume(e); }
+    if(/^(pointerdown|touchstart)$/.test(type)){down=true;skipClickUntil=0;}
+    if(trusted&&eating&&type==='touchstart'){consume(e);return;}
+    activity(prismActive);
+    if(wasHidden&&trusted){
+      if(/^(pointerdown|touchstart)$/.test(type)){eating=true;consume(e);}
+      else if(type==='wheel'){wheelUntil=performance.now()+200;consume(e);}
+      else if(type==='keydown'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){eatKey=key;consume(e);}
     }
   }
   ['pointerdown','pointermove','pointerup','pointercancel','touchstart','touchmove','touchend','touchcancel','click','keydown','keyup','wheel','focusin'].forEach(type =>
     window.addEventListener(type,input,{capture:true,passive:false}));
-  // Mouse movement wakes the tucked UI before the backdrop activates.
   window.addEventListener('mousemove',input,{capture:true,passive:false});
   document.addEventListener('visibilitychange', () => { down=false; eating=false; eatKey=null; activity(); });
   window.addEventListener('blur', () => { down=false; eating=false; eatKey=null; activity(); });
@@ -158,7 +144,6 @@
     if (current!==oldContext) { oldContext=current; activity(); }
   }).observe(body,{attributes:true,attributeFilter:['class']});
   if (drawer) new MutationObserver(activity).observe(drawer,{attributes:true,attributeFilter:['class']});
-  // Five framing keyframes across the song, not claims about annotated verse/chorus boundaries.
   const keys=[ [0,.015,1.04,0], [.045,-.015,.98,-12], [-.035,.025,1.02,13], [.055,-.01,.96,8], [0,.01,1.06,0] ];
   function captureBase(v) {
     const t=v.targetSpherical;

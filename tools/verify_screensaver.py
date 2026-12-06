@@ -283,9 +283,8 @@ def main():
             if args.iris_only:
                 for kind in ('mousePressed', 'mouseReleased'):
                     c.call('Input.dispatchMouseEvent', {'type': kind, 'button': 'left', 'clickCount': 1, 'x': 24, 'y': 320})
-                assert not state()['prismActive'] and not state()['controlsHidden'] and c.eval_js('!audioPlayer.paused')
-                assert c.eval_js("getComputedStyle(huePrismVisual).visibility==='visible' && parseFloat(getComputedStyle(huePrismVisual).transitionDuration)>=5")
-                print('[IRIS_POINTER_WAKE_PASSED] movement keeps the effect, a canvas click starts fade-out', flush=True)
+                assert state()['prismActive'] and not state()['controlsHidden'] and c.eval_js('!audioPlayer.paused')
+                print('[IRIS_POINTER_WAKE_PASSED] canvas click wakes controls while keeping backdrop active', flush=True)
             else:
                 c.eval_js('window.loadTrack(3,true)')
                 assert not state()['prismActive'] and state()['prismTrack'] != '02', ('stale track 02 backdrop', state())

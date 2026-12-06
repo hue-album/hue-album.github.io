@@ -138,56 +138,71 @@
     return v;
   }
 
-  // 生成擬真絲縷狀「七彩祥雲／環水平弧彩雲」（type: 'cirrus' 橫向風切絲縷彩雲 / 'plume' 羽狀翻騰彩雲）
+  // 生成擬真立體雲霧＋淡雅珍珠母貝虹彩的「七彩祥雲」（具受光面、雲底柔影與絲縷雲絮，非平面光暈）
   function makeRainbowCloud(type = 'cirrus', seed = 11) {
-    const w = 320, h = 160;
+    const w = 420, h = 210;
     const canvas = surface(w, h);
     const ctx = canvas.getContext('2d');
     const img = ctx.createImageData(w, h);
     const isPlume = type === 'plume';
+    // 多團錯落的有機雲朵輪廓（徹底打破橢圓光暈感）
+    const puffs = isPlume
+      ? [[-.32, .12, .44, .42], [-.06, -.10, .48, .48], [.24, .06, .46, .44], [.44, .18, .34, .32], [-.18, .22, .38, .30]]
+      : [[-.44, .10, .42, .26], [-.14, -.04, .50, .32], [.18, -.08, .52, .30], [.46, .06, .40, .24], [.02, .16, .46, .22]];
+
     for (let y = 0; y < h; y++) {
       const ny = (y - h * .5) / (h * .5);
       for (let x = 0; x < w; x++) {
         const nx = (x - w * .5) / (w * .5);
-        // 橫向風切拉伸比例（卷雲更細長拉絲，羽雲更蓬鬆翻騰）
-        const sx = nx * (isPlume ? 2.6 : 2.1);
-        const sy = ny * (isPlume ? 2.4 : 4.2);
+        // 計算多團雲朵的聯合柔邊遮罩
+        let mask = 0;
+        for (let p = 0; p < puffs.length; p++) {
+          const [px, py, rx, ry] = puffs[p];
+          const d = Math.hypot((nx - px) / rx, (ny - py) / ry);
+          if (d < 1.35) mask = Math.max(mask, 1 - soften((d - .18) / 1.12));
+        }
+        if (mask <= .01) continue;
 
-        // 二階 Domain Warping：拉出真實高空雲絮的絲縷撕裂邊緣與氣流皺摺
+        const sx = nx * (isPlume ? 2.8 : 2.3);
+        const sy = ny * (isPlume ? 2.6 : 4.4);
+
+        // 二階 Domain Warping + 細碎卷雲邊緣亂流，刻畫真實雲絮絲縷
         const qx = cloudFbm(sx, sy, seed, 4);
         const qy = cloudFbm(sx + 3.7, sy + 1.9, seed + 53, 4);
-        const wx = sx + (qx - .5) * (isPlume ? 1.55 : 1.95);
-        const wy = sy + (qy - .5) * (isPlume ? 1.35 : 1.05);
-        const n = cloudFbm(wx * 1.15, wy * 1.15, seed + 101, 5);
-        const fine = cloudFbm(wx * 3.1, wy * 2.8, seed + 211, 3);
+        const wx = sx + (qx - .5) * (isPlume ? 1.45 : 1.85);
+        const wy = sy + (qy - .5) * (isPlume ? 1.25 : .95);
 
-        // 非對稱自然雲團遮罩（絕非死板橢圓）
-        const arch = isPlume ? .14 * Math.sin(nx * 2.8) : .20 * Math.cos(nx * 1.9) - .08 * nx;
-        const radial = Math.hypot(nx * .94, (ny + arch) * (isPlume ? 1.08 : 1.28));
-        const mask = 1 - soften((radial - .22) / .76);
-        const raw = (n * .74 + fine * .26) * mask;
-        const density = soften((raw - .24) / .44);
+        const n = cloudFbm(wx * 1.25, wy * 1.25, seed + 101, 5);
+        const nUp = cloudFbm(wx * 1.25, (wy - .16) * 1.25, seed + 101, 4);
+        const fine = cloudFbm(wx * 3.8, wy * 3.4, seed + 211, 3);
+
+        // 較銳利的雲團密度過渡，讓雲朵蓬鬆邊緣與撕裂雲絲清晰可辨
+        const raw = (n * .68 + fine * .32) * (.35 + .65 * mask) * mask;
+        const density = soften((raw - .22) / .24);
         if (density <= .004) continue;
 
-        // 珍珠母貝薄膜干涉等高線色帶：彩虹沿「雲層厚薄等高線＋氣流摺痕」自然分佈（暖金→粉桃→薄荷青→淺紫）
-        const contour = raw * 7.6 + qx * 3.4 + (isPlume ? ny * 1.6 : nx * 1.4 - ny * 1.8);
-        const iridR = .62 + .38 * Math.cos(contour);
-        const iridG = .62 + .38 * Math.cos(contour - 2.094);
-        const iridB = .62 + .38 * Math.cos(contour - 4.188);
+        // 雲體立體光影：頂部受光呈銀白珍珠雲、雲腹與底部帶柔和藍灰雲影（在淺白底上呈現真實雲霧體積！）
+        const sunLit = clamp(.50 + (n - nUp) * 2.6 - ny * .18 + (fine - .5) * .28);
+        const cloudR = lerp(.66, .97, sunLit);
+        const cloudG = lerp(.70, .98, sunLit);
+        const cloudB = lerp(.78, .99, sunLit);
 
-        // 雲體受光面偏熾白金珍珠光、薄邊呈現最純淨的七彩折射，厚處略帶柔雅雲影層次
-        const pearlCore = Math.pow(density, 1.85) * .48;
-        const edgeBoost = (1 - density) * .25;
-        const shade = .84 + .16 * fine;
-        const rCol = clamp(lerp(iridR * shade, 1.00, pearlCore) + edgeBoost * .06);
-        const gCol = clamp(lerp(iridG * shade, .98, pearlCore));
-        const bCol = clamp(lerp(iridB * shade, .95, pearlCore));
+        // 淡雅珍珠母貝虹彩（色調大幅調淺、僅沿雲絮薄邊與氣流摺痕自然滲出，絕不搶過雲體本色）
+        const contour = raw * 8.2 + qx * 3.8 + (isPlume ? ny * 1.8 : nx * 1.6 - ny * 2.0);
+        const iridR = .78 + .22 * Math.cos(contour);
+        const iridG = .78 + .22 * Math.cos(contour - 2.094);
+        const iridB = .78 + .22 * Math.cos(contour - 4.188);
+
+        const iridMask = clamp(soften(density / .45) * (1 - soften((density - .58) / .42) * .48) * (.55 + .45 * sunLit)) * .62;
+        const rCol = clamp(lerp(cloudR, iridR, iridMask));
+        const gCol = clamp(lerp(cloudG, iridG, iridMask));
+        const bCol = clamp(lerp(cloudB, iridB, iridMask));
 
         const i = (y * w + x) * 4;
         img.data[i]     = 255 * rCol;
         img.data[i + 1] = 255 * gCol;
         img.data[i + 2] = 255 * bCol;
-        img.data[i + 3] = 255 * clamp(density * (.86 + .14 * fine));
+        img.data[i + 3] = 255 * clamp(density * (.74 + .22 * fine));
       }
     }
     ctx.putImageData(img, 0, 0);
@@ -280,12 +295,12 @@
     drift(ctx, textures.violet, width * (.72 - .17 * Math.sin(phase * .57)), floor * .23, width * 1.09, floor * .87, .30, .44 + bloom * .23);
     drift(ctx, textures.amber, width * (.16 + .18 * Math.sin(phase * .25)), floor * .49, width * .96, floor * .53, -.56, warm * .72);
 
-    // 偶發飄過的擬真「七彩祥雲／珍珠母貝卷雲」（每 9.5 秒柔和飄現約 4.8 秒，絲縷拉絲質感且不搶花朵主體）
+    // 偶發飄過的擬真「淺彩七彩雲霧」（純位於鳶尾花後方天際，具立體雲霧結構與淡雅彩虹折光）
     const cloudGate = reduced ? 0 : soften((Math.sin(time * .66 + .3) - .24) / .42);
     if (cloudGate > .01) {
-      const cloudAlpha = cloudGate * (.72 + .18 * bloom + .14 * glintStrength);
-      drift(ctx, textures.prismCirrus, width * (.24 + .12 * Math.sin(phase * .46)), floor * .21, width * .78, floor * .44, -.12, cloudAlpha);
-      drift(ctx, textures.prismPlume,  width * (.78 - .11 * Math.cos(phase * .38)), floor * .26, width * .66, floor * .42, .14, cloudAlpha * .92);
+      const cloudAlpha = cloudGate * (.78 + .16 * bloom + .10 * glintStrength);
+      drift(ctx, textures.prismCirrus, width * (.26 + .10 * Math.sin(phase * .46)), floor * .20, width * .82, floor * .46, -.10, cloudAlpha);
+      drift(ctx, textures.prismPlume,  width * (.76 - .09 * Math.cos(phase * .38)), floor * .25, width * .68, floor * .44, .10, cloudAlpha * .92);
     }
 
     const span = Math.min(width * 1.35, floor * 1.35);
@@ -319,12 +334,6 @@
         drift(ctx, textures.glint, x, y + size * .03, size * .49, size * .34,
           angle, opacity * glintStrength * (reduced ? .80 : 1.04));
       }
-    }
-
-    if (cloudGate > .01) {
-      const veilAlpha = cloudGate * (.28 + .14 * glintStrength);
-      drift(ctx, textures.prismCirrus, width * (.20 + .10 * Math.sin(phase * .46)), floor * .19, width * .58, floor * .30, -.12, veilAlpha);
-      drift(ctx, textures.prismPlume,  width * (.80 - .09 * Math.cos(phase * .38)), floor * .24, width * .50, floor * .30, .14, veilAlpha);
     }
 
     // Turn the image back into a clean white floor before it meets the album.

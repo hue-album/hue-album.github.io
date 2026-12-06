@@ -120,4 +120,34 @@
     button.focus({preventScroll:true});
     return true;
   };
+
+  // 電腦鍵盤快捷鍵：左右方向鍵切換上一首／下一首，上下方向鍵調整音量（每步 5%）
+  window.addEventListener('keydown', e => {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    const b = document.body;
+    if (b.classList.contains('gate-locked') || b.classList.contains('rgb-lightbox-open')) return;
+    const tag = e.target?.tagName;
+    if (tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+    if (tag === 'INPUT' && e.target !== slider) return;
+
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      document.getElementById('btnPlayerPrev')?.click();
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      document.getElementById('btnPlayerNext')?.click();
+    } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      const delta = e.key === 'ArrowUp' ? 5 : -5;
+      const next = Math.max(0, Math.min(100, Number(slider.value) + delta));
+      slider.value = String(next);
+      applyVolume();
+      if (panel.hidden) {
+        setOpen(true);
+        window.__setMusicViewShelfOpen?.(false);
+      } else {
+        armAutoClose();
+      }
+    }
+  });
 })();
