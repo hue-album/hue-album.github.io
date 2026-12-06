@@ -287,7 +287,7 @@
   }
 
   window.__drawHueIris = function (ctx, width, height, time, _bass, reduced) {
-    textures ??= prepare();
+    if (!textures) textures = prepare();
     let index = cues.length - 1;
     while (index > 0 && time < cues[index][0]) index--;
     const [start, cue, ...to] = cues[index];
@@ -298,7 +298,8 @@
     const bendStrength = response(HUE_IRIS_AUDIO_EVENTS.low, time, .22, .75, 2.1);
     const flutter = petalFlutter(time, reduced);
     const glintStrength = response(HUE_IRIS_AUDIO_EVENTS.high, time, reduced ? .36 : .16, reduced ? .88 : .49, reduced ? 2.4 : 1.6);
-    const floor = height * (window.__huePrismFloor?.() ?? .72);
+    const rawFloor = typeof window.__huePrismFloor === 'function' ? window.__huePrismFloor() : null;
+    const floor = height * (rawFloor == null ? .72 : rawFloor);
     ctx.fillStyle = '#fafbf9';
     ctx.fillRect(0, 0, width, height);
 

@@ -124,7 +124,7 @@ const HUE_MORE_MELODY =
   const accentHits = [];
   for (const event of HUE_MORE_BASS_EVENTS) {
     if (event[1] < 64) continue;
-    if (accentHits.length && event[0] - accentHits.at(-1)[0] < 48) continue;
+    if (accentHits.length && event[0] - accentHits[accentHits.length - 1][0] < 48) continue;
     accentHits.push(event);
   }
   const accents = [[.79, .54], [1.02, .66], [.60, .33]];
@@ -375,12 +375,14 @@ const HUE_MORE_MELODY =
   }
 
   window.__drawHueCaustic = function (ctx, width, height, time, _bass, reduced) {
-    textures ??= {
-      shaft: makeShaft(), accent: makeShaft(160, 64, true), cloudRay: makeShaft(144, 56),
-      prism: makePrismShaft(),
-      cloud: makeCloud(), mist: fog('cecece'), shadow: fog('92949a'),
-      glow: fog('ffffff'), glint: fog('fff8e9', 96)
-    };
+    if (!textures) {
+      textures = {
+        shaft: makeShaft(), accent: makeShaft(160, 64, true), cloudRay: makeShaft(144, 56),
+        prism: makePrismShaft(),
+        cloud: makeCloud(), mist: fog('cecece'), shadow: fog('92949a'),
+        glow: fog('ffffff'), glint: fog('fff8e9', 96)
+      };
+    }
     let index = cues.length - 1;
     while (index > 0 && time < cues[index][0]) index--;
     const [start, cue, openingTo, reachTo, hazeTo, duration] = cues[index];
@@ -395,7 +397,8 @@ const HUE_MORE_MELODY =
     const trailingEnergy = lightEnergyAt(time - .15);
     const sway = reduced ? 0 : swayAt(time);
     const flow = reduced ? 0 : .88 * (energy - .5) + .43 * sway;
-    const floorY = height * (window.__huePrismFloor?.() ?? .72);
+    const rawFloor = typeof window.__huePrismFloor === 'function' ? window.__huePrismFloor() : null;
+    const floorY = height * (rawFloor == null ? .72 : rawFloor);
     const span = Math.min(width, floorY);
     const rays = width < height ? portraitRays : landscapeRays;
     const clouds = cloudsAt(reduced ? 0 : time);

@@ -659,12 +659,12 @@ const HUE_FISHTANK_AUDIO = {
       : track === '09' ? window.__drawHueDevour : null;
   };
   window.__syncHueBackdropScene = function (THREE, scene, camera, floor, envMap, trackNum, opacity, mobile, renderer) {
-    window.__syncHueMajestyScene?.(THREE, scene, camera, floor, envMap, trackNum === '03', trackNum === '03' ? opacity : 0, mobile, renderer);
-    window.__syncHueFishtankScene?.(THREE, scene, camera, floor, trackNum === '04', trackNum === '04' ? opacity : 0, mobile);
-    window.__syncHueConquestScene?.(THREE, scene, camera, floor, trackNum === '05', trackNum === '05' ? opacity : 0, mobile);
-    window.__syncHueWeightScene?.(THREE, scene, camera, floor, trackNum === '06', trackNum === '06' ? opacity : 0, mobile);
-    window.__syncHueHeroScene?.(THREE, scene, camera, floor, trackNum === '07', trackNum === '07' ? opacity : 0, mobile);
-    window.__syncHuePlaydeadScene?.(THREE, scene, camera, floor, trackNum === '08', trackNum === '08' ? opacity : 0, mobile);
-    window.__syncHueDevourScene?.(THREE, scene, camera, floor, trackNum === '09', trackNum === '09' ? opacity : 0, mobile);
+    if (window.__syncHueMajestyScene) window.__syncHueMajestyScene(THREE, scene, camera, floor, envMap, trackNum === '03', trackNum === '03' ? opacity : 0, mobile, renderer);
+    if (window.__syncHueFishtankScene) window.__syncHueFishtankScene(THREE, scene, camera, floor, trackNum === '04', trackNum === '04' ? opacity : 0, mobile);
+    if (window.__syncHueConquestScene) window.__syncHueConquestScene(THREE, scene, camera, floor, trackNum === '05', trackNum === '05' ? opacity : 0, mobile);
+    if (window.__syncHueWeightScene) window.__syncHueWeightScene(THREE, scene, camera, floor, trackNum === '06', trackNum === '06' ? opacity : 0, mobile);
+    if (window.__syncHueHeroScene) window.__syncHueHeroScene(THREE, scene, camera, floor, trackNum === '07', trackNum === '07' ? opacity : 0, mobile);
+    if (window.__syncHuePlaydeadScene) window.__syncHuePlaydeadScene(THREE, scene, camera, floor, trackNum === '08', trackNum === '08' ? opacity : 0, mobile);
+    if (window.__syncHueDevourScene) window.__syncHueDevourScene(THREE, scene, camera, floor, trackNum === '09', trackNum === '09' ? opacity : 0, mobile);
   };
 })();

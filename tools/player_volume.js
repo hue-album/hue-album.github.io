@@ -17,21 +17,24 @@
   progress.appendChild(control);
   const style = document.createElement('style');
   style.textContent = `
-    #hueVolumeControl {--volume-height:clamp(112px,24vh,164px);--volume-target:44px;
+    #hueVolumeControl {--volume-height:136px;--volume-target:44px;
       --volume-slider-height:calc(var(--volume-height) - 36px);--volume-level:0.7;--volume-color:#e40012}
+    @supports (height:clamp(1px,2vh,3px)) {
+      #hueVolumeControl {--volume-height:clamp(112px,24vh,164px)}
+    }
     #btnPlayerVolume[aria-expanded=true] {color:#0f172a}
     .hue-volume-glass {transition:height .28s cubic-bezier(.22,1,.36,1)}
-    #hueVolumeControl:has(#btnPlayerVolume[aria-expanded=true]) .hue-volume-glass {height:var(--volume-height)}
+    #hueVolumeControl.is-open .hue-volume-glass {height:var(--volume-height)}
     #hueVolumePanel {position:absolute;right:-4px;bottom:22px;width:var(--volume-target);height:var(--volume-slider-height);
       animation:hueVolumeHitArea .28s cubic-bezier(.22,1,.36,1) both}
     #hueVolumePanel[hidden],#hueVolumeControl svg [hidden] {display:none}
-    .hue-volume-fill {position:absolute;inset:auto 0 0;height:calc(35px + (100% - 35px) * var(--volume-level));
+    .hue-volume-fill {position:absolute;top:auto;right:0;bottom:0;left:0;height:calc(35px + (100% - 35px) * var(--volume-level));
       color:var(--volume-color);background:linear-gradient(180deg,#ffffff40,transparent 65%),currentColor;
       opacity:0;transition:height .13s ease-out,color .35s ease,opacity .16s ease}
-    #hueVolumeControl:not([data-empty]):has(#btnPlayerVolume[aria-expanded=true]) .hue-volume-fill {opacity:.42}
+    #hueVolumeControl.is-open:not([data-empty]) .hue-volume-fill {opacity:.42}
     #playerVolumeSlider {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-90deg);
       width:var(--volume-slider-height);height:var(--volume-target);margin:0;opacity:0;cursor:ns-resize;touch-action:none;direction:ltr}
-    #hueVolumeControl:has(#playerVolumeSlider:focus-visible) .hue-volume-glass {outline:2px solid #64748b;outline-offset:2px}
+    #hueVolumeControl:focus-within .hue-volume-glass {outline:2px solid #64748b;outline-offset:2px}
     @keyframes hueVolumeHitArea {from {clip-path:inset(100% 0 0)} to {clip-path:inset(0)}}
     @media (prefers-reduced-motion:reduce) {
       #hueVolumePanel {animation:none}
@@ -63,12 +66,13 @@
     }
   }
   function syncColor(track) {
-    control.style.setProperty('--volume-color', track?.color || '#e40012');
+    control.style.setProperty('--volume-color', (track && track.color) || '#e40012');
   }
   syncColor(window.__hueCurrentTrack);
   document.addEventListener('hue:trackchange', e => syncColor(e.detail));
   function setOpen(open) {
     panel.hidden = !open;
+    control.classList.toggle('is-open', !!open);
     button.setAttribute('aria-expanded', String(open));
     syncButtonLabel();
     if (open) armAutoClose();
@@ -81,7 +85,7 @@
     const percent = Number(slider.value);
     const level = percent / 100;
     if (percent > 0) lastAudiblePercent = percent;
-    window.__hueSetVolume?.(level);
+    if (typeof window.__hueSetVolume === 'function') window.__hueSetVolume(level);
     slider.setAttribute('aria-valuetext', `${percent}%`);
     control.style.setProperty('--volume-level', level);
     control.toggleAttribute('data-empty', level === 0);
@@ -94,7 +98,7 @@
   button.addEventListener('click', () => {
     if (panel.hidden) {
       setOpen(true);
-      window.__setMusicViewShelfOpen?.(false);
+      if (typeof window.__setMusicViewShelfOpen === 'function') window.__setMusicViewShelfOpen(false);
       slider.focus({preventScroll:true});
     } else {
       slider.value = slider.value === '0' ? lastAudiblePercent : 0;
@@ -126,16 +130,18 @@
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
     const b = document.body;
     if (b.classList.contains('gate-locked') || b.classList.contains('rgb-lightbox-open')) return;
-    const tag = e.target?.tagName;
-    if (tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+    const tag = e.target && e.target.tagName;
+    if (tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) return;
     if (tag === 'INPUT' && e.target !== slider && e.target.id !== 'rgbPassInput') return;
 
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      document.getElementById('btnPlayerPrev')?.click();
+      const prevBtn = document.getElementById('btnPlayerPrev');
+      if (prevBtn) prevBtn.click();
     } else if (e.key === 'ArrowRight') {
       e.preventDefault();
-      document.getElementById('btnPlayerNext')?.click();
+      const nextBtn = document.getElementById('btnPlayerNext');
+      if (nextBtn) nextBtn.click();
     } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       e.preventDefault();
       const delta = e.key === 'ArrowUp' ? 5 : -5;
@@ -144,13 +150,13 @@
       applyVolume();
       if (panel.hidden) {
         setOpen(true);
-        window.__setMusicViewShelfOpen?.(false);
+        if (typeof window.__setMusicViewShelfOpen === 'function') window.__setMusicViewShelfOpen(false);
       } else {
         armAutoClose();
       }
     } else if (e.code === 'KeyE' || e.key === 'e' || e.key === 'E') {
       e.preventDefault();
-      window.__hueScreensaver?.startPrism?.();
+      if (window.__hueScreensaver && typeof window.__hueScreensaver.startPrism === 'function') window.__hueScreensaver.startPrism();
     }
   });
 })();

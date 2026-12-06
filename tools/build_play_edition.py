@@ -652,7 +652,21 @@ def build_head_css():
       --hue-shelf-panel-motion: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.26s ease;
       --hue-shelf-handle-fold: translateY(10px) scale(0.86);
       --hue-shelf-panel-fold: translateY(16px) scale(0.92);
-      --hue-player-bottom: max(14px, env(safe-area-inset-bottom));
+      --hue-player-bottom: 14px;
+    }
+    @supports (bottom: max(14px, 0px)) {
+      body { --hue-player-bottom: max(14px, env(safe-area-inset-bottom)); }
+    }
+    main { height: calc(100vh - 48px); height: calc(100dvh - 48px); }
+    @media (min-width: 640px) { main { height: calc(100vh - 56px); height: calc(100dvh - 56px); } }
+    @supports not (inset: 0) {
+      .inset-0 { top: 0; right: 0; bottom: 0; left: 0; }
+      #musicModeBottomBar > div > * + * { margin-left: 8px; }
+      #musicTopRightControls > * + * { margin-left: 8px; }
+      #btnTopShelfToggle > * + * { margin-left: 5px; }
+      #btnBottomShelfToggle > * + * { margin-left: 6px; }
+      #rgbMemoryActions > * + * { margin-left: 14px; }
+      .rgb-slots-wrap > .rgb-slot + .rgb-slot { margin-left: 28px; }
     }
     #btnBottomShelfToggle {
       position: fixed;
@@ -676,7 +690,7 @@ def build_head_css():
     #btnBottomShelfToggle::after {
       content: "";
       position: absolute;
-      inset: -10px -16px;
+      top: -10px; right: -16px; bottom: -10px; left: -16px;
     }
     html body:not(.bottom-bar-open) #btnBottomShelfToggle:hover {
       transform: translateX(-50%) !important;
@@ -805,6 +819,7 @@ def build_head_css():
     }
     body:not(.music-mode):not(.rgb-lightbox-open) #musicModeLyricsFloat {
       display: flex !important;
+      top: 28px;
       top: max(28px, env(safe-area-inset-top));
       left: 32px;
       width: auto;
@@ -836,6 +851,7 @@ def build_head_css():
     /* 1.8 上方透明 PET 光學濾鏡按鈕列與滿版純色燈箱 */
     #btnTopShelfToggle {
       position: fixed;
+      top: 10px;
       top: max(10px, env(safe-area-inset-top));
       left: 50%;
       transform: translateX(-50%);
@@ -856,7 +872,7 @@ def build_head_css():
     #btnTopShelfToggle::after {
       content: "";
       position: absolute;
-      inset: -10px -14px;
+      top: -10px; right: -14px; bottom: -10px; left: -14px;
     }
     html body:not(.top-bar-open) #btnTopShelfToggle:hover {
       transform: translateX(-50%) !important;
@@ -879,7 +895,7 @@ def build_head_css():
       transition: opacity 0.25s ease;
     }
     #btnTopShelfToggle .rgb-discover-ring {
-      inset: -5px; border-radius: inherit;
+      top: -5px; right: -5px; bottom: -5px; left: -5px; border-radius: inherit;
       box-shadow: -5px 0 10px rgba(228,0,18,0.18), 0 4px 10px rgba(0,184,76,0.16), 5px 0 10px rgba(37,99,235,0.18);
     }
     #btnTopShelfToggle .rgb-discover-hand {
@@ -1156,6 +1172,7 @@ def build_head_css():
     #musicTopRightControls {
       display: inline-flex;
       position: fixed;
+      top: 14px;
       top: max(14px, env(safe-area-inset-top));
       right: 16px;
       z-index: 62;
@@ -1448,7 +1465,11 @@ def build_head_css():
     body.gate-revealing #canvasContainer {
       animation: hueHomeReveal .56s cubic-bezier(.22, 1, .36, 1) both;
     }
-    body.gate-revealing :is(#musicModeLyricsFloat, #musicModeBottomBar, #btnTopShelfToggle, #musicTopRightControls, #btnBottomShelfToggle) {
+    body.gate-revealing #musicModeLyricsFloat,
+    body.gate-revealing #musicModeBottomBar,
+    body.gate-revealing #btnTopShelfToggle,
+    body.gate-revealing #musicTopRightControls,
+    body.gate-revealing #btnBottomShelfToggle {
       animation: hueHomeUiIn .32s ease-out .14s backwards;
     }
     @keyframes hueHomeReveal {
@@ -1473,7 +1494,7 @@ def build_head_css():
     #rgbGateAura::before {
       content: "";
       position: absolute;
-      inset: -16%;
+      top: -16%; right: -16%; bottom: -16%; left: -16%;
       background:
         radial-gradient(ellipse at 50% 49%, #fff 8%, transparent 60%),
         radial-gradient(ellipse 48% 58% at 12% 23%, rgba(255,65,121,.57), transparent 100%),
@@ -1491,7 +1512,7 @@ def build_head_css():
     }
     .rgb-aura-blob {
       position: absolute;
-      inset: -16%;
+      top: -16%; right: -16%; bottom: -16%; left: -16%;
       opacity: 0;
       pointer-events: none;
       filter: blur(44px);
@@ -1682,7 +1703,7 @@ def build_head_css():
       filter: blur(0.6px);
     }
 
-    #rgbPassInput { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: text; font-size: 16px; caret-color: transparent; z-index: 3; }
+    #rgbPassInput { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; opacity: 0; cursor: text; font-size: 16px; caret-color: transparent; z-index: 3; }
 
     #rgbMemoryActions {
       margin-top: 28px;
@@ -3267,11 +3288,16 @@ def build_play_runtime_js():
           tryRevealHome();
         }}, Math.max(0, 6000 - (performance.now() - unlockStartTs)));
 
-        window.__hue3DBoot.whenReady(function () {{
+        if (window.__hue3DBoot && typeof window.__hue3DBoot.whenReady === "function") {{
+          window.__hue3DBoot.whenReady(function () {{
+            sceneReady = true;
+            tryRevealHome();
+          }});
+          if (typeof window.__hue3DBoot.accelerate === "function") window.__hue3DBoot.accelerate();
+        }} else {{
           sceneReady = true;
           tryRevealHome();
-        }});
-        window.__hue3DBoot.accelerate();
+        }}
       }}
 
       function setMemoryState(enable) {{
@@ -4887,7 +4913,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         ),
         (
             "if (ch.opticTint) _targetSpectrumVec.set(ch.opticTint[0], ch.opticTint[1], ch.opticTint[2]);",
-            "if (ch.opticTint) { _targetSpectrumVec.set(ch.opticTint[0], ch.opticTint[1], ch.opticTint[2]); window.__cdOpticUniforms?.uTrackSpectrumTint.value.copy(_targetSpectrumVec); }",
+            "if (ch.opticTint) { _targetSpectrumVec.set(ch.opticTint[0], ch.opticTint[1], ch.opticTint[2]); if (window.__cdOpticUniforms) window.__cdOpticUniforms.uTrackSpectrumTint.value.copy(_targetSpectrumVec); }",
         ),
         (
             "analyserNode = audioCtx.createAnalyser();",
@@ -4924,7 +4950,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
 
     sway_call = "window.tickMusicTrackSway(now / 1000, isPlaying, smoothedBass);\n        }"
     assert html.count(sway_call) == 1
-    html = html.replace(sway_call, sway_call + "\n        window.__hueScreensaver?.tick(now / 1000, smoothedBass);", 1)
+    html = html.replace(sway_call, sway_call + "\n        if (window.__hueScreensaver) window.__hueScreensaver.tick(now / 1000, smoothedBass);", 1)
 
     render_scene_anchor = "function renderSceneWithOpticalFilters() {"
     assert html.count(render_scene_anchor) == 1
@@ -4935,9 +4961,9 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
       };
       function renderHuePrismLayer() {
         const prismLayer = document.body.classList.contains('hue-prism-layer');
-        const trk = prismLayer ? window.__hueCurrentTrack?.num : '';
+        const trk = (prismLayer && window.__hueCurrentTrack) ? window.__hueCurrentTrack.num : '';
         const op = prismLayer ? window.__hueScreensaver.prismOpacity() : 0;
-        window.__syncHueBackdropScene?.(THREE, scene, camera, groundGroup.position.y, stickerEnvironment, trk, op, __isMobileDevice, renderer);
+        if (window.__syncHueBackdropScene) window.__syncHueBackdropScene(THREE, scene, camera, groundGroup.position.y, stickerEnvironment, trk, op, __isMobileDevice, renderer);
         if (!prismLayer) {
           renderSceneWithOpticalFilters();
           return;
@@ -4998,10 +5024,10 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     },true);});
     </script>"""
     play_css = "".join(
-        re.sub(r"\s*([{;,}])\s*", r"\1", line)
+        re.sub(r"\s*([{;,}])\s*", r"\1", re.sub(r":\s+", ":", line))
         for line in map(str.strip, build_head_css().splitlines())
         if line and not re.fullmatch(r"/\*.*?\*/", line)
-    )
+    ).replace(";}", "}")
     html = html.replace(head_close, play_css + '\n<style id="hueScreensaverStyles">' + saver_css + "</style>\n" + saver_key_guard + "\n</head>", 1)
 
     body_open = '<body class="h-[100dvh] w-screen overflow-hidden flex flex-col bg-slate-950 text-slate-100 select-none">'
