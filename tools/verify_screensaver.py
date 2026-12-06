@@ -119,8 +119,12 @@ def main():
                 if (!event) return [];
                 const time = event[0] / 100 + .22;
                 const drawImage = ctx.drawImage;
-                let rays, glints, beatRays, cloudRays;
+                let rays, glints, beatRays, cloudRays, angles;
                 ctx.drawImage = function(img, x, y, width, height) {
+                    if ([144, 160, 192, 256].includes(img.width)) {
+                        const transform = this.getTransform();
+                        angles.push(-transform.b / transform.a);
+                    }
                     if (img.width === 256 && img.height === 96) {
                         const transform = this.getTransform();
                         rays.push({width: height, reach: width, alpha: this.globalAlpha, x: transform.e, y: transform.f,
@@ -143,10 +147,12 @@ def main():
                     glints = [];
                     beatRays = [];
                     cloudRays = [];
+                    angles = [];
                     __drawHueCaustic(ctx, canvas.width, canvas.height, at, 0, reduced);
                     return rays;
                 };
                 const normal = draw(time, false);
+                const sampledSlopes = [...angles];
                 const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
                 let maxChroma = 0, darkest = 255;
                 for (let i = 0; i < pixels.length; i += 4) {
@@ -159,6 +165,7 @@ def main():
                 const ember = draw(122, false);
                 canvas.width = 480; canvas.height = 270;
                 const desktop = draw(time, false);
+                sampledSlopes.push(...angles);
                 canvas.width = 224; canvas.height = 380;
                 const saved = HUE_MORE_BASS_EVENTS.splice(0);
                 try {
@@ -171,6 +178,7 @@ def main():
                         introGlints.push(...glints);
                         introBeatRays.push(Math.max(0, ...beatRays));
                         introCloudRays.push(...cloudRays);
+                        sampledSlopes.push(...angles);
                     }
                     const entries = introLevels.map(ray => ray.x / canvas.width);
                     const clearRays = introLevels.filter(ray => ray.alpha > .35).length;
@@ -189,7 +197,8 @@ def main():
                             entryTravel: Math.max(...entries) - Math.min(...entries),
                             quietTravel: Math.max(...quietEntries) - Math.min(...quietEntries), accentsVisible, accentsHidden,
                             coveredRays, clearRays, cloudBreaks: cloudRayXs.length,
-                            cloudBreakTravel: Math.max(...cloudRayXs) - Math.min(...cloudRayXs)
+                            cloudBreakTravel: Math.max(...cloudRayXs) - Math.min(...cloudRayXs),
+                            slopes: [Math.min(...sampledSlopes), Math.max(...sampledSlopes)]
                         }];
                 } finally {
                     HUE_MORE_BASS_EVENTS.push(...saved);
@@ -210,7 +219,8 @@ def main():
             assert glints['frames'] >= 10 and .10 < glints['left'] < glints['right'] < .94, glints
             assert glints['right'] - glints['left'] >= .22, glints
             # Check visible separation between the subtle warm and cool rays.
-            assert 16 <= glints['maxChroma'] <= 38 and glints['darkest'] < 218, glints
+            assert 16 <= glints['maxChroma'] <= 38 and 190 <= glints['darkest'] < 230, glints
+            assert glints['slopes'] and all(.12 < slope < .41 for slope in glints['slopes']), glints
             assert glints['entryTravel'] >= .32 and glints['quietTravel'] >= .13, glints
             assert glints['accentsVisible'] >= 4 and glints['accentsHidden'] >= 4, glints
             print('[MORE_MEASURED_BASS_AND_WAVEFORM]', {'beat': normal[0], 'without_beat': baseline[0],

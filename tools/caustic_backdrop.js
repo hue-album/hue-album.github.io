@@ -172,8 +172,7 @@ const HUE_MORE_MELODY =
         const across = 2 * y / (canvas.height - 1) - 1;
         const lit = .94 * bell(across / spread);
         const scatter = .32 * bell(across / (spread * 2.18));
-        const texture = .88 + .08 * Math.sin(along * 25 + across * 8)
-          + .035 * Math.sin(along * 51 - across * 13);
+        const texture = .90 + .06 * Math.cos(across * 8 + along * 2.8);
         const i = (y * canvas.width + x) * 4;
         const daylight = 255 - 19 * scatter / (lit + scatter);
         image.data[i] = daylight - (cool ? 26 : 0);
@@ -195,14 +194,14 @@ const HUE_MORE_MELODY =
       const v = y * 2 / (canvas.height - 1) - 1;
       for (let x = 0; x < canvas.width; x++) {
         const u = x * 2 / (canvas.width - 1) - 1;
-        const ridge = .12 * Math.sin(u * 10 + .8) + .085 * Math.sin(u * 22 - .9);
-        const radius = Math.hypot(u, (v - ridge) * 1.18);
+        const ridge = .088 * Math.sin(u * 2.3 + .8);
+        const radius = Math.hypot(u, (v - ridge) * 1.48);
         const outline = 1 - soften((radius - .21) / .79);
-        const detail = .72 + .14 * Math.sin(12 * u + 7 * v) + .09 * Math.sin(24 * u - 5 * v);
+        const detail = .77 + .12 * Math.cos((v - ridge) * 6);
         const index = (y * canvas.width + x) * 4;
-        image.data[index] = 143;
-        image.data[index + 1] = 151;
-        image.data[index + 2] = 168;
+        image.data[index] = 152;
+        image.data[index + 1] = 159;
+        image.data[index + 2] = 174;
         image.data[index + 3] = 255 * outline * detail;
       }
     }
@@ -304,6 +303,8 @@ const HUE_MORE_MELODY =
     return .07 + .93 * soften((clarity - .15) / .69);
   }
 
+  const diagonalAngle = angle => Math.max(Math.PI - .38, Math.min(Math.PI - .13, angle));
+
   function drawCloudBreaks(ctx, width, floorY, span, clouds, opening) {
     const sceneLight = soften((opening - .28) / .47);
     for (const [index, cloud] of clouds.entries()) {
@@ -313,7 +314,7 @@ const HUE_MORE_MELODY =
       const opacity = inFrame * clarity * cloud.density * sceneLight * .94;
       if (opacity < .025) continue;
       const slope = .45 + index * .17;
-      const angle = Math.atan2(floorY * slope, -width);
+      const angle = diagonalAngle(Math.atan2(floorY * slope, -width));
       const offset = span * .29;
       const length = Math.hypot(width, floorY * slope) * (.51 + clarity * .34) + offset;
       const shaftWidth = span * (.13 + clarity * .15);
@@ -336,7 +337,7 @@ const HUE_MORE_MELODY =
       const opacity = soften(age / .14) * (1 - soften((age - .20) / .54)) * visibility * (.76 + strength * .002);
       if (opacity < .018) continue;
       const [entry, slope] = accents[i % accents.length];
-      const angle = Math.atan2(floorY * slope, -width);
+      const angle = diagonalAngle(Math.atan2(floorY * slope, -width));
       const offset = span * .27;
       const length = Math.hypot(width, floorY * slope) * (.57 + .16 * soften(age / .25)) + offset;
       const shaftWidth = span * (.14 + .055 * opacity);
@@ -394,7 +395,7 @@ const HUE_MORE_MELODY =
       const spread = reduced ? 0 : fan * (.098 * level + .047 * pulse);
       // Keep shallow rays aimed into the canvas even at their widest sweep.
       const raySway = reduced ? 0 : swayAt(time - rayIndex * .23);
-      const angle = Math.min(Math.PI - .10, Math.atan2(floorY * slope, -width) + raySway * .091 + spread);
+      const angle = diagonalAngle(Math.atan2(floorY * slope, -width) + raySway * .091 + spread);
       const originOffset = span * .34;
       const pitch = reduced ? 0 : rayIndex === 0 ? melody : melodyAt(time - delay);
       const entryPosition = entry + pitch * .21 + raySway * (.18 + .028 * pulse) + flow * .035;
@@ -428,8 +429,12 @@ const HUE_MORE_MELODY =
       drawBeatRays(ctx, width, floorY, span, time, melody, opening);
     }
     for (const cloud of clouds) {
-      drawTexture(ctx, textures.cloud, width * cloud.x, floorY * cloud.y,
-        width * cloud.radius * 2, floorY * .38, cloud.density * (.35 + haze * .17));
+      ctx.save();
+      ctx.translate(width * cloud.x, floorY * cloud.y);
+      ctx.rotate(-.23);
+      drawTexture(ctx, textures.cloud, 0, 0, width * cloud.radius * 2.28,
+        floorY * .27, cloud.density * (.31 + haze * .15));
+      ctx.restore();
     }
 
     ctx.globalAlpha = 1;
