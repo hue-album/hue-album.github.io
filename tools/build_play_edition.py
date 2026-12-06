@@ -3362,6 +3362,10 @@ def build_play_runtime_js():
       window.__hueGateReady = true;
       window.__hueGateReadyMs = Number(performance.now().toFixed(1));
       scheduleBackground3DBoot();
+      // 智慧電視瀏覽器（Samsung Tizen / SmartTV / WebOS / Android TV 等）自動免密碼解鎖進場
+      if (/SMART-TV|SmartTV|Tizen|Web0S|WebOS|BRAVIA|AppleTV|Android TV|GoogleTV|HbbTV|NetCast|Viera|CrKey/i.test(navigator.userAgent)) {{
+        completeUnlock();
+      }}
     }})();
   </script>
 """
