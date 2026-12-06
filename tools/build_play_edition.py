@@ -4990,7 +4990,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     # Noncritical player modules are deferred and content-addressed.
     guide_js = "\n".join(
         Path(TOOLS_DIR, name).read_text(encoding="utf-8")
-        for name in ("onboarding.js", "player_volume.js", "caustic_backdrop.js", "iris_audio_events.js", "iris_backdrop.js")
+        for name in ("onboarding.js", "player_volume.js", "caustic_backdrop.js", "iris_audio_events.js", "iris_backdrop.js", "majesty_backdrop.js")
     )
     guide_name = "play-ui-" + hashlib.sha256(guide_js.encode("utf-8")).hexdigest()[:12] + ".js"
     os.makedirs(assets_dir, exist_ok=True)

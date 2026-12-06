@@ -72,7 +72,9 @@
   }
   function tickPrism(now, bass, mobile) {
     const track = window.__hueCurrentTrack?.num;
-    const draw = track === '01' ? window.__drawHueCaustic : track === '02' ? window.__drawHueIris : null;
+    const draw = track === '01' ? window.__drawHueCaustic
+      : track === '02' ? window.__drawHueIris
+      : track === '03' ? window.__drawHueMajesty : null;
     if (!playbackIdle() || !draw) { stopPrism(); return; }
     if (track !== prismTrack) { stopPrism(); prismTrack = track; }
     if (prismSince === null) prismSince = now;

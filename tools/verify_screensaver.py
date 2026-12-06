@@ -13,6 +13,7 @@ def main():
     p.add_argument('--out-dir', default=str(Path(v.REPO_ROOT) / 'artifacts/screensaver'))
     p.add_argument('--iris-only', action='store_true', help='Run the track 02 mobile backdrop checks')
     p.add_argument('--more-only', action='store_true', help='Run the track 01 backdrop checks on desktop and mobile')
+    p.add_argument('--majesty-only', action='store_true', help='Run the track 03 desktop and mobile backdrop checks')
     args = p.parse_args()
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -76,7 +77,7 @@ def main():
                 fade: parseFloat(getComputedStyle(backdrop).transitionDuration) };
         })()""")
         assert layer['sameParent'] and layer['frontZ'] > layer['backdropZ'] and layer['alpha'], layer
-        assert layer['size'] <= (960 if label == 'desktop_more' else 480) and layer['fade'] >= 5, layer
+        assert layer['size'] <= (960 if label.startswith('desktop') else 480) and layer['fade'] >= 5, layer
         audio_time = c.eval_js('audioPlayer.currentTime')
         first_frame = c.eval_js('huePrismVisual.toDataURL()')
         pose = '({spin:hueViewer.getCDSpinAngle(), radius:hueViewer.camSpherical.radius, theta:hueViewer.camSpherical.theta})'
@@ -84,7 +85,7 @@ def main():
         time.sleep(1.2)
         after = c.eval_js(pose)
         assert abs(after['spin'] - before['spin']) > 0.02, (before, after)
-        if label in ('desktop_more', 'mobile_lyrics', 'mobile_iris'):
+        if label in ('desktop_more', 'mobile_lyrics', 'mobile_iris', 'desktop_majesty', 'mobile_majesty'):
             assert abs(after['radius'] - before['radius']) > 0.01 or abs(after['theta'] - before['theta']) > 0.001, (before, after)
         assert c.eval_js('audioPlayer.currentTime') > audio_time + 0.4
         assert first_frame != c.eval_js('huePrismVisual.toDataURL()'), 'Backdrop is stationary'
@@ -282,8 +283,51 @@ def main():
                 assert c.eval_js("getComputedStyle(huePrismVisual).visibility==='visible' && parseFloat(getComputedStyle(huePrismVisual).transitionDuration)>=5")
                 print('[IRIS_POINTER_WAKE_PASSED] movement keeps the effect, a canvas click starts fade-out', flush=True)
             else:
-                c.eval_js('window.loadTrack(2,true)')
+                c.eval_js('window.loadTrack(3,true)')
                 assert not state()['prismActive'] and state()['prismTrack'] is None, ('stale track 02 backdrop', state())
+        if track == '03':
+            for position, cue in ((31, 'longing'), (74, 'majesty'), (137, 'cloud'),
+                                  (209, 'constraint'), (251, 'finale')):
+                c.eval_js(f'window.__huePlayControls.seekToTime({position})')
+                deadline = time.monotonic() + 8
+                while state()['prismCue'] != cue or abs(c.eval_js('audioPlayer.currentTime') - position) > 2:
+                    assert time.monotonic() < deadline, (cue, state())
+                    time.sleep(.1)
+                v.save_shot(c, str(out), label + '_' + cue + '.png')
+            reaction = c.eval_js("""(() => {
+                const canvas = document.createElement('canvas'); canvas.width = 224; canvas.height = 380;
+                const ctx = canvas.getContext('2d');
+                const peak = (source, minimum) => {
+                    const digits = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_';
+                    for (let i = 70 * 8; i < 95 * 8; i++)
+                        if (digits.indexOf(source[i]) >= minimum && digits.indexOf(source[i + 1]) > minimum * .62)
+                            return i / 8 + .10;
+                    return null;
+                };
+                const frame = (at, reduced) => {
+                    __drawHueMajesty(ctx, canvas.width, canvas.height, at, 0, reduced);
+                    return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+                };
+                const compare = (field, at, reduced) => {
+                    if (at === null) return 0;
+                    const before = frame(at, reduced);
+                    const saved = HUE_MAJESTY_AUDIO[field];
+                    HUE_MAJESTY_AUDIO[field] = '0';
+                    try {
+                        const after = frame(at, reduced);
+                        let change = 0;
+                        for (let i = 0; i < before.length; i++) change = Math.max(change, Math.abs(before[i] - after[i]));
+                        return change;
+                    } finally { HUE_MAJESTY_AUDIO[field] = saved; }
+                };
+                const low = peak(HUE_MAJESTY_AUDIO.low, 47);
+                const high = peak(HUE_MAJESTY_AUDIO.glint, 49);
+                return [compare('low', low, false), compare('glint', high, false),
+                    compare('low', low, true), compare('glint', high, true), low, high];
+            })()""")
+            assert reaction[0] >= 16 and reaction[1] >= 8, reaction
+            assert 2 <= reaction[2] < reaction[0] and 2 <= reaction[3] < reaction[1], reaction
+            print('[MAJESTY_AUDIO_RESPONSE]', reaction, flush=True)
         print('[PRISM_PROFILE_PASSED]', label, layer, flush=True)
     try:
         c = v.CDPClient(v.wait_for_cdp(cp))
@@ -291,7 +335,7 @@ def main():
         c.call('Runtime.enable')
         c.call('Page.addScriptToEvaluateOnNewDocument', {'source': render_scale_preload() + "\ntry{localStorage.removeItem('hue_play_unlocked_v1')}catch(e){}"})
         for label, mobile, reduced in [('desktop', False, False), ('mobile', True, False), ('mobile-pet', True, False), ('reduced', False, True)]:
-            if args.more_only and label not in ('desktop', 'mobile'):
+            if (args.more_only or args.majesty_only) and label not in ('desktop', 'mobile'):
                 continue
             if args.iris_only and label != 'mobile-pet':
                 continue
@@ -305,6 +349,8 @@ def main():
             v.wait_gate_hidden(c)
             c.eval_js("document.getElementById('btnEnterMusicPlayer').click();")
             time.sleep(0.5)
+            if args.majesty_only:
+                c.eval_js('window.loadTrack(2,true)')
             if label == 'mobile-pet':
                 c.eval_js('window.loadTrack(1,true)')
                 c.eval_js("window.setMobileMusicView('pet')")
@@ -318,8 +364,11 @@ def main():
                 shift = c.eval_js('window.__musicCamShiftTarget')
                 assert abs(shift - (-134 if label == 'mobile-pet' else 0)) < 0.001, (label, shift)
             v.save_shot(c, str(out), label + '_idle.png')
-            if args.more_only:
-                verify_prism('desktop_more' if not mobile else 'mobile_lyrics')
+            if args.more_only or args.majesty_only:
+                if args.majesty_only:
+                    verify_prism('mobile_majesty' if mobile else 'desktop_majesty', '03')
+                else:
+                    verify_prism('mobile_lyrics' if mobile else 'desktop_more')
                 click_play(mobile)
                 assert not state()['prismActive'] and not state()['controlsHidden'] and c.eval_js('!audioPlayer.paused')
                 assert not [e for e in c.events if e.get('method') == 'Runtime.exceptionThrown']
@@ -385,8 +434,8 @@ def main():
             time.sleep(0.4)
             results.append({'profile': label, 'idle': idle, 'visual': visual, 'awake': awake, 'rgbSleep': sleep})
             print('[SCREENSAVER_PROFILE_PASSED]', label, json.dumps(results[-1]), flush=True)
-        if args.more_only:
-            print('[MORE_BACKDROP_ALL_PASSED]', flush=True)
+        if args.more_only or args.majesty_only:
+            print('[MAJESTY_BACKDROP_ALL_PASSED]' if args.majesty_only else '[MORE_BACKDROP_ALL_PASSED]', flush=True)
             return
         c.eval_js("document.getElementById('btnBackToAlbumHome').click();window.__huePlayControls.setPlayingState(false);")
         wait_idle('home')
@@ -401,6 +450,10 @@ def main():
         c.call('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}]})
         c.eval_js('window.loadTrack(1, true); window.__hueScreensaver.activity()')
         verify_prism('mobile_home', '02')
+        c.eval_js('window.loadTrack(2,true)')
+        assert not state()['prismActive'], ('track 02 did not stop before 03', state())
+        c.eval_js('window.__hueScreensaver.activity()')
+        verify_prism('home_majesty', '03')
         click_play(False)
         assert not state()['prismActive'] and not state()['controlsHidden'] and c.eval_js('!audioPlayer.paused')
         assert c.eval_js("getComputedStyle(huePrismVisual).visibility === 'visible' && parseFloat(getComputedStyle(huePrismVisual).transitionDuration) >= 5")

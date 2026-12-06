@@ -2223,7 +2223,7 @@ html body #btnPlayerToggleTracks:focus-visible {
 }
 #dotShuffleActive, #dotRepeatActive { visibility: hidden; }
 </style>
-<script defer src="assets/play-ui-b571158d3787.js"></script>
+<script defer src="assets/play-ui-4516d60f6c49.js"></script>
 </head>
 <body class="gate-locked h-[100dvh] w-screen overflow-hidden flex flex-col bg-white text-slate-100 select-none">
 
@@ -2265,7 +2265,7 @@ html body #btnPlayerToggleTracks:focus-visible {
         </button>
       </div>
     </div>
-    <small id="hueGateVersion">v2f1d85c5</small>
+    <small id="hueGateVersion">vaedb37e5</small>
   </div>
   <script id="hueGatePrepaint">
     (function () {
@@ -15048,7 +15048,9 @@ if (uMusicOpticMix > 0.001) {
   }
   function tickPrism(now, bass, mobile) {
     const track = window.__hueCurrentTrack?.num;
-    const draw = track === '01' ? window.__drawHueCaustic : track === '02' ? window.__drawHueIris : null;
+    const draw = track === '01' ? window.__drawHueCaustic
+      : track === '02' ? window.__drawHueIris
+      : track === '03' ? window.__drawHueMajesty : null;
     if (!playbackIdle() || !draw) { stopPrism(); return; }
     if (track !== prismTrack) { stopPrism(); prismTrack = track; }
     if (prismSince === null) prismSince = now;
