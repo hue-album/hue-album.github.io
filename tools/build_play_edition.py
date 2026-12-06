@@ -3222,10 +3222,10 @@ def build_play_runtime_js():
         try {{ localStorage.setItem(STORAGE_KEY, "1"); }} catch (e) {{}}
         if (slotsWrap) slotsWrap.classList.add("is-fused");
         if (gateLogo) gateLogo.classList.add("is-fused");
-        spawnPrismBurst();
+        try {{ spawnPrismBurst(); }} catch (e) {{}}
         // 立刻啟動音樂（優先載入當首，不等待 3D）並加速背景 3D 初始化
-        startRealPlayback();
-        updateTrackPresentation();
+        try {{ startRealPlayback(); }} catch (e) {{}}
+        try {{ updateTrackPresentation(); }} catch (e) {{}}
         let revealDone = false;
         let minDelayPassed = false;
         let sceneReady = !!(threeReadyResolved && window.hueViewer);
@@ -3235,25 +3235,22 @@ def build_play_runtime_js():
           revealDone = true;
           clearTimeout(fallbackTimer);
           window.__hueUnlockWaitMs = Number((performance.now() - unlockStartTs).toFixed(1));
-          attach3DRuntimeHooks();
-          startHomeAutoRotate();
-          document.body.classList.replace("gate-locked", "gate-revealing");
-          window.__huePlayControls.scheduleNextPreload();
-          scheduleRgbDiscoveryHint();
+          try {{ attach3DRuntimeHooks(); }} catch (e) {{}}
+          try {{ startHomeAutoRotate(); }} catch (e) {{}}
+          document.body.classList.remove("gate-locked");
+          document.body.classList.add("gate-revealing");
           if (gateEl) gateEl.classList.add("is-unlocked");
-          if (typeof window.__wakeHue3D === "function") window.__wakeHue3D(2500);
-          if (typeof window.__updateCoverTiltHintVisibility === "function") {{
-            window.__updateCoverTiltHintVisibility(true);
-          }}
-          if (typeof window.__syncMusicLoopState === "function") {{
-            window.__syncMusicLoopState();
-          }}
+          try {{ if (window.__huePlayControls) window.__huePlayControls.scheduleNextPreload(); }} catch (e) {{}}
+          try {{ scheduleRgbDiscoveryHint(); }} catch (e) {{}}
+          try {{ if (typeof window.__wakeHue3D === "function") window.__wakeHue3D(2500); }} catch (e) {{}}
+          try {{ if (typeof window.__updateCoverTiltHintVisibility === "function") window.__updateCoverTiltHintVisibility(true); }} catch (e) {{}}
+          try {{ if (typeof window.__syncMusicLoopState === "function") window.__syncMusicLoopState(); }} catch (e) {{}}
           const canvas = document.getElementById("canvasContainer");
           const reveal = (canvas && typeof canvas.getAnimations === "function")
             ? canvas.getAnimations().find(function (animation) {{ return animation.animationName === "hueHomeReveal"; }})
             : null;
-          const finishReveal = () => document.body.classList.remove("gate-revealing");
-          if (reveal) reveal.finished.then(finishReveal, finishReveal);
+          const finishReveal = function () {{ document.body.classList.remove("gate-revealing"); }};
+          if (reveal && reveal.finished) reveal.finished.then(finishReveal, finishReveal);
           else finishReveal();
         }}
 
@@ -4992,16 +4989,16 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     with open(os.path.join(os.path.dirname(__file__), "screensaver.css"), encoding="utf-8-sig") as f:
         saver_css = f.read()
     saver_key_guard = """<script>
-    ["keydown","keyup"].forEach(type=>window.addEventListener(type,e=>{
-      if(window.__hueFullscreenKeyGuard?.(e))return;
-      window.__hueScreensaver?.wakeKey(e);
-      if(!e.defaultPrevented&&type==="keydown"&&e.key==="Escape"&&window.__hueDismissVolume?.()){
+    ["keydown","keyup"].forEach(function(type){window.addEventListener(type,function(e){
+      if(window.__hueFullscreenKeyGuard&&window.__hueFullscreenKeyGuard(e))return;
+      if(window.__hueScreensaver)window.__hueScreensaver.wakeKey(e);
+      if(!e.defaultPrevented&&type==="keydown"&&e.key==="Escape"&&window.__hueDismissVolume&&window.__hueDismissVolume()){
         e.preventDefault();e.stopImmediatePropagation();
       }
-    },true));
+    },true);});
     </script>"""
     play_css = "".join(
-        re.sub(r"\s*([{:;,}])\s*", r"\1", line)
+        re.sub(r"\s*([{;,}])\s*", r"\1", line)
         for line in map(str.strip, build_head_css().splitlines())
         if line and not re.fullmatch(r"/\*.*?\*/", line)
     )
