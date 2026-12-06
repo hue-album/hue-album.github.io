@@ -370,7 +370,7 @@ const HUE_HERO_AUDIO = {
     camera.getWorldDirection(r.forward);
     const camDist = Math.max(12, camera.position.length());
     const wallDepth = camDist * (mobile ? 1.56 : 1.48);
-    const wallHalfH = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * wallDepth;
+    const wallHalfH = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * wallDepth / (camera.zoom || 1);
     const wallHalfW = wallHalfH * camera.aspect;
 
     r.wallMesh.position.copy(camera.position).addScaledVector(r.forward, wallDepth);

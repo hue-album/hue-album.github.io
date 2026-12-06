@@ -1204,7 +1204,7 @@ const HUE_MAJESTY_AUDIO = {
 
     const camDist = Math.max(12, camera.position.length());
     const depth = camDist * (mobile ? 1.56 : 1.46);
-    const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * depth;
+    const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * depth / (camera.zoom || 1);
     const halfW = halfH * camera.aspect;
 
     // 掛點定位於畫面右上方空中並隨風漂浮（寶石再縮小一半，極致精緻典雅！）
@@ -1266,7 +1266,7 @@ const HUE_MAJESTY_AUDIO = {
 
     // 光影層 A：覆蓋整個畫面的 GPU 動態鑽石光網＋飄移捕光光斑牆面（跟隨漂浮水晶與音波脈衝同步移動！）
     const wallDepth = depth + heroScale * 2.2;
-    const wallHalfH = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * wallDepth;
+    const wallHalfH = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * wallDepth / (camera.zoom || 1);
     const wallHalfW = wallHalfH * camera.aspect;
     const gemCenterWorldY = ny * halfH + r.pearCenterY * heroScale;
     const gemUvX = 0.5 + nx * 0.5;

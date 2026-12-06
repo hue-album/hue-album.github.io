@@ -245,63 +245,63 @@ const HUE_CONQUEST_AUDIO = {
           vec2 p = (vUv - vec2(0.5, 0.66)) * vec2(uAspect, 1.0);
           float t = uTime;
 
-          // 2) 使用單調遞增的 uFlamePhase 驅動向上捲動：平時順暢自然燃燒、拍點平滑加速絕不跳格或倒退！
-          float windX = sin(t * 0.38) * 0.45 + cos(t * 0.23) * 0.28;
-          vec2 fUv = vec2(p.x * 3.8 + windX, p.y * 3.1 - uFlamePhase);
+          // 2) 使用單調遞增的 uFlamePhase 驅動向上捲動：平時慢速優雅燃燒、拍點平滑加速竄動！
+          float windX = sin(t * 0.22) * 0.42 + cos(t * 0.13) * 0.24;
+          vec2 fUv = vec2(p.x * 3.6 + windX, p.y * 3.0 - uFlamePhase);
 
           vec2 q = vec2(
             fireFbm(fUv),
-            fireFbm(fUv + vec2(4.7, 1.9) - vec2(windX * 0.35, uFlamePhase * 0.22))
+            fireFbm(fUv + vec2(4.7, 1.9) - vec2(windX * 0.30, uFlamePhase * 0.18))
           );
-          float turb = fireFbm(fUv * 1.52 + q * (1.75 + 0.45 * uPulse) - vec2(windX * 0.25, uFlamePhase * 0.38));
+          float turb = fireFbm(fUv * 1.48 + q * (1.65 + 0.62 * uPulse) - vec2(windX * 0.20, uFlamePhase * 0.32));
 
-          // 3) 4 股緩慢飄移的火焰：平時維持溫和自然燃燒高度，低頻重拍時同步竄高與呼吸擴張
-          float reachY = 0.19 + 0.06 * uBurn + 0.14 * uPulse + 0.07 * uWaveEnergy;
-          float spanX = (uAspect < 1.0 ? 0.30 : 0.44) * (1.0 + 0.16 * uPulse + 0.10 * uWaveEnergy);
-          float beatSway = 0.12 * uPulse + 0.16 * uWaveEnergy;
+          // 3) 4 股慢速飄移的火焰：平時低伏溫和燃燒，重拍來臨時明顯向上竄高、膨脹與搖曳呼吸
+          float reachY = 0.17 + 0.05 * uBurn + 0.24 * uPulse + 0.11 * uWaveEnergy;
+          float spanX = (uAspect < 1.0 ? 0.28 : 0.42) * (1.0 + 0.24 * uPulse + 0.14 * uWaveEnergy);
+          float beatSway = 0.20 * uPulse + 0.22 * uWaveEnergy;
 
           // 氣流 1：左中慢速飄移主焰
           vec2 c1 = vec2(
-            0.30 + sin(t * 0.30 + 0.4) * 0.18 + cos(t * 0.17) * 0.06,
-            0.65 + cos(t * 0.36) * 0.04 + uPulse * 0.065
+            0.30 + sin(t * 0.18 + 0.4) * 0.16 + cos(t * 0.10) * 0.05,
+            0.64 + cos(t * 0.22) * 0.035 + uPulse * 0.095
           );
           // 氣流 2：中右交錯游動副焰
           vec2 c2 = vec2(
-            0.62 + cos(t * 0.26 + 1.8) * 0.20 - sin(t * 0.15) * 0.05,
-            0.68 + sin(t * 0.32 + 1.1) * 0.04 + uPulse * 0.055
+            0.62 + cos(t * 0.16 + 1.8) * 0.18 - sin(t * 0.09) * 0.04,
+            0.67 + sin(t * 0.19 + 1.1) * 0.035 + uPulse * 0.085
           );
           // 氣流 3：橫跨畫面的輕盈游走火帶
           vec2 c3 = vec2(
-            0.50 + sin(t * 0.21 + 3.1) * 0.28,
-            0.72 + cos(t * 0.28 + 2.3) * 0.05 + uWaveEnergy * 0.05
+            0.50 + sin(t * 0.13 + 3.1) * 0.25,
+            0.71 + cos(t * 0.17 + 2.3) * 0.04 + uWaveEnergy * 0.075 + uPulse * 0.055
           );
           // 氣流 4：右上方常駐搖曳小焰（承接右上小角彩虹焰色）
           vec2 c4 = vec2(
-            (uAspect < 1.0 ? 0.80 : 0.83) + sin(t * 0.44 + 0.7) * 0.05,
-            (uAspect < 1.0 ? 0.82 : 0.80) + cos(t * 0.38) * 0.035 + uPulse * 0.04
+            (uAspect < 1.0 ? 0.80 : 0.83) + sin(t * 0.25 + 0.7) * 0.045,
+            (uAspect < 1.0 ? 0.81 : 0.79) + cos(t * 0.22) * 0.03 + uPulse * 0.065
           );
 
           float s1 = flameStream(vUv, c1, vec2(spanX * 0.52, reachY * 1.15), 0.0, turb, q.x, beatSway);
           float s2 = flameStream(vUv, c2, vec2(spanX * 0.48, reachY * 1.08), 2.1, turb, q.y, beatSway);
           float s3 = flameStream(vUv, c3, vec2(spanX * 0.56, reachY * 0.96), 4.2, turb, 1.0 - q.x, beatSway);
-          float s4 = flameStream(vUv, c4, vec2(spanX * 0.34, reachY * 0.84), 5.4, turb, q.y, beatSway * 0.8);
+          float s4 = flameStream(vUv, c4, vec2(spanX * 0.34, reachY * 0.84), 5.4, turb, q.y, beatSway * 0.85);
 
-          // 音浪推進波（重低音來襲時橫向掃過火焰，帶動火勢起伏）
-          float waveSweepX = fract(uWavePos * 0.90 + sin(t * 0.22) * 0.12);
-          float waveBoost = exp(-pow((vUv.x - waveSweepX) * 3.2, 2.0)) * uWaveEnergy * 0.48;
+          // 音浪推進波（重低音來襲時橫向掃過火焰，帶動火勢與亮度起伏）
+          float waveSweepX = fract(uWavePos * 0.90 + sin(t * 0.14) * 0.10);
+          float waveBoost = exp(-pow((vUv.x - waveSweepX) * 2.9, 2.0)) * uWaveEnergy * 0.62;
 
           float combined = clamp(
             s1 * 0.80 + s2 * 0.76 + s3 * 0.64 + s4 * 0.74,
-            0.0, 1.35
+            0.0, 1.38
           );
 
-          // 平時自然柔和（基準 0.55），有音樂節奏時明顯明亮躍動
-          float beatPower = 0.55 + 0.35 * uBurn + 0.68 * uPulse + waveBoost + 0.32 * uSpark;
-          float heat = clamp(combined * beatPower * (0.72 + 0.46 * turb), 0.0, 1.48);
-          float tipSpark = pow(clamp(combined * turb, 0.0, 1.0), 2.5) * (0.20 + 1.25 * uSpark + 0.35 * uPulse);
+          // 平時低伏沉靜（基準 0.44），鼓點與重低音來臨時火芯明顯熾亮躍動
+          float beatPower = 0.44 + 0.30 * uBurn + 0.96 * uPulse + waveBoost + 0.48 * uSpark;
+          float heat = clamp(combined * beatPower * (0.70 + 0.48 * turb), 0.0, 1.55);
+          float tipSpark = pow(clamp(combined * turb, 0.0, 1.0), 2.4) * (0.16 + 1.45 * uSpark + 0.48 * uPulse);
 
           // 4) 黑體真實火色 vs 右上一小角專屬彩虹火焰（同樣使用單調 uRainbowPhase，流暢絕不跳格）
-          vec3 realFireCol = blackbodyFire(heat * 0.92 + tipSpark * 0.55);
+          vec3 realFireCol = blackbodyFire(heat * 0.92 + tipSpark * 0.58);
 
           vec2 rbCenter = uAspect < 1.0 ? vec2(0.84, 0.86) : vec2(0.86, 0.84);
           float rbDist = length((vUv - rbCenter) * vec2(uAspect, 1.0));
@@ -313,9 +313,9 @@ const HUE_CONQUEST_AUDIO = {
 
           vec3 finalFireCol = mix(realFireCol, rainbowCol, rainbowCornerMask);
 
-          // 5) 顏色濃淡減半（平時清透柔焰，節奏重拍時微微提亮增加存在感）
-          float flameAlpha = smoothstep(0.10, 0.82, heat) * (0.42 + 0.12 * uPulse);
-          flameAlpha = clamp(flameAlpha + tipSpark * 0.15, 0.0, 0.54);
+          // 5) 顏色濃淡隨音樂節奏明顯呼吸（平時清透柔焰，重拍瞬間更有存在感）
+          float flameAlpha = smoothstep(0.10, 0.80, heat) * (0.36 + 0.20 * uPulse + 0.08 * uWaveEnergy);
+          flameAlpha = clamp(flameAlpha + tipSpark * 0.16, 0.0, 0.58);
 
           gl_FragColor = vec4(finalFireCol, flameAlpha * bottomFade * uOpacity);
         }
@@ -576,7 +576,7 @@ const HUE_CONQUEST_AUDIO = {
     camera.getWorldDirection(r.forward);
     const camDist = Math.max(12, camera.position.length());
     const wallDepth = camDist * (mobile ? 1.56 : 1.48);
-    const wallHalfH = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * wallDepth;
+    const wallHalfH = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * wallDepth / (camera.zoom || 1);
     const wallHalfW = wallHalfH * camera.aspect;
 
     r.wallMesh.position.copy(camera.position).addScaledVector(r.forward, wallDepth);
@@ -587,17 +587,17 @@ const HUE_CONQUEST_AUDIO = {
     const dt = r.lastMs ? Math.min(0.05, Math.max(0.001, (nowMs - r.lastMs) * 0.001)) : 1 / 60;
     r.lastMs = nowMs;
 
-    // 快攻（~55ms）慢收（~300ms）音訊包絡：鼓點打下瞬間俐落竄動，放開後自然呼吸回落
-    const atk = 1 - Math.exp(-dt / 0.055);
-    const rel = 1 - Math.exp(-dt / 0.30);
+    // 快攻（~38ms）慢收（~260ms）音訊包絡：鼓點打下瞬間俐落竄動，放開後自然呼吸回落
+    const atk = 1 - Math.exp(-dt / 0.038);
+    const rel = 1 - Math.exp(-dt / 0.26);
     r.smoothPulse += (s.pulse - r.smoothPulse) * (s.pulse > r.smoothPulse ? atk : rel);
     r.smoothSpark += (s.spark - r.smoothSpark) * (s.spark > r.smoothSpark ? atk : rel);
     r.smoothWave += (s.waveEnergy - r.smoothWave) * (s.waveEnergy > r.smoothWave ? atk : rel);
 
-    // 單調遞增累積燃燒相位：平時順暢穩定往上燃燒，重拍來時平滑加速、絕不倒退跳格！
+    // 單調遞增累積燃燒相位：平時放慢約一半呈現沉穩絲滑慢燃，重拍來時順暢加速推進！
     const motionScale = s.reduced ? 0.35 : 1.0;
-    r.flamePhase += dt * (1.35 + 1.15 * r.smoothPulse + 0.35 * r.smoothWave) * motionScale;
-    r.rainbowPhase += dt * (1.20 + 0.90 * r.smoothPulse) * motionScale;
+    r.flamePhase += dt * (0.68 + 0.85 * r.smoothPulse + 0.32 * r.smoothWave) * motionScale;
+    r.rainbowPhase += dt * (0.58 + 0.65 * r.smoothPulse) * motionScale;
 
     const tVal = s.reduced ? s.time * 0.35 : s.time;
     const wu = r.wallMat.uniforms;
