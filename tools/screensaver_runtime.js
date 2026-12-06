@@ -44,8 +44,9 @@ function tickPrism(now,bass,mobile){
     if(prismSince===null)prismSince=now;
     if(performance.now()-lastActivity<IDLE+PFADE||now-prismSince<PDELAY)return;
   }
-  if(!sizePrism(mobile))return;
-  const iv=reduce.matches?.125:mobile?1/20:1/30;
+  const lowPower=mobile||!!window.__isHueSmartTV;
+  if(!sizePrism(lowPower))return;
+  const iv=reduce.matches?.125:window.__isHueSmartTV?1/15:mobile?1/20:1/30;
   if(now-prismFrame>=iv){prismCue=draw(prismContext,prism.width,prism.height,audio.currentTime,Math.max(0,Math.min(1,bass||0)),reduce.matches);prismFrame=Number.isFinite(prismFrame)?now-(now-prismFrame)%iv:now;}
   if(!prismActive){clearTimeout(prismFadeTimer);prismActive=true;body.classList.add('hue-prism-layer','hue-prism-active');}
 }

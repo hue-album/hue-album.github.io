@@ -657,6 +657,7 @@ def build_head_css():
     @supports (bottom: max(14px, 0px)) {
       body { --hue-player-bottom: max(14px, env(safe-area-inset-bottom)); }
     }
+    body.is-smart-tv * { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
     main { height: calc(100vh - 48px); height: calc(100dvh - 48px); }
     @media (min-width: 640px) { main { height: calc(100vh - 56px); height: calc(100dvh - 56px); } }
     @supports not (inset: 0) {
@@ -2236,7 +2237,7 @@ def build_play_runtime_js():
         const hv = window.hueViewer;
         if (!hv || !hv.renderer) return;
         const isMob = !!hv.__isMobileDevice || window.innerWidth < 768;
-        const cap = isMob ? (document.body.classList.contains("music-mode") ? 1.5 : 1.0) : 2;
+        const cap = window.__isHueSmartTV ? 0.7 : (isMob ? (document.body.classList.contains("music-mode") ? 1.5 : 1.0) : 2);
         hv.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
       }};
 
@@ -3395,7 +3396,7 @@ def build_play_runtime_js():
       window.__hueGateReadyMs = Number(performance.now().toFixed(1));
       scheduleBackground3DBoot();
       // 智慧電視瀏覽器（Samsung Tizen / SmartTV / WebOS / Android TV 或網址帶 ?tv / ?rgb）自動免密碼解鎖進場
-      const isTvUrl = /[?&#](tv|rgb)\b/i.test(location.search + location.hash);
+      const isTvUrl = /[?&#](tv|rgb)\\b/i.test(location.search + location.hash);
       const isTvUa = /SMART-TV|SmartTV|Tizen|Web0S|WebOS|BRAVIA|AppleTV|Android TV|GoogleTV|HbbTV|NetCast|Viera|CrKey|Maple/i.test(navigator.userAgent);
       const isTizenObj = typeof window.tizen !== "undefined" || typeof window.webapis !== "undefined";
       if (isTvUrl || isTvUa || isTizenObj) {{
@@ -3724,7 +3725,12 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
 
     # 4.95 Round 1 + Round 2 3D/GPU/CPU/Geometry/Audio 深度優化
     mobile_early_init = """const __isMobileDevice = (window.innerWidth < 768) || ('ontouchstart' in window && Math.min(window.screen.width, window.screen.height) < 900);
+      const __isSmartTV = /[?&#]tv\\b/i.test(location.search + location.hash) || /SMART-TV|SmartTV|Tizen|Web0S|WebOS|BRAVIA|AppleTV|Android TV|GoogleTV|HbbTV|NetCast|Viera|CrKey|Maple/i.test(navigator.userAgent) || typeof window.tizen !== 'undefined' || typeof window.webapis !== 'undefined';
+      const __isLowPowerGPU = __isMobileDevice || __isSmartTV;
       window.__isHueMobileDevice = __isMobileDevice;
+      window.__isHueSmartTV = __isSmartTV;
+      if (__isSmartTV && document.body) document.body.classList.add('is-smart-tv');
+      let __lastTvRenderMs = 0;
       window.__hueWakeUntil = performance.now() + 2600;
       let __animateRafId = null;
       function __scheduleAnimate() {
@@ -3770,7 +3776,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         return out;
       }
       function __mkMobBasicFront(p) {
-        if (!__isMobileDevice) return new THREE.MeshPhysicalMaterial(p);
+        if (!__isLowPowerGPU) return new THREE.MeshPhysicalMaterial(p);
         return new THREE.MeshBasicMaterial({
           color: 0xf1f5f9,
           transparent: true,
@@ -3780,20 +3786,20 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         });
       }
       function __mkMobStdNoEnv(p) {
-        if (!__isMobileDevice) return new THREE.MeshPhysicalMaterial(p);
+        if (!__isLowPowerGPU) return new THREE.MeshPhysicalMaterial(p);
         const stdP = __stripPhysProps(p);
         delete stdP.envMap;
         delete stdP.envMapIntensity;
         return new THREE.MeshStandardMaterial(stdP);
       }
       function __mkMobStdAlpha(p) {
-        if (!__isMobileDevice) return new THREE.MeshPhysicalMaterial(p);
+        if (!__isLowPowerGPU) return new THREE.MeshPhysicalMaterial(p);
         const stdP = __stripPhysProps(p);
         stdP.alphaTest = 0.015;
         return new THREE.MeshStandardMaterial(stdP);
       }
       function __mkMobStd(p) {
-        if (!__isMobileDevice) return new THREE.MeshPhysicalMaterial(p);
+        if (!__isLowPowerGPU) return new THREE.MeshPhysicalMaterial(p);
         return new THREE.MeshStandardMaterial(__stripPhysProps(p));
       }
       function __loadTextTexture(url) {
@@ -3801,7 +3807,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         loader.__isTextHiRes = true;
         const texture = loader.load(url);
         const maxAniso = renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4;
-        texture.anisotropy = Math.min(__isMobileDevice ? 4 : 8, maxAniso);
+        texture.anisotropy = Math.min(__isLowPowerGPU ? 4 : 8, maxAniso);
         return texture;
       }
       if (typeof THREE !== 'undefined' && THREE.TextureLoader && !THREE.TextureLoader.prototype.__hueWrappedLoad) {
@@ -3812,7 +3818,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
           const tex = __origTexLoad.call(this, url, function(loadedTex) {
             try {
               const img = loadedTex && loadedTex.image;
-              if (__isMobileDevice && img && !skipDownsample) {
+              if (__isLowPowerGPU && img && !skipDownsample) {
                 const w = img.naturalWidth || img.videoWidth || img.width || 0;
                 const h = img.naturalHeight || img.videoHeight || img.height || 0;
                 const maxDim = Math.max(w, h);
@@ -3839,12 +3845,12 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
             if (typeof window.__wakeHue3D === 'function') window.__wakeHue3D(1200);
             if (typeof onLoad === 'function') onLoad(loadedTex);
           }, onProgress, onError);
-          if (__isMobileDevice && tex && !skipDownsample) tex.anisotropy = 1;
+          if (__isLowPowerGPU && tex && !skipDownsample) tex.anisotropy = 1;
           return tex;
         };
       }
-      const renderer = new THREE.WebGLRenderer({ antialias: !__isMobileDevice, alpha: true, powerPreference: 'high-performance' });
-      window.__hueAntialiasEnabled = !__isMobileDevice;""" + build_geometry_merge_helper_js()
+      const renderer = new THREE.WebGLRenderer({ antialias: !__isLowPowerGPU, alpha: true, powerPreference: 'high-performance' });
+      window.__hueAntialiasEnabled = !__isLowPowerGPU;""" + build_geometry_merge_helper_js()
 
     mobile_cyc_glsl = """if (uMusicOpticMix > 0.001) {
                 vec3 viewRay = normalize(vCycWorldPos - cameraPosition);
@@ -4341,7 +4347,12 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     # 第 3 項：事件驅動按需 animate()（完全停止無用 rAF；同時保持互動、動畫、焦散、自轉與音樂同步零退化）
     animate_start_old = "            function animate() {\n        requestAnimationFrame(animate);"
     animate_start_new = """            function animate() {
-        __animateRafId = null;"""
+        __animateRafId = null;
+        if (__isSmartTV) {
+          const __tvNow = performance.now();
+          if (__tvNow - __lastTvRenderMs < 40) { __scheduleAnimate(); return; }
+          __lastTvRenderMs = __tvNow;
+        }"""
 
     animate_sleep_old = "const elapsed = clock.getElapsedTime();"
     animate_sleep_new = """const elapsed = clock.getElapsedTime();
@@ -4621,32 +4632,32 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         ("dirLight1.castShadow = true;", "dirLight1.castShadow = false;"),
         (
             "renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));",
-            "renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, __isMobileDevice ? 1.0 : 2));",
+            "renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, __isSmartTV ? 0.7 : (__isMobileDevice ? 1.0 : 2)));",
         ),
         (
             "const dirLight2 = new THREE.DirectionalLight(0x93c5fd, 0.65);",
-            "const dirLight2 = new THREE.DirectionalLight(0x93c5fd, 0.65);\n      if (__isMobileDevice) dirLight2.visible = false;",
+            "const dirLight2 = new THREE.DirectionalLight(0x93c5fd, 0.65);\n      if (__isLowPowerGPU) dirLight2.visible = false;",
         ),
         (
             "const rimLight = new THREE.DirectionalLight(0xf472b6, 0.35);",
-            "const rimLight = new THREE.DirectionalLight(0xf472b6, 0.35);\n      if (__isMobileDevice) rimLight.visible = false;",
+            "const rimLight = new THREE.DirectionalLight(0xf472b6, 0.35);\n      if (__isLowPowerGPU) rimLight.visible = false;",
         ),
         (
             "const musicStageLightB = new THREE.PointLight(0x0284c7, 0, 560, 1.35);",
-            "const musicStageLightB = new THREE.PointLight(0x0284c7, 0, 560, 1.35);\n      if (__isMobileDevice) musicStageLightB.visible = false;",
+            "const musicStageLightB = new THREE.PointLight(0x0284c7, 0, 560, 1.35);\n      if (__isLowPowerGPU) musicStageLightB.visible = false;",
         ),
         (
             "ambientLight.intensity = THREE.MathUtils.lerp(ambientLight.intensity, curPreset.ambientIntensity, lDamp);",
-            "ambientLight.intensity = THREE.MathUtils.lerp(ambientLight.intensity, curPreset.ambientIntensity + (__isMobileDevice ? 0.12 : 0), lDamp);",
+            "ambientLight.intensity = THREE.MathUtils.lerp(ambientLight.intensity, curPreset.ambientIntensity + (__isLowPowerGPU ? 0.12 : 0), lDamp);",
         ),
         (
             "ambientLight.intensity = THREE.MathUtils.lerp(ambientLight.intensity, 0.28, lDamp);",
-            "ambientLight.intensity = THREE.MathUtils.lerp(ambientLight.intensity, 0.28 + (__isMobileDevice ? 0.10 : 0), lDamp);",
+            "ambientLight.intensity = THREE.MathUtils.lerp(ambientLight.intensity, 0.28 + (__isLowPowerGPU ? 0.10 : 0), lDamp);",
         ),
         (inner_sheen_front_old, inner_sheen_front_new),
         (inner_sheen_back_old, inner_sheen_back_new),
-        ("frontPlateGroup.add(frontInnerSheen);", "frontPlateGroup.add(frontInnerSheen);\n      if (__isMobileDevice) frontInnerSheen.visible = false;"),
-        ("backPlateGroup.add(backInnerSheen);", "backPlateGroup.add(backInnerSheen);\n      if (__isMobileDevice) backInnerSheen.visible = false;"),
+        ("frontPlateGroup.add(frontInnerSheen);", "frontPlateGroup.add(frontInnerSheen);\n      if (__isLowPowerGPU) frontInnerSheen.visible = false;"),
+        ("backPlateGroup.add(backInnerSheen);", "backPlateGroup.add(backInnerSheen);\n      if (__isLowPowerGPU) backInnerSheen.visible = false;"),
         ("const lyricPetBaseMat = new THREE.MeshPhysicalMaterial({", "const lyricPetBaseMat = __mkMobBasicFront({"),
         ("const mat = new THREE.MeshPhysicalMaterial({\n          map: tex,", "const mat = __mkMobStdNoEnv({\n          map: tex,"),
         ("function createBackingPlateMat() {\n        const mat = new THREE.MeshPhysicalMaterial({", "function createBackingPlateMat() {\n        const mat = __mkMobStdNoEnv({"),
@@ -4659,7 +4670,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         ("const acrylicMat = new THREE.MeshPhysicalMaterial({", "const acrylicMat = __mkMobStd({"),
         (
             "acrylicSideMat.reflectivity = 0.96;\n      acrylicSideMat.clearcoat = 1.0;\n      acrylicSideMat.clearcoatRoughness = 0.012;",
-            "if (!__isMobileDevice) {\n        acrylicSideMat.reflectivity = 0.96;\n        acrylicSideMat.clearcoat = 1.0;\n        acrylicSideMat.clearcoatRoughness = 0.012;\n      }",
+            "if (!__isLowPowerGPU) {\n        acrylicSideMat.reflectivity = 0.96;\n        acrylicSideMat.clearcoat = 1.0;\n        acrylicSideMat.clearcoatRoughness = 0.012;\n      }",
         ),
         ("const frontInnerSheenMat = new THREE.MeshPhysicalMaterial({", "const frontInnerSheenMat = __mkMobStd({"),
         ("const backInnerSheenMat = new THREE.MeshPhysicalMaterial({", "const backInnerSheenMat = __mkMobStd({"),
@@ -4732,11 +4743,11 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         ),
         (
             "lenticularBackTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);",
-            "lenticularBackTex.anisotropy = Math.min(__isMobileDevice ? 4 : 8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);",
+            "lenticularBackTex.anisotropy = Math.min(__isLowPowerGPU ? 4 : 8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);",
         ),
         (
             "cdSymbolTex.anisotropy = 8;",
-            "cdSymbolTex.anisotropy = __isMobileDevice ? 1 : 8;",
+            "cdSymbolTex.anisotropy = __isLowPowerGPU ? 1 : 8;",
         ),
         (upd_orders_old, upd_orders_new),
         ("const camLocal = new THREE.Vector3().copy(camPos);", "const camLocal = _lyricCamLocal.copy(camPos);"),
@@ -4786,7 +4797,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         (animate_tail_old, animate_tail_new),
         (
             "            'gl_FragColor = vec4( outgoingLight, diffuseColor.a );',\n            `\n            if (uMusicOpticMix > 0.001) {\n              float t = uGoboTime;",
-            "            'gl_FragColor = vec4( outgoingLight, diffuseColor.a );',\n            (__isMobileDevice ? `\n" + mobile_cyc_glsl + "\n            ` : `\n            if (uMusicOpticMix > 0.001) {\n              float t = uGoboTime;",
+            "            'gl_FragColor = vec4( outgoingLight, diffuseColor.a );',\n            (__isLowPowerGPU ? `\n" + mobile_cyc_glsl + "\n            ` : `\n            if (uMusicOpticMix > 0.001) {\n              float t = uGoboTime;",
         ),
         (
             "            gl_FragColor = vec4( outgoingLight, diffuseColor.a );\n            `\n          ).replace(\n            '#include <dithering_fragment>',",
@@ -4963,7 +4974,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         const prismLayer = document.body.classList.contains('hue-prism-layer');
         const trk = (prismLayer && window.__hueCurrentTrack) ? window.__hueCurrentTrack.num : '';
         const op = prismLayer ? window.__hueScreensaver.prismOpacity() : 0;
-        if (window.__syncHueBackdropScene) window.__syncHueBackdropScene(THREE, scene, camera, groundGroup.position.y, stickerEnvironment, trk, op, __isMobileDevice, renderer);
+        if (window.__syncHueBackdropScene) window.__syncHueBackdropScene(THREE, scene, camera, groundGroup.position.y, stickerEnvironment, trk, op, __isLowPowerGPU, renderer);
         if (!prismLayer) {
           renderSceneWithOpticalFilters();
           return;
