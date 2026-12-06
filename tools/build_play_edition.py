@@ -658,6 +658,12 @@ def build_head_css():
       body { --hue-player-bottom: max(14px, env(safe-area-inset-bottom)); }
     }
     body.is-smart-tv * { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+    #musicModeBottomBar { width: 540px; max-width: 90vw; }
+    body.is-smart-tv #musicModeBottomBar { width: 540px; max-width: 64vw; transform: translateX(-50%) scale(1.45); transform-origin: bottom center; bottom: 24px; }
+    body.is-smart-tv #musicModeLyricsFloat { transform: scale(1.4); transform-origin: top left; top: 34px; left: 40px; }
+    body.is-smart-tv #musicTopRightControls { transform: scale(1.4); transform-origin: top right; top: 22px; right: 26px; }
+    body.is-smart-tv #btnTopShelfToggle { transform: translateX(-50%) scale(1.45); transform-origin: top center; top: 16px; }
+    body.is-smart-tv #btnBottomShelfToggle { transform: translateX(-50%) scale(1.45); transform-origin: bottom center; }
     main { height: calc(100vh - 48px); height: calc(100dvh - 48px); }
     @media (min-width: 640px) { main { height: calc(100vh - 56px); height: calc(100dvh - 56px); } }
     @supports not (inset: 0) {
@@ -3262,7 +3268,7 @@ def build_play_runtime_js():
           document.body.classList.remove("gate-locked");
           document.body.classList.add("gate-revealing");
           if (gateEl) gateEl.classList.add("is-unlocked");
-          try {{ if (window.__huePlayControls) window.__huePlayControls.scheduleNextPreload(); }} catch (e) {{}}
+          try {{ if (window.__huePlayControls && !window.__isHueSmartTV) window.__huePlayControls.scheduleNextPreload(); }} catch (e) {{}}
           try {{ scheduleRgbDiscoveryHint(); }} catch (e) {{}}
           try {{ if (typeof window.__wakeHue3D === "function") window.__wakeHue3D(2500); }} catch (e) {{}}
           try {{ if (typeof window.__updateCoverTiltHintVisibility === "function") window.__updateCoverTiltHintVisibility(true); }} catch (e) {{}}
@@ -3776,7 +3782,10 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         return out;
       }
       function __mkMobBasicFront(p) {
-        if (!__isLowPowerGPU) return new THREE.MeshPhysicalMaterial(p);
+        if (!__isLowPowerGPU) {
+          const lp = Object.assign({}, p, { clearcoat: 0, side: THREE.FrontSide, envMapIntensity: 0.25 });
+          return new THREE.MeshPhysicalMaterial(lp);
+        }
         return new THREE.MeshBasicMaterial({
           color: 0xf1f5f9,
           transparent: true,
@@ -3784,6 +3793,13 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
           depthWrite: false,
           side: THREE.FrontSide
         });
+      }
+      function __mkLyricInkMat(p) {
+        const stdP = __stripPhysProps(p);
+        delete stdP.envMap;
+        delete stdP.envMapIntensity;
+        stdP.alphaTest = 0.02;
+        return new THREE.MeshStandardMaterial(stdP);
       }
       function __mkMobStdNoEnv(p) {
         if (!__isLowPowerGPU) return new THREE.MeshPhysicalMaterial(p);
@@ -3814,7 +3830,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         const __origTexLoad = THREE.TextureLoader.prototype.load;
         THREE.TextureLoader.prototype.__hueWrappedLoad = true;
         THREE.TextureLoader.prototype.load = function(url, onLoad, onProgress, onError) {
-          const skipDownsample = !!(this && (this.__isLyricHiRes || this.__isTextHiRes));
+          const skipDownsample = !__isSmartTV && !!(this && (this.__isLyricHiRes || this.__isTextHiRes));
           const tex = __origTexLoad.call(this, url, function(loadedTex) {
             try {
               const img = loadedTex && loadedTex.image;
@@ -4659,7 +4675,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         ("frontPlateGroup.add(frontInnerSheen);", "frontPlateGroup.add(frontInnerSheen);\n      if (__isLowPowerGPU) frontInnerSheen.visible = false;"),
         ("backPlateGroup.add(backInnerSheen);", "backPlateGroup.add(backInnerSheen);\n      if (__isLowPowerGPU) backInnerSheen.visible = false;"),
         ("const lyricPetBaseMat = new THREE.MeshPhysicalMaterial({", "const lyricPetBaseMat = __mkMobBasicFront({"),
-        ("const mat = new THREE.MeshPhysicalMaterial({\n          map: tex,", "const mat = __mkMobStdNoEnv({\n          map: tex,"),
+        ("const mat = new THREE.MeshPhysicalMaterial({\n          map: tex,", "const mat = __mkLyricInkMat({\n          map: tex,"),
         ("function createBackingPlateMat() {\n        const mat = new THREE.MeshPhysicalMaterial({", "function createBackingPlateMat() {\n        const mat = __mkMobStdNoEnv({"),
         ("const petRedPrintMat = new THREE.MeshPhysicalMaterial({", "const petRedPrintMat = __mkMobStdAlpha({"),
         ("const petGreenPrintMat = new THREE.MeshPhysicalMaterial({", "const petGreenPrintMat = __mkMobStdAlpha({"),
@@ -5057,7 +5073,8 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     canvas_anchor = '<div id="canvasContainer" class="relative flex-1 w-full h-full cursor-grab active:cursor-grabbing"></div>'
     assert html.count(canvas_anchor) == 1
     html = html.replace(canvas_anchor, canvas_anchor.replace('</div>', prism_canvas + '</div>'), 1)
-    html = html.replace(body_close, build_controls_html(html) + "\n" + build_play_runtime_js() + '\n<script id="hueScreensaverRuntime">' + saver_js + "</script>\n</body>", 1)
+    play_runtime_js = "\n".join(line.strip() for line in build_play_runtime_js().splitlines() if line.strip())
+    html = html.replace(body_close, build_controls_html(html) + "\n" + play_runtime_js + '\n<script id="hueScreensaverRuntime">' + saver_js + "</script>\n</body>", 1)
 
     home_mode_paths = {
         "unfold": "M8 5h8v14H8zM8 5 2.5 8v8l5.5 3m8-14 5.5 3v8L16 19",
