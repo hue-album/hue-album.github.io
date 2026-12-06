@@ -2997,7 +2997,7 @@ def build_play_runtime_js():
       }}
       function syncMediaPosition() {{
         const session = navigator.mediaSession;
-        if (typeof session?.setPositionState !== "function") return;
+        if (!session || typeof session.setPositionState !== "function") return;
         const audio = window.audioPlayer;
         if (audio.readyState < 1 || !Number.isFinite(audio.duration) || audio.duration <= 0 || audio.error || audio.playbackRate <= 0) {{
           session.setPositionState();
@@ -3027,7 +3027,7 @@ def build_play_runtime_js():
             if (next) next.click();
           }},
           seekto: function (details) {{
-            if (Number.isFinite(details?.seekTime) && window.__huePlayControls) {{
+            if (details && Number.isFinite(details.seekTime) && window.__huePlayControls) {{
               window.__huePlayControls.seekToTime(details.seekTime);
             }}
           }}
@@ -3149,7 +3149,7 @@ def build_play_runtime_js():
         [viewport, "resize"], [viewport, "scroll"]
       ];
       if (navigator.maxTouchPoints || matchMedia("(any-pointer: coarse)").matches) {{
-        gateViewportEvents.forEach(([target, type]) => target?.addEventListener(type, scheduleGateViewport));
+        gateViewportEvents.forEach(function (pair) {{ if (pair[0]) pair[0].addEventListener(pair[1], scheduleGateViewport); }});
       }}
 
       function ensureGateEntered() {{
@@ -3216,7 +3216,7 @@ def build_play_runtime_js():
       function completeUnlock() {{
         if (unlockedDone) return;
         unlockedDone = true;
-        gateViewportEvents.forEach(([target, type]) => target?.removeEventListener(type, scheduleGateViewport));
+        gateViewportEvents.forEach(function (pair) {{ if (pair[0]) pair[0].removeEventListener(pair[1], scheduleGateViewport); }});
         cancelAnimationFrame(gateViewportFrame);
         const unlockStartTs = performance.now();
         try {{ localStorage.setItem(STORAGE_KEY, "1"); }} catch (e) {{}}
@@ -3249,7 +3249,9 @@ def build_play_runtime_js():
             window.__syncMusicLoopState();
           }}
           const canvas = document.getElementById("canvasContainer");
-          const reveal = canvas?.getAnimations?.().find(animation => animation.animationName === "hueHomeReveal");
+          const reveal = (canvas && typeof canvas.getAnimations === "function")
+            ? canvas.getAnimations().find(function (animation) {{ return animation.animationName === "hueHomeReveal"; }})
+            : null;
           const finishReveal = () => document.body.classList.remove("gate-revealing");
           if (reveal) reveal.finished.then(finishReveal, finishReveal);
           else finishReveal();
@@ -3358,12 +3360,22 @@ def build_play_runtime_js():
       setMemoryState(remembered);
       setTimeout(ensureGateEntered, 1000);
 
+      if (gateLogo) {{
+        gateLogo.style.cursor = "pointer";
+        gateLogo.addEventListener("click", function () {{
+          if (!unlockedDone) completeUnlock();
+        }});
+      }}
+
       // 標記密碼門已立即可操作，隨後才於背景排程延後 3D 初始化
       window.__hueGateReady = true;
       window.__hueGateReadyMs = Number(performance.now().toFixed(1));
       scheduleBackground3DBoot();
-      // 智慧電視瀏覽器（Samsung Tizen / SmartTV / WebOS / Android TV 等）自動免密碼解鎖進場
-      if (/SMART-TV|SmartTV|Tizen|Web0S|WebOS|BRAVIA|AppleTV|Android TV|GoogleTV|HbbTV|NetCast|Viera|CrKey/i.test(navigator.userAgent)) {{
+      // 智慧電視瀏覽器（Samsung Tizen / SmartTV / WebOS / Android TV 或網址帶 ?tv / ?rgb）自動免密碼解鎖進場
+      const isTvUrl = /[?&#](tv|rgb)\b/i.test(location.search + location.hash);
+      const isTvUa = /SMART-TV|SmartTV|Tizen|Web0S|WebOS|BRAVIA|AppleTV|Android TV|GoogleTV|HbbTV|NetCast|Viera|CrKey|Maple/i.test(navigator.userAgent);
+      const isTizenObj = typeof window.tizen !== "undefined" || typeof window.webapis !== "undefined";
+      if (isTvUrl || isTvUa || isTizenObj) {{
         completeUnlock();
       }}
     }})();
