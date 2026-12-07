@@ -402,15 +402,25 @@ const HUE_MORE_MELODY =
     const span = Math.min(width, floorY);
     const rays = width < height ? portraitRays : landscapeRays;
     const clouds = cloudsAt(reduced ? 0 : time);
-    ctx.fillStyle = '#fcfcfc';
+    // 秒數劇情：1:44–2:12「看我 嘴裡的黑洞」連續漸變暗沉；2:12 雲開日出瞬間綻放金色柔暈＋七彩日暈
+    const voidEclipse = soften((time - 103.5) / 3.5) * (1 - soften((time - 130.0) / 3.2));
+    const returnBurst = soften((time - 132.5) / 1.8) * (1 - soften((time - 146.0) / 6.0));
+
+    const bgR = Math.round(mix(252, 238, voidEclipse));
+    const bgG = Math.round(mix(252, 240, voidEclipse));
+    const bgB = Math.round(mix(252, 245, voidEclipse));
+    ctx.fillStyle = `rgb(${bgR},${bgG},${bgB})`;
     ctx.fillRect(0, 0, width, height);
 
     drawTexture(ctx, textures.shadow, width * (.47 + flow * .20), floorY * (.19 + flow * .064),
-      width * 1.52, floorY * .86, .39 + opening * .23 + .12 * energy);
+      width * 1.52, floorY * .86, clamp(.39 + opening * .23 + .12 * energy + voidEclipse * .28));
     drawTexture(ctx, textures.mist, width * (.63 - flow * .16), floorY * (.33 + flow * .08),
-      width * 1.31, floorY * .82, .14 + haze * .18 + .11 * trailingEnergy);
+      width * 1.31, floorY * .82, clamp(.14 + haze * .18 + .11 * trailingEnergy + voidEclipse * .16));
     drawTexture(ctx, textures.glow, width * (.79 + flow * .08 + melody * .17 + sway * .17), -floorY * .03,
-      width * 1.39, floorY * .72, opening * (.14 + haze * .15 + energy * .17));
+      width * 1.39, floorY * .72, opening * (.14 + haze * .15 + energy * .17) * (1 - voidEclipse * .65) + returnBurst * .22);
+    if (returnBurst > .01) {
+      drawTexture(ctx, textures.glint, width * .76, floorY * .12, width * 1.15, floorY * .78, returnBurst * .34);
+    }
 
     for (const [rayIndex, [entry, slope, length, widthRatio, strength, threshold, fan, depth]] of rays.entries()) {
       const presence = soften((opening - threshold) / .29);
@@ -433,14 +443,17 @@ const HUE_MORE_MELODY =
       const originX = width * entryPosition - Math.cos(angle) * originOffset;
       const originY = height * depth - Math.sin(angle) * originOffset;
       const shaftLength = Math.hypot(width, floorY * slope) * length * reach * (.56 + .61 * wave + .17 * pulse) + originOffset;
-      const shaftWidth = span * widthRatio * (.31 + opening * .17 + wave * 1.01 + pulse * .79);
+      const shaftWidth = span * widthRatio * (.31 + opening * .17 + wave * 1.01 + pulse * .79) * (1 - voidEclipse * .42 + returnBurst * .18);
       ctx.save();
       ctx.translate(originX, originY);
       ctx.rotate(angle);
-      ctx.globalAlpha = strength * presence * transmission * clamp(.18 + opening * .20 + wave * .51 + pulse * .32);
+      ctx.globalAlpha = strength * presence * transmission * clamp(.18 + opening * .20 + wave * .51 + pulse * .32) * (1 - voidEclipse * .58);
       ctx.drawImage(textures.shaft, 0, -shaftWidth / 2, shaftLength, shaftWidth);
-      // 偶發雲隙日暈七彩折射（在 reduced-motion 系統下同樣柔和呈現，僅放慢呼吸節奏）
-      const prismGate = soften((Math.sin(time * (reduced ? .28 : .50) - .2) - .48) / .38) * soften((opening - .28) / .34);
+      // 偶發雲隙日暈七彩折射（2:12 雲開回歸瞬間強制綻放彩虹日暈！）
+      const prismGate = Math.max(
+        soften((Math.sin(time * (reduced ? .28 : .50) - .2) - .48) / .38) * soften((opening - .28) / .34),
+        returnBurst * .92
+      ) * (1 - voidEclipse * .85);
       if (prismGate > .01 && rayIndex < 2) {
         ctx.globalAlpha = strength * presence * transmission * prismGate * (.56 + .28 * wave + .22 * pulse);
         ctx.drawImage(textures.prism, 0, -shaftWidth * .68, shaftLength, shaftWidth * 1.36);

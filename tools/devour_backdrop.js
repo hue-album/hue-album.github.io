@@ -130,6 +130,7 @@ const HUE_DEVOUR_AUDIO = {
         uInflowPhase: { value: 0 },
         uCyclePhase: { value: 0 },
         uMerge: { value: 0.5 },
+        uMergerBurst: { value: 0 },
         uSwell: { value: 0.5 },
         uDichroic: { value: 0.5 },
         uBass: { value: 0 },
@@ -155,6 +156,7 @@ const HUE_DEVOUR_AUDIO = {
         uniform float uInflowPhase;
         uniform float uCyclePhase;
         uniform float uMerge;
+        uniform float uMergerBurst;
         uniform float uSwell;
         uniform float uDichroic;
         uniform float uBass;
@@ -349,10 +351,13 @@ const HUE_DEVOUR_AUDIO = {
           vec2 asp = vec2(uAspect, 1.0);
           vec2 p = (vUv - vec2(0.5, 0.76)) * asp;
 
-          // 2) NASA SXS 雙黑洞合併週期 × 強化版節奏引力拉扯（每個重拍明顯互吸彈回）
+          // 2) NASA SXS 雙黑洞合併週期：前奏維持雙核互繞，副歌高潮（uMerge > 0.7）＋ uMergerBurst 毫秒精準撞擊合體！
           float rawCycle = 0.5 + 0.5 * sin(uCyclePhase);
-          float mergeCeil = mix(0.74, 1.0, clamp(uMerge, 0.0, 1.0));
-          float mergeAmt = smoothstep(0.44, 0.94, rawCycle) * mergeCeil;
+          float chorusLock = smoothstep(0.62, 0.92, clamp(uMerge, 0.0, 1.0));
+          float mergeAmt = max(
+            mix(smoothstep(0.55, 0.95, rawCycle) * 0.28, smoothstep(0.28, 0.88, rawCycle), chorusLock),
+            clamp(uMergerBurst, 0.0, 1.0)
+          );
 
           // 每次真實重拍落下時，暖金與冰藍雙黑洞明顯往彼此撲近吞嚥再回彈
           float maxSepX = uAspect < 1.0 ? 0.24 : 0.38;
@@ -468,8 +473,8 @@ const HUE_DEVOUR_AUDIO = {
           float backExtra = clamp(dustDot * musicGain, 0.0, 1.2);
           float backEnergy = clamp(backA + backB + backExtra, 0.0, 2.0);
 
-          // 偶發重力透鏡彩虹色散（約每 15 秒在刀鋒光子細線與擴散重力聲波環上短暫泛起薄膜七彩再退回金／藍）
-          float rbGate = smoothstep(0.72, 0.95, sin(uTime * 0.42 + 1.4));
+          // 偶發重力透鏡彩虹色散（每 15 秒自然泛起，且在副歌合體爆發時額外點亮七彩重力震波！）
+          float rbGate = clamp(max(smoothstep(0.72, 0.95, sin(uTime * 0.42 + 1.4)), chorusLock * smoothstep(0.72, 0.98, mergeAmt) * 0.92), 0.0, 1.0);
           vec3 prismLensing = 0.62 + 0.38 * cos(dot(horDir, orbAxis) * 4.8 + dBase * 18.0 - uInflowPhase * 1.6 + vec3(0.0, 2.094, 4.188));
 
           vec3 colBackA = gargantuaWarmColor(backA * 0.88, gA.z);
@@ -551,6 +556,7 @@ const HUE_DEVOUR_AUDIO = {
       smoothHigh: 0,
       smoothKick: 0,
       smoothMotion: 0,
+      lastMergerCue: -1,
       avgBass: 0.22,
       prevBass: 0,
       prevLiveHigh: 0,
@@ -737,6 +743,29 @@ const HUE_DEVOUR_AUDIO = {
     const relBass = Math.max(0, bassInstant - r.avgBass * 0.85);
     r.prevBass = lerp(r.prevBass, bassInstant, 0.32);
 
+    // 秒數劇情：1:16（副歌一）、2:33（副歌二）、3:42（終段）對齊歌詞瞬間引爆超大圈七彩重力震波環！
+    const mergerMarks = [76.3, 153.5, 222.5];
+    let hitMergerIdx = -1;
+    if (isAudioPlaying) {
+      for (let mi = 0; mi < mergerMarks.length; mi++) {
+        if (s.time >= mergerMarks[mi] && s.time < mergerMarks[mi] + 1.2) {
+          hitMergerIdx = mi;
+          break;
+        }
+      }
+    }
+    if (hitMergerIdx >= 0 && r.lastMergerCue !== hitMergerIdx) {
+      r.lastMergerCue = hitMergerIdx;
+      const slot = r.shockNext % 4;
+      r.shockNext = (r.shockNext + 1) % 4;
+      r.shockR[slot] = 0.008;
+      r.shockA[slot] = 1.28 * damp;
+      r.beatKick = 1.0 * damp;
+      r.lastBeatMs = nowMs;
+    } else if (hitMergerIdx < 0) {
+      r.lastMergerCue = -1;
+    }
+
     const onsetHit =
       isAudioPlaying &&
       r.activeAge > 0.30 && (
@@ -810,7 +839,14 @@ const HUE_DEVOUR_AUDIO = {
     wu.uOrbitPhase.value = r.orbitPhase;
     wu.uInflowPhase.value = r.inflowPhase;
     wu.uCyclePhase.value = r.cyclePhase;
+    // 計算三個副歌高潮的毫秒精準合體鎖定包絡（確保在 1:16 / 2:33 / 3:42 準時撞擊合體！）
+    const mergerBurst = Math.max(
+      smooth((s.time - 75.2) / 1.2) * (1 - smooth((s.time - 86.0) / 3.5)),
+      smooth((s.time - 152.4) / 1.2) * (1 - smooth((s.time - 164.0) / 3.5)),
+      smooth((s.time - 221.4) / 1.2) * (1 - smooth((s.time - 242.0) / 4.0))
+    );
     wu.uMerge.value = s.merge;
+    wu.uMergerBurst.value = mergerBurst;
     wu.uSwell.value = s.swell;
     wu.uDichroic.value = s.dichroic;
     wu.uBass.value = r.smoothBass;

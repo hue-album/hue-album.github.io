@@ -151,6 +151,8 @@ const HUE_PLAYDEAD_AUDIO = {
         uVeil: { value: 0.4 },
         uEcho: { value: 0.2 },
         uPulse: { value: 0 },
+        uFlatline: { value: 0 },
+        uRevive: { value: 0 },
         uOpacity: { value: 0 },
         uEcgTex: { value: ecgTex },
       },
@@ -169,6 +171,8 @@ const HUE_PLAYDEAD_AUDIO = {
         uniform float uVeil;
         uniform float uEcho;
         uniform float uPulse;
+        uniform float uFlatline;
+        uniform float uRevive;
         uniform float uOpacity;
         uniform sampler2D uEcgTex;
         varying vec2 vUv;
@@ -276,11 +280,14 @@ const HUE_PLAYDEAD_AUDIO = {
           float rbMix = smoothstep(0.68, 0.96, sin(uTime * 0.42 + 0.5));
           vec3 rainbowLine = 0.56 + 0.44 * cos(vUv.x * 6.2831 - uTime * 1.8 + vec3(0.0, 2.094, 4.188));
           vec3 baseLineCol = mix(emerald, mintGlow, smoothstep(0.25, 0.95, lineTotal) * 0.24);
-          vec3 lineCol = mix(baseLineCol, rainbowLine, rbMix);
+          vec3 lineCol = mix(baseLineCol, rainbowLine, rbMix * (1.0 - uFlatline));
+          // 裝死平線轉極細冷灰青；1:29.5 復活瞬間打出薄荷白電擊脈衝光暈！
+          lineCol = mix(lineCol, vec3(0.56, 0.67, 0.66), uFlatline * 0.72);
+          lineCol = mix(lineCol, vec3(0.92, 1.00, 0.97), clamp(uRevive * 0.85, 0.0, 0.9));
 
           float wGrid = clamp(grid * 0.10 + refLine, 0.0, 0.14);
-          float wVeil = veilField * 0.15;
-          float wLine = lineTotal * 0.64;
+          float wVeil = veilField * 0.15 * (1.0 - uFlatline * 0.55) + uRevive * 0.16 * exp(-pow((vUv.y - baseY) / 0.14, 2.0));
+          float wLine = lineTotal * (0.64 - 0.16 * uFlatline + 0.26 * uRevive);
 
           float totalW = max(wGrid + wVeil + wLine, 1e-4);
           vec3 col = (gridCol * wGrid + mintGlow * wVeil + lineCol * wLine) / totalW;
@@ -410,6 +417,13 @@ const HUE_PLAYDEAD_AUDIO = {
     const waveRel = 1 - Math.exp(-dt / 0.180);  // 180ms 優雅回落
     const echoSmooth = 1 - Math.exp(-dt / 0.240);
 
+    // 秒數劇情（呼應歌名「裝死」）：1:25–1:29 進副歌前心電圖驟停成水平死線 3 秒，1:29.5 副歌瞬間劇烈心跳彈起；4:18 尾聲歸於平線
+    const flatlinePre = smooth((s.time - 85.0) / 0.7) * (1 - smooth((s.time - 88.9) / 0.35));
+    const flatlineEnd = smooth((s.time - 258.0) / 2.5);
+    const flatlineGate = Math.max(flatlinePre, flatlineEnd);
+    const reviveSpike = Math.exp(-Math.pow((s.time - 89.6) / 0.55, 2));
+    const aliveMul = 1.0 - flatlineGate * 0.96;
+
     if (analyser && typeof analyser.getByteFrequencyData === 'function') {
       const binCount = analyser.frequencyBinCount || 64;
       if (!r.timeBuf || r.timeBuf.length !== binCount) {
@@ -433,8 +447,8 @@ const HUE_PLAYDEAD_AUDIO = {
           // 以穩定緩慢的駐波極性（不亂抖！）把頻譜振幅轉成有上有下的心電儀表折線
           const polarity = Math.cos(distCenter * 18.0);
           const env = Math.pow(Math.sin(u * Math.PI), 0.75);
-          const peak = Math.pow(mag, 1.35) * (0.95 + 0.35 * r.smoothPulse);
-          const target = Math.tanh(peak * polarity * env * 1.05) * 0.90;
+          const peak = Math.pow(mag, 1.35) * (0.95 + 0.35 * r.smoothPulse) + reviveSpike * Math.exp(-distCenter * distCenter * 14.0) * 1.1;
+          const target = Math.tanh(peak * polarity * env * 1.05) * 0.90 * aliveMul;
           const k = Math.abs(target) > Math.abs(r.liveWave[i]) ? waveAtk : waveRel;
           r.liveWave[i] += (target - r.liveWave[i]) * k;
           r.echoWave[i] += (target * 0.62 - r.echoWave[i]) * echoSmooth;
@@ -442,17 +456,17 @@ const HUE_PLAYDEAD_AUDIO = {
       }
     }
 
-    // 靜音或未解鎖音訊時的平穩頻譜曲線備援（同樣固定置中、不亂抖）
+    // 靜音或未解鎖音訊時的平穩頻譜曲線備援（同樣套用裝死平線與副歌心跳彈起）
     if (!hasLiveFreq) {
       for (let i = 0; i < ECG_SAMPLES; i++) {
         const u = i / (ECG_SAMPLES - 1);
         const distCenter = Math.abs(u - 0.5) * 2.0;
         const env = Math.pow(Math.sin(u * Math.PI), 0.75);
-        const bassBand = Math.exp(-distCenter * distCenter * 8.0) * (0.14 + 0.62 * r.smoothPulse);
+        const bassBand = Math.exp(-distCenter * distCenter * 8.0) * (0.14 + 0.62 * r.smoothPulse + reviveSpike * 0.95);
         const midBand = Math.exp(-Math.pow((distCenter - 0.42) / 0.28, 2.0)) * (0.08 + 0.36 * s.low);
         const hiBand = Math.exp(-Math.pow((distCenter - 0.75) / 0.24, 2.0)) * (0.05 + 0.32 * r.smoothSpark);
         const polarity = Math.cos(distCenter * 18.0);
-        const target = Math.tanh((bassBand + midBand + hiBand) * polarity * env * 1.05) * 0.90;
+        const target = Math.tanh((bassBand + midBand + hiBand) * polarity * env * 1.05) * 0.90 * aliveMul;
         const k = Math.abs(target) > Math.abs(r.liveWave[i]) ? waveAtk : waveRel;
         r.liveWave[i] += (target - r.liveWave[i]) * k;
         r.echoWave[i] += (target * 0.62 - r.echoWave[i]) * echoSmooth;
@@ -475,6 +489,8 @@ const HUE_PLAYDEAD_AUDIO = {
     wu.uVeil.value = s.veil;
     wu.uEcho.value = s.echo;
     wu.uPulse.value = r.smoothPulse;
+    wu.uFlatline.value = flatlineGate;
+    wu.uRevive.value = reviveSpike;
     wu.uOpacity.value = opacity;
 
     r.wallMesh.visible = true;

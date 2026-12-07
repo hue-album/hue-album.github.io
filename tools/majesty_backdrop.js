@@ -1071,6 +1071,8 @@ const HUE_MAJESTY_AUDIO = {
       up: new THREE.Vector3(),
       clearColor: new THREE.Color(),
       lastRenderMs: -1,
+      lastSpinMs: 0,
+      crownSpin: 0,
     };
     return rig;
   }
@@ -1178,15 +1180,22 @@ const HUE_MAJESTY_AUDIO = {
     const s = latest;
     const now = performance.now();
 
-    // 優雅緩慢的「旋轉＋立體漂浮」物理律動（帶動整面牆光影一起移動漂浮＋跟隨音波呼吸）
+    // 秒數劇情：3:21–4:01「咦 咦 咦 這人生不由我」皇冠停轉微傾沉降、光網收斂冷銀；4:02「來聲皇上吉祥」昂起全開七彩光瀑！
+    const constraintAmt = smooth((s.time - 200.5) / 2.5) * (1 - smooth((s.time - 240.5) / 2.2));
+    const finaleAmt = smooth((s.time - 242.0) / 2.2) * (1 - smooth((s.time - 266.0) / 5.0));
+
+    // 優雅緩慢的「旋轉＋立體漂浮」物理律動（改用物理角速度單調累積，3:21 減速煞停絕不倒轉！）
+    const spinDt = r.lastSpinMs ? Math.min(0.05, Math.max(0.001, (now - r.lastSpinMs) * 0.001)) : 1 / 60;
+    r.lastSpinMs = now;
+    const spinRate = (s.reduced ? 0.045 : 0.16) * (1 - constraintAmt * 0.92 + finaleAmt * 0.65);
+    r.crownSpin += spinDt * spinRate;
     const slowT = s.time * (s.reduced ? 0.14 : 0.36);
-    const swingZ = Math.sin(slowT * 0.72) * (s.reduced ? 0.022 : 0.068) + Math.sin(slowT * 1.25) * 0.016;
-    const swingX = Math.cos(slowT * 0.56) * (s.reduced ? 0.015 : 0.042);
-    // 連續可見的緩慢自轉，呈現水晶切面流轉閃耀
-    const spinY = s.time * (s.reduced ? 0.045 : 0.16) + Math.sin(slowT * 0.48) * 0.22 + s.pulse * 0.14;
-    // 立體緩慢漂浮（水平＋垂直柔和飄移，並隨節奏微幅上浮）
-    const driftX = (Math.sin(slowT * 0.58) * 0.042 + Math.cos(slowT * 0.29) * 0.018) * (s.reduced ? 0.3 : 1);
-    const bobY = (Math.sin(slowT * 0.82) * 0.038 + Math.cos(slowT * 0.41) * 0.014) * (s.reduced ? 0.3 : 1) + s.pulse * 0.016;
+    const swingZ = (Math.sin(slowT * 0.72) * (s.reduced ? 0.022 : 0.068) + Math.sin(slowT * 1.25) * 0.016) * (1 - constraintAmt * 0.65) + 0.24 * constraintAmt;
+    const swingX = Math.cos(slowT * 0.56) * (s.reduced ? 0.015 : 0.042) + 0.14 * constraintAmt;
+    const spinY = r.crownSpin + Math.sin(slowT * 0.48) * 0.18 * (1 - constraintAmt * 0.85) + s.pulse * 0.12 * (1 - constraintAmt * 0.7);
+    // 立體緩慢漂浮（受限段微沉、終段昂起）
+    const driftX = (Math.sin(slowT * 0.58) * 0.042 + Math.cos(slowT * 0.29) * 0.018) * (s.reduced ? 0.3 : 1) * (1 - constraintAmt * 0.6);
+    const bobY = (Math.sin(slowT * 0.82) * 0.038 + Math.cos(slowT * 0.41) * 0.014) * (s.reduced ? 0.3 : 1) + s.pulse * 0.016 - 0.055 * constraintAmt + 0.045 * finaleAmt;
 
     // 緩慢漂移的主光源方向
     const lightAz = 0.65 + Math.sin(slowT * 0.35) * 0.28;
@@ -1216,8 +1225,8 @@ const HUE_MAJESTY_AUDIO = {
       .addScaledVector(r.right, nx * halfW)
       .addScaledVector(r.up, ny * halfH);
 
-    // 真實 1:1:1 等比縮放（右上精巧水晶皇冠吊墜）
-    const breathe = 1 + 0.032 * s.pulse;
+    // 真實 1:1:1 等比縮放（右上精巧水晶皇冠吊墜，4:02 終段微幅放大更顯皇家氣勢）
+    const breathe = 1 + 0.032 * s.pulse + 0.14 * finaleAmt - 0.06 * constraintAmt;
     const heroScale = (mobile ? 0.054 : 0.066) * halfH * breathe;
     r.gem.scale.set(heroScale, heroScale, heroScale);
     // 讓懸吊掛組正向面向攝影機（絲線垂直向上延伸出畫面上緣）
@@ -1282,13 +1291,13 @@ const HUE_MAJESTY_AUDIO = {
     wu.uTime.value = s.time;
     wu.uSwing.value = swingZ;
     wu.uSpin.value = spinY;
-    wu.uSpread.value = s.spread;
-    wu.uWarmth.value = s.warmth;
+    wu.uSpread.value = s.spread * (1 - 0.35 * constraintAmt + 0.28 * finaleAmt);
+    wu.uWarmth.value = clamp(s.warmth * (1 - 0.85 * constraintAmt) + 0.38 * finaleAmt);
     wu.uLow.value = s.low;
     wu.uPulse.value = s.pulse;
     wu.uWaveEnergy.value = s.waveEnergy;
     wu.uWavePos.value = s.wavePos;
-    wu.uGlint.value = s.glint;
+    wu.uGlint.value = clamp(s.glint * (1 - 0.55 * constraintAmt) + 0.45 * finaleAmt);
     wu.uOpacity.value = opacity;
 
     // 光影層 B：CD 下方地板連動放射彩虹光影（同步緩慢漂移與音波呼吸！）

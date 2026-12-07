@@ -490,20 +490,24 @@ const HUE_WEIGHT_AUDIO = {
     r.smoothSpark += (s.spark - r.smoothSpark) * (s.spark > r.smoothSpark ? atk : rel);
     r.smoothWave += (s.waveEnergy - r.smoothWave) * (s.waveEnergy > r.smoothWave ? atk : rel);
 
+    // 秒數劇情：3:23「我是一陣風 不停下就不會散」風勢拖尾加速；5:52「一幅畫 沒了框 多閃亮」無框珍珠母貝彩虹全面浮現！
+    const windRush = smooth((s.time - 203.0) / 3.0) * (1 - smooth((s.time - 270.0) / 4.0));
+    const framelessGlow = smooth((s.time - 352.0) / 3.5);
+
     // 單調遞增累積相位：藍白風浪與銀藍流沙永遠平順順風吹拂、絕不跳格或倒退
     const motionScale = s.reduced ? 0.32 : 1.0;
-    r.flowPhase += dt * (0.62 + 0.65 * s.wind + 0.68 * r.smoothPulse + 0.32 * r.smoothWave) * motionScale;
-    r.haloPhase += dt * (0.68 + 0.42 * r.smoothPulse) * motionScale;
+    r.flowPhase += dt * (0.62 + 0.65 * s.wind + 0.85 * windRush + 0.68 * r.smoothPulse + 0.32 * r.smoothWave) * motionScale;
+    r.haloPhase += dt * (0.68 + 0.42 * r.smoothPulse + 0.55 * framelessGlow) * motionScale;
 
     const wu = r.wallMat.uniforms;
     wu.uAspect.value = camera.aspect;
     wu.uTime.value = s.reduced ? s.time * 0.32 : s.time;
     wu.uFlowPhase.value = r.flowPhase;
     wu.uHaloPhase.value = r.haloPhase;
-    wu.uGravity.value = s.gravity;
+    wu.uGravity.value = s.gravity * (1 - 0.35 * framelessGlow);
     wu.uTide.value = s.tide;
-    wu.uWind.value = s.wind;
-    wu.uFrameless.value = s.frameless;
+    wu.uWind.value = clamp(s.wind + 0.45 * windRush);
+    wu.uFrameless.value = clamp(Math.max(s.frameless, framelessGlow));
     wu.uPulse.value = r.smoothPulse;
     wu.uSpark.value = r.smoothSpark;
     wu.uWaveEnergy.value = r.smoothWave;

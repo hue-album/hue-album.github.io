@@ -300,16 +300,20 @@
     const glintStrength = response(HUE_IRIS_AUDIO_EVENTS.high, time, reduced ? .36 : .16, reduced ? .88 : .49, reduced ? 2.4 : 1.6);
     const rawFloor = typeof window.__huePrismFloor === 'function' ? window.__huePrismFloor() : null;
     const floor = height * (rawFloor == null ? .72 : rawFloor);
+    // 秒數劇情：2:44「帶刺的枝葉」微冷紫暮色；5:36「成了一座花園」尾奏彩虹火雲滿開＋金色夕陽餘暉
+    const thornTwilight = soften((time - 163.5) / 3.5) * (1 - soften((time - 203.0) / 4.0));
+    const gardenFinale = soften((time - 335.5) / 4.5);
+
     ctx.fillStyle = '#fafbf9';
     ctx.fillRect(0, 0, width, height);
 
-    drift(ctx, textures.sage, width * (.38 + .15 * Math.sin(phase * .43)), floor * .38, width * 1.18, floor * .76, -.37, .64);
-    drift(ctx, textures.violet, width * (.72 - .17 * Math.sin(phase * .57)), floor * .23, width * 1.09, floor * .87, .30, .44 + bloom * .23);
-    drift(ctx, textures.amber, width * (.16 + .18 * Math.sin(phase * .25)), floor * .49, width * .96, floor * .53, -.56, warm * .72);
+    drift(ctx, textures.sage, width * (.38 + .15 * Math.sin(phase * .43)), floor * .38, width * 1.18, floor * .76, -.37, .64 * (1 - thornTwilight * .25));
+    drift(ctx, textures.violet, width * (.72 - .17 * Math.sin(phase * .57)), floor * .23, width * 1.09, floor * .87, .30, clamp(.44 + bloom * .23 + thornTwilight * .28));
+    drift(ctx, textures.amber, width * (.16 + .18 * Math.sin(phase * .25)), floor * .49, width * .96, floor * .53, -.56, clamp(warm * .72 + gardenFinale * .38));
 
-    // 常駐多層次飄逸雲霧（嚴格在鳶尾花圖層下方！平時是普通銀白雲霧順風飄動、拉長飄散，偶爾陽光掃過時被照亮成淡雅彩虹火雲）
+    // 常駐多層次飄逸雲霧（嚴格在鳶尾花圖層下方！平時銀白飄散，陽光掃過與 5:36 尾奏花園滿開時點亮彩虹火雲）
     const windMul = reduced ? 0 : 1;
-    const sunBeamCycle = soften((Math.sin(time * (reduced ? .26 : .48) + .4) - .28) / .42);
+    const sunBeamCycle = Math.max(soften((Math.sin(time * (reduced ? .26 : .48) + .4) - .28) / .42), gardenFinale * .95);
     const sunX = .16 + .68 * (.5 + .5 * Math.sin(time * (reduced ? .11 : .21) + .9));
     for (let ci = 0; ci < skyClouds.length; ci++) {
       const c = skyClouds[ci];
@@ -327,13 +331,13 @@
       const pair = textures[c.key];
 
       // 1) 常駐普通銀白／淡藍灰立體雲霧
-      const baseAlpha = lifeAlpha * c.depth * (.58 + .16 * bloom);
+      const baseAlpha = lifeAlpha * c.depth * (.58 + .16 * bloom + thornTwilight * .14);
       drift(ctx, pair.base, width * cx, floor * cy, cw, ch, cAng, baseAlpha);
 
-      // 2) 陽光斜射掃過雲層時，被光照到的雲朵自然點亮成淡雅彩虹火雲
+      // 2) 陽光斜射掃過雲層（或 5:36 花園終段全面展開）時點亮成淡雅彩虹火雲
       const distToSun = Math.abs(cx - sunX);
-      const sunHit = sunBeamCycle * Math.exp(-distToSun * distToSun * 10.5);
-      const fireAlpha = lifeAlpha * c.depth * sunHit * (.78 + .22 * bloom + .24 * glintStrength);
+      const sunHit = Math.max(sunBeamCycle * Math.exp(-distToSun * distToSun * 10.5), gardenFinale * .82);
+      const fireAlpha = lifeAlpha * c.depth * sunHit * (.78 + .22 * bloom + .24 * glintStrength) * (1 - thornTwilight * .45);
       if (fireAlpha > .012) {
         drift(ctx, pair.irid, width * cx, floor * cy, cw, ch, cAng, fireAlpha);
       }

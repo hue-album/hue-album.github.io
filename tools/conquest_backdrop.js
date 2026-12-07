@@ -155,6 +155,8 @@ const HUE_CONQUEST_AUDIO = {
         uWaveEnergy: { value: 0 },
         uWavePos: { value: 0 },
         uIgnition: { value: 0 },
+        uStruggle: { value: 0 },
+        uFireworkGlow: { value: 0 },
         uOpacity: { value: 0 },
       },
       vertexShader: /* glsl */ `
@@ -175,6 +177,8 @@ const HUE_CONQUEST_AUDIO = {
         uniform float uWaveEnergy;
         uniform float uWavePos;
         uniform float uIgnition;
+        uniform float uStruggle;
+        uniform float uFireworkGlow;
         uniform float uOpacity;
         varying vec2 vUv;
 
@@ -309,8 +313,10 @@ const HUE_CONQUEST_AUDIO = {
           float heat = clamp(combined * beatPower * (0.70 + 0.48 * turb), 0.0, 1.55);
           float tipSpark = pow(clamp(combined * turb, 0.0, 1.0), 2.4) * (0.16 + 1.45 * uSpark + 0.48 * uPulse);
 
-          // 4) 黑體真實火色 vs 右上一小角專屬彩虹火焰（同樣使用單調 uRainbowPhase，流暢絕不跳格）
-          vec3 realFireCol = blackbodyFire(heat * 0.92 + tipSpark * 0.58);
+          // 4) 黑體真實火色（2:59 橋段轉深暗紅炭火；煙火綻放時泛起暖金照亮餘光）vs 右上一小角專屬彩虹火焰
+          vec3 realFireCol = blackbodyFire(heat * 0.92 + tipSpark * 0.58 + uFireworkGlow * 0.22);
+          realFireCol = mix(realFireCol, vec3(0.72, 0.14, 0.10), uStruggle * 0.52);
+          realFireCol = mix(realFireCol, vec3(1.0, 0.93, 0.78), uFireworkGlow * (0.18 + 0.16 * uPulse));
 
           vec2 rbCenter = uAspect < 1.0 ? vec2(0.84, 0.86) : vec2(0.86, 0.84);
           float rbDist = length((vUv - rbCenter) * vec2(uAspect, 1.0));
@@ -661,6 +667,12 @@ const HUE_CONQUEST_AUDIO = {
     r.flamePhase += dt * (0.68 + 0.95 * r.smoothPulse + 0.38 * r.smoothWave) * motionScale;
     r.rainbowPhase += dt * (0.58 + 0.72 * r.smoothPulse) * motionScale;
 
+    // 秒數劇情：2:59–3:37 橋段暗紅炭火；1:28–1:44 & 4:01–4:18「成為我的煙火」副歌綻放極簡金紅星火煙火！
+    const struggleAmt = smooth((s.time - 178.5) / 2.5) * (1 - smooth((s.time - 216.0) / 2.5));
+    const fw1 = smooth((s.time - 88.0) / 1.8) * (1 - smooth((s.time - 104.0) / 2.5));
+    const fw2 = smooth((s.time - 241.0) / 1.8) * (1 - smooth((s.time - 258.0) / 3.0));
+    const fwGate = Math.max(fw1, fw2) * r.smoothIgnition;
+
     const tVal = s.reduced ? s.time * 0.35 : s.time;
     const wu = r.wallMat.uniforms;
     wu.uAspect.value = camera.aspect;
@@ -673,10 +685,26 @@ const HUE_CONQUEST_AUDIO = {
     wu.uWaveEnergy.value = r.smoothWave;
     wu.uWavePos.value = s.wavePos;
     wu.uIgnition.value = r.smoothIgnition;
+    wu.uStruggle.value = struggleAmt;
+    wu.uFireworkGlow.value = fwGate;
     wu.uOpacity.value = opacity;
 
-    // 關閉煙火粒子，將視覺 100% 聚焦在自然流動的純火焰與右上小角彩虹火焰
-    r.sparksMesh.visible = false;
+    // 僅在唱到「成為我的煙火」兩段副歌時，於火焰上空綻放極簡金紅煙火粒子！
+    if (fwGate > 0.015) {
+      r.sparksMesh.position.copy(camera.position).addScaledVector(r.forward, wallDepth - 0.15);
+      r.sparksMesh.quaternion.copy(camera.quaternion);
+      r.sparksMesh.scale.set(wallHalfW * 1.05, wallHalfH * 1.05, 1);
+      const su = r.sparksMat.uniforms;
+      su.uTime.value = tVal;
+      su.uBurst.value = 0.85 + 0.15 * s.burst;
+      su.uBurn.value = s.burn;
+      su.uPulse.value = r.smoothPulse;
+      su.uSpark.value = Math.max(0.45, r.smoothSpark);
+      su.uOpacity.value = opacity * fwGate * 0.88;
+      r.sparksMesh.visible = true;
+    } else {
+      r.sparksMesh.visible = false;
+    }
     r.wallMesh.visible = true;
   };
 })();

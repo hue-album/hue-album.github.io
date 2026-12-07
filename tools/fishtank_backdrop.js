@@ -612,13 +612,17 @@ const HUE_FISHTANK_AUDIO = {
     r.wallMesh.quaternion.copy(camera.quaternion);
     r.wallMesh.scale.set(wallHalfW * 2.06, wallHalfH * 2.06, 1);
 
-    // 積分音波推進相位：平靜時悠緩游動，鼓點重拍時魚群絲滑甩尾加速滑行！
+    // 秒數劇情：2:26「密密麻麻」魚群加密穿梭；4:19「掀起風浪 才能呼吸」大浪湧動＋氣泡加速上衝！
+    const crowdSurge = smooth((s.time - 145.5) / 2.5) * (1 - smooth((s.time - 189.0) / 3.0));
+    const breatheWave = smooth((s.time - 258.5) / 3.0) * (1 - smooth((s.time - 296.0) / 4.0));
+
+    // 積分音波推進相位：平靜時悠緩游動，鼓點重拍與 4:19 尾奏風浪時魚群與氣泡加速滑行！
     const dt = (r.lastAudioTime >= 0 && s.time >= r.lastAudioTime && s.time - r.lastAudioTime < 1.5)
       ? (s.time - r.lastAudioTime) : 0;
     if (r.lastAudioTime < 0 || Math.abs(s.time - r.lastAudioTime) >= 1.5) {
       r.swimDrive = s.time;
     } else {
-      const rate = s.reduced ? 0.35 : (0.85 + 1.15 * s.pulse + 0.45 * s.waveEnergy);
+      const rate = s.reduced ? 0.35 : (0.85 + 1.15 * s.pulse + 0.45 * s.waveEnergy + 0.35 * crowdSurge + 0.72 * breatheWave);
       r.swimDrive += dt * rate;
     }
     r.lastAudioTime = s.time;
@@ -627,13 +631,13 @@ const HUE_FISHTANK_AUDIO = {
     wu.uAspect.value = camera.aspect;
     wu.uTime.value = s.reduced ? s.time * 0.35 : s.time;
     wu.uSwimDrive.value = r.swimDrive;
-    wu.uWaveAmp.value = s.waveAmp;
-    wu.uFishCount.value = s.fishCount;
+    wu.uWaveAmp.value = s.waveAmp + 0.55 * breatheWave;
+    wu.uFishCount.value = Math.min(6.0, s.fishCount + 1.2 * crowdSurge);
     wu.uWarmth.value = s.warmth;
-    wu.uAscend.value = s.ascend;
+    wu.uAscend.value = clamp(s.ascend + 0.42 * breatheWave);
     wu.uLow.value = s.low;
     wu.uPulse.value = s.pulse;
-    wu.uRipple.value = s.ripple;
+    wu.uRipple.value = clamp(s.ripple + 0.48 * breatheWave);
     wu.uWaveEnergy.value = s.waveEnergy;
     wu.uWavePos.value = s.wavePos;
     wu.uOpacity.value = opacity;

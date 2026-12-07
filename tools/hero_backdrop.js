@@ -388,21 +388,28 @@ const HUE_HERO_AUDIO = {
     r.smoothSpark += (s.spark - r.smoothSpark) * (s.spark > r.smoothSpark ? atk : rel);
     r.smoothWave += (s.waveEnergy - r.smoothWave) * (s.waveEnergy > r.smoothWave ? atk : rel);
 
-    // 單調遞增累積相位：流光與斜切永遠順向高速推進、絕不倒退跳格
+    // 秒數劇情：0:47 & 2:39「反咬一口」銳利閃光衝擊；2:57「當條狗英雄」終段滿屏彩虹流光高速奔馳！
+    const biteFlash = Math.max(
+      Math.exp(-Math.pow((s.time - 47.2) / 1.4, 2)),
+      Math.exp(-Math.pow((s.time - 159.3) / 1.4, 2))
+    );
+    const heroClimax = smooth((s.time - 176.5) / 2.2) * (1 - smooth((s.time - 205.5) / 3.5));
+
+    // 單調遞增累積相位：流光與斜切永遠順向高速推進、終段高潮再提速！
     const motionScale = s.reduced ? 0.30 : 1.0;
-    r.streakPhase += dt * (0.58 + 0.55 * s.rush + 0.85 * r.smoothPulse) * motionScale;
-    r.slashPhase += dt * (0.52 + 0.65 * s.bite + 1.05 * r.smoothSpark + 0.45 * r.smoothPulse) * motionScale;
+    r.streakPhase += dt * (0.58 + 0.55 * s.rush + 0.85 * r.smoothPulse + 0.72 * heroClimax) * motionScale;
+    r.slashPhase += dt * (0.52 + 0.65 * s.bite + 1.05 * r.smoothSpark + 0.45 * r.smoothPulse + 0.85 * biteFlash + 0.60 * heroClimax) * motionScale;
 
     const wu = r.wallMat.uniforms;
     wu.uAspect.value = camera.aspect;
     wu.uTime.value = s.reduced ? s.time * 0.30 : s.time;
     wu.uStreakPhase.value = r.streakPhase;
     wu.uSlashPhase.value = r.slashPhase;
-    wu.uRush.value = s.rush;
-    wu.uBite.value = s.bite;
-    wu.uRoar.value = s.roar;
-    wu.uPulse.value = r.smoothPulse;
-    wu.uSpark.value = r.smoothSpark;
+    wu.uRush.value = clamp(s.rush + 0.35 * heroClimax);
+    wu.uBite.value = clamp(s.bite + 0.65 * biteFlash);
+    wu.uRoar.value = clamp(s.roar + 0.48 * heroClimax);
+    wu.uPulse.value = clamp(r.smoothPulse + 0.55 * biteFlash);
+    wu.uSpark.value = clamp(r.smoothSpark + 0.65 * biteFlash + 0.28 * heroClimax);
     wu.uWaveEnergy.value = r.smoothWave;
     wu.uWavePos.value = s.wavePos;
     wu.uOpacity.value = opacity;
