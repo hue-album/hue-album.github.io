@@ -465,7 +465,7 @@ const HUE_DEVOUR_AUDIO = {
           float musicGain = 0.74 + 0.52 * uMid + 0.46 * uKick;
           float backA = clamp(archA * 1.04 * musicGain, 0.0, 1.9);
           float backB = clamp(archB * 1.04 * musicGain, 0.0, 1.9);
-          float backExtra = clamp((dustDot + shockRing * 1.38) * musicGain, 0.0, 1.85);
+          float backExtra = clamp(dustDot * musicGain, 0.0, 1.2);
           float backEnergy = clamp(backA + backB + backExtra, 0.0, 2.0);
 
           // 偶發重力透鏡彩虹色散（約每 15 秒在刀鋒光子細線與擴散重力聲波環上短暫泛起薄膜七彩再退回金／藍）
@@ -508,7 +508,14 @@ const HUE_DEVOUR_AUDIO = {
           col = mix(col, frontCol, frontMix);
           alpha = max(alpha, clamp(frontTotal * 0.64, 0.0, 0.91));
 
-          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.91) * bottomFade * uOpacity);
+          // 獨立疊加「重拍重力震波環」（無論分開、融合中或合體成巨型黑洞，皆清晰穿透吸積光環向外擴散！）
+          float shockVis = clamp(shockRing * (0.95 + 0.45 * mergeAmt), 0.0, 1.35) * (1.0 - coreMask);
+          vec3 shockCol = mix(dualGargantuaColor(shockVis * 1.15, doppler, blueMix), hotWhite, 0.36);
+          shockCol = mix(shockCol, prismLensing, rbGate * 0.65);
+          col = mix(col, shockCol, clamp(shockVis * 0.72, 0.0, 0.85));
+          alpha = max(alpha, clamp(shockVis * 0.78, 0.0, 0.88));
+
+          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.92) * bottomFade * uOpacity);
         }
       `,
     });
@@ -723,15 +730,14 @@ const HUE_DEVOUR_AUDIO = {
     const baseRate = 1 - Math.exp(-dt / 1.6);
     r.avgBass += (bassInstant - r.avgBass) * baseRate;
     const bassFlux = Math.max(0, bassInstant - r.prevBass);
-    const relBass = Math.max(0, bassInstant - r.avgBass * 0.90);
+    const relBass = Math.max(0, bassInstant - r.avgBass * 0.82);
     r.prevBass = lerp(r.prevBass, bassInstant, 0.32);
 
     const onsetHit =
-      r.activeAge > 0.30 &&
-      bassFlux > 0.028 &&
-      relBass > 0.032 &&
-      bassInstant > 0.16 &&
-      (nowMs - r.lastBeatMs > 165);
+      r.activeAge > 0.30 && (
+        (bassFlux > 0.028 && relBass > 0.030 && bassInstant > 0.16 && (nowMs - r.lastBeatMs > 165)) ||
+        (s.merge > 0.45 && bassInstant > 0.30 && (nowMs - r.lastBeatMs > 420))
+      );
 
     if (onsetHit) {
       r.lastBeatMs = nowMs;
