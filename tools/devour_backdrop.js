@@ -263,11 +263,14 @@ const HUE_DEVOUR_AUDIO = {
           // 保留明暗絲縷間隙，避免整片糊成單色塊
           float lensedArch = (upperArch + lowerArch + outerHaze) * innerGap * (0.22 + 1.18 * archFibers) * (0.86 + 0.24 * uMid);
 
-          // 2) 斜向赤道吸積光帶（橫切黑洞正前方，柔和聲波紋理不劇烈跳動）
+          // 2) 斜向赤道吸積光帶（橫切黑洞正前方，明顯絲帶狀聲波上下擺動，流暢不刺眼）
           float beltWave = sampleSpec(abs(fract(abs(q.x) * 1.45 - phase * 0.30) * 2.0 - 1.0));
-          float acousticDisp = (beltWave - 0.15) * rBH * (0.18 + 0.14 * uKick) * sin(q.x * 16.0 - phase * 4.2);
-          float yCurve = q.y + 0.040 * rBH * exp(-pow(q.x / (rBH * 1.55), 2.0)) + acousticDisp;
           float xNorm = abs(q.x) / max(rBH, 0.02);
+          float ribbonEnv = 0.65 + 0.55 * smoothstep(0.4, 2.6, xNorm);
+          float primarySway = sin(q.x * 9.5 - phase * 3.2 + seed * 0.7) * rBH * (0.36 + 0.26 * uMid + 0.20 * uKick) * (0.45 + 0.85 * beltWave);
+          float secondaryRipple = sin(q.x * 18.0 - phase * 5.0 - seed) * rBH * (0.12 + 0.10 * uKick) * beltWave;
+          float acousticDisp = (primarySway + secondaryRipple) * ribbonEnv;
+          float yCurve = q.y + 0.040 * rBH * exp(-pow(q.x / (rBH * 1.55), 2.0)) + acousticDisp;
           float beatFlare = 1.0 + 0.14 * uKick + 0.08 * uBass;
           float beltThickness = rBH * (0.105 + 0.032 * smoothstep(1.2, 4.0, xNorm)) * (1.0 + 0.10 * uKick);
           float beltCore = exp(-pow(yCurve / beltThickness, 2.0));
@@ -434,8 +437,8 @@ const HUE_DEVOUR_AUDIO = {
           shockGlow += (exp(-pow(dr3 / 0.017, 2.0)) + exp(-pow((dr3 + 0.044) / 0.012, 2.0)) * 0.54) * uShockA.w;
           shockWarp += sin(dr3 * 80.0) * exp(-pow(dr3 / 0.036, 2.0)) * uShockA.w * 0.056;
 
-          // 6) Gargantua 雙色（暖金 A ＋ 冰藍 B）外圍光環
-          float tiltAng = -0.31 + 0.05 * sin(orbAng * 0.5);
+          // 6) Gargantua 雙色（暖金 A ＋ 冰藍 B）外圍光環（加大赤道吸積盤立體傾角擺動幅度）
+          float tiltAng = -0.31 + 0.14 * sin(orbAng * 0.75 + uInflowPhase * 0.16);
           vec2 qA = rot2d(dVecA, tiltAng);
           vec2 qB = rot2d(dVecB, tiltAng);
           float specGain = 0.90 + 0.65 * uMid + 0.65 * uKick;
