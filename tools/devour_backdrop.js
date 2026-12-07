@@ -263,12 +263,11 @@ const HUE_DEVOUR_AUDIO = {
           // 保留明暗絲縷間隙，避免整片糊成單色塊
           float lensedArch = (upperArch + lowerArch + outerHaze) * innerGap * (0.22 + 1.18 * archFibers) * (0.86 + 0.24 * uMid);
 
-          // 2) 斜向赤道吸積光帶（復原纖細比例，提高空間波峰密度：呈現多組清晰的高低聲波起伏）
-          float beltWave = sampleSpec(abs(fract(abs(q.x) * 2.40 - phase * 0.34) * 2.0 - 1.0));
-          float xNorm = abs(q.x) / max(rBH, 0.02);
-          float multiCrest = sin(q.x * 38.0 - phase * 4.6 + seed) * 0.70 + sin(q.x * 64.0 + phase * 3.1 - seed * 1.3) * 0.36;
-          float acousticDisp = (0.35 + 0.90 * beltWave) * rBH * (0.20 + 0.14 * uMid + 0.10 * uKick) * multiCrest;
+          // 2) 斜向赤道吸積光帶（純淨經典 Gargantua 平直赤道吸積盤，僅保留極柔和聲波微紋）
+          float beltWave = sampleSpec(abs(fract(abs(q.x) * 1.45 - phase * 0.30) * 2.0 - 1.0));
+          float acousticDisp = (beltWave - 0.15) * rBH * (0.18 + 0.14 * uKick) * sin(q.x * 16.0 - phase * 4.2);
           float yCurve = q.y + 0.040 * rBH * exp(-pow(q.x / (rBH * 1.55), 2.0)) + acousticDisp;
+          float xNorm = abs(q.x) / max(rBH, 0.02);
           float beatFlare = 1.0 + 0.14 * uKick + 0.08 * uBass;
           float beltThickness = rBH * (0.105 + 0.032 * smoothstep(1.2, 4.0, xNorm)) * (1.0 + 0.10 * uKick);
           float beltCore = exp(-pow(yCurve / beltThickness, 2.0));
