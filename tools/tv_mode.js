@@ -1,30 +1,51 @@
 (function () {
   'use strict';
 
-  // === #4 三端共用：全螢幕背景視覺特效中的極簡 3 秒曲目浮水印 ===
+  // === 精品級視覺微細節：美術館霧面玻璃曲目銘牌 + Hi-Fi 進度條主題微光 + 等寬數字 + 歌詞景深 ===
   var wmStyle = document.createElement('style');
   wmStyle.id = 'huePrismWatermarkStyles';
   wmStyle.textContent = [
-    '#huePrismTrackWatermark{position:fixed;left:32px;bottom:32px;z-index:85;pointer-events:none;opacity:0;transform:translateY(6px);transition:opacity .45s ease,transform .45s ease;font-family:sans-serif;padding:8px 16px;border-radius:9999px;background:rgba(15,23,42,0.62);color:#ffffff;font-size:13px;letter-spacing:0.08em;white-space:nowrap;}',
+    ':root{--hue-track-accent:#e40012;}',
+    '#playerTimeCurrent,#playerTimeTotal{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1;}',
+    '#playerProgressFill{position:relative;transition:background-color .45s ease;}',
+    '#playerProgressFill::after{content:"";position:absolute;right:-3px;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--hue-track-accent,#0f172a);box-shadow:0 0 8px var(--hue-track-accent,#0f172a),0 0 2px rgba(255,255,255,0.9);opacity:0.78;transition:background-color .45s ease,box-shadow .45s ease,transform .22s ease,opacity .22s ease;}',
+    '.spotify-progress-track:hover #playerProgressFill::after{transform:scale(1.35);opacity:1;}',
+    '.ig-lyric-line{transition:opacity .42s cubic-bezier(.22,1,.36,1),transform .42s cubic-bezier(.22,1,.36,1),color .35s ease !important;opacity:0.42;}',
+    '.ig-lyric-line.active{opacity:1 !important;text-shadow:0 1px 14px rgba(15,23,42,0.07);}',
+    '#huePrismTrackWatermark{position:fixed;left:32px;bottom:32px;z-index:85;pointer-events:none;opacity:0;transform:translateY(8px);transition:opacity .55s cubic-bezier(.22,1,.36,1),transform .55s cubic-bezier(.22,1,.36,1);font-family:sans-serif;display:inline-flex;align-items:center;padding:8px 16px 8px 13px;border-radius:9999px;background:rgba(255,255,255,0.78);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);border:1px solid rgba(15,23,42,0.08);box-shadow:0 8px 24px -6px rgba(15,23,42,0.12),inset 0 1px 0 rgba(255,255,255,0.85);color:#0f172a;font-size:12.5px;font-weight:500;letter-spacing:0.12em;white-space:nowrap;}',
+    '#huePrismTrackWatermark .hue-wm-dot{width:6px;height:6px;border-radius:50%;margin-right:9px;background:var(--hue-track-accent,#e40012);box-shadow:0 0 8px var(--hue-track-accent,#e40012);flex-shrink:0;transition:background-color .45s ease,box-shadow .45s ease;}',
     '#huePrismTrackWatermark.is-visible{opacity:1;transform:translateY(0);}',
     '@media (max-width:767px){#huePrismTrackWatermark{display:none !important;}}',
-    'body.is-smart-tv #huePrismTrackWatermark{left:44px;bottom:146px;font-size:18px;padding:10px 22px;}'
+    'body.is-smart-tv #huePrismTrackWatermark{left:44px;bottom:146px;font-size:17px;padding:10px 22px 10px 18px;}'
   ].join('');
   document.head.appendChild(wmStyle);
 
   var wmEl = document.createElement('div');
   wmEl.id = 'huePrismTrackWatermark';
   wmEl.setAttribute('aria-hidden', 'true');
+  var wmDot = document.createElement('span');
+  wmDot.className = 'hue-wm-dot';
+  var wmLabel = document.createElement('span');
+  wmEl.appendChild(wmDot);
+  wmEl.appendChild(wmLabel);
   document.body.appendChild(wmEl);
+
+  function syncTrackAccent(track) {
+    if (track && track.color) {
+      document.documentElement.style.setProperty('--hue-track-accent', track.color);
+    }
+  }
+  syncTrackAccent(window.__hueCurrentTrack);
 
   var wmTimer = null;
   function showTrackWatermark(track) {
+    syncTrackAccent(track);
     if (window.__isHueMobileDevice || window.innerWidth < 768) return;
     if (!track || !document.body.classList.contains('hue-prism-active')) return;
     var num = track.num || '';
     var zh = track.zh || track.title || '';
     var en = track.en || track.sub || '';
-    wmEl.textContent = (num ? num + ' ' : '') + zh + (en ? ' · ' + en : '');
+    wmLabel.textContent = (num ? num + ' ' : '') + zh + (en ? ' · ' + en : '');
     wmEl.classList.add('is-visible');
     if (wmTimer) clearTimeout(wmTimer);
     wmTimer = setTimeout(function () {
@@ -34,7 +55,9 @@
   }
 
   document.addEventListener('hue:trackchange', function (e) {
-    showTrackWatermark(e.detail || window.__hueCurrentTrack);
+    var tr = e.detail || window.__hueCurrentTrack;
+    syncTrackAccent(tr);
+    showTrackWatermark(tr);
   });
 
   var lastPrismState = false;

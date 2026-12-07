@@ -414,9 +414,10 @@ const HUE_FISHTANK_AUDIO = {
                        : specT < 0.50 ? mix(c1, c2, (specT - 0.25) * 4.0)
                        : specT < 0.75 ? mix(c2, c3, (specT - 0.50) * 4.0)
                        :                mix(c3, c4, (specT - 0.75) * 4.0);
-          // 柔和淡雅不刺眼，隨鼓點脈衝與高頻閃動增強存在感
+          // 柔和淡雅不刺眼，改為偶爾陽光斜射玻璃時才浮現再柔和退去
+          float rbOccasional = smoothstep(0.45, 0.90, sin(uTime * 0.34 + 0.6));
           specCol = mix(vec3(0.96, 0.98, 1.0), specCol, 0.84);
-          float patchAlpha = clamp(patchEnv * (0.36 + 0.42 * uPulse + 0.26 * uWaveEnergy + 0.24 * uRipple), 0.0, 0.72);
+          float patchAlpha = clamp(patchEnv * (0.36 + 0.42 * uPulse + 0.26 * uWaveEnergy + 0.24 * uRipple), 0.0, 0.72) * rbOccasional;
 
           // 合成最終顏色：淡雅水波 → 同色系柔焦魚影與泡泡 → 震動彩虹水光波紋 → 淡雅水波亮脊
           vec3 col = waterShade;
@@ -650,9 +651,10 @@ const HUE_FISHTANK_AUDIO = {
     r.wallMesh.visible = true;
   };
 
-  // 統一 2D/3D 背景派發器（讓後續各首曲目皆不增加 index.html 體積）
+  // 統一 2D/3D 背景派發器（讓後續各首曲目皆不增加 index.html 體積，並套用 Hi-Fi 音訊快起慢收阻尼）
+  var __wrappedDrawCache = {};
   window.__hueBackdropDraw = function (track) {
-    return track === '01' ? window.__drawHueCaustic
+    var raw = track === '01' ? window.__drawHueCaustic
       : track === '02' ? window.__drawHueIris
       : track === '03' ? window.__drawHueMajesty
       : track === '04' ? window.__drawHueFishtank
@@ -661,6 +663,17 @@ const HUE_FISHTANK_AUDIO = {
       : track === '07' ? window.__drawHueHero
       : track === '08' ? window.__drawHuePlaydead
       : track === '09' ? window.__drawHueDevour : null;
+    if (!raw) return null;
+    if (!__wrappedDrawCache[track] || __wrappedDrawCache[track]._raw !== raw) {
+      var fn = function (ctx, width, height, time, liveBass, reduced) {
+        var fx = window.__hueCinemaFX;
+        var bass = fx && typeof fx.smoothBass === 'function' ? fx.smoothBass(liveBass, track) : liveBass;
+        return raw(ctx, width, height, time, bass, reduced);
+      };
+      fn._raw = raw;
+      __wrappedDrawCache[track] = fn;
+    }
+    return __wrappedDrawCache[track];
   };
   window.__syncHueBackdropScene = function (THREE, scene, camera, floor, envMap, trackNum, opacity, mobile, renderer) {
     if (window.__syncHueMajestyScene) window.__syncHueMajestyScene(THREE, scene, camera, floor, envMap, trackNum === '03', trackNum === '03' ? opacity : 0, mobile, renderer);
@@ -670,5 +683,8 @@ const HUE_FISHTANK_AUDIO = {
     if (window.__syncHueHeroScene) window.__syncHueHeroScene(THREE, scene, camera, floor, trackNum === '07', trackNum === '07' ? opacity : 0, mobile);
     if (window.__syncHuePlaydeadScene) window.__syncHuePlaydeadScene(THREE, scene, camera, floor, trackNum === '08', trackNum === '08' ? opacity : 0, mobile);
     if (window.__syncHueDevourScene) window.__syncHueDevourScene(THREE, scene, camera, floor, trackNum === '09', trackNum === '09' ? opacity : 0, mobile);
+    if (opacity > 0.001 && window.__hueCinemaFX && typeof window.__hueCinemaFX.apply3DParallax === 'function') {
+      window.__hueCinemaFX.apply3DParallax(scene, camera);
+    }
   };
 })();

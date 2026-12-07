@@ -455,7 +455,7 @@ const HUE_MORE_MELODY =
         returnBurst * .92
       ) * (1 - voidEclipse * .85);
       if (prismGate > .01 && rayIndex < 2) {
-        ctx.globalAlpha = strength * presence * transmission * prismGate * (.56 + .28 * wave + .22 * pulse);
+        ctx.globalAlpha = strength * presence * transmission * prismGate * (.28 + .14 * wave + .11 * pulse);
         ctx.drawImage(textures.prism, 0, -shaftWidth * .68, shaftLength, shaftWidth * 1.36);
       }
       if (!reduced && rayIndex < 2) {
