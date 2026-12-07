@@ -550,6 +550,7 @@ const HUE_DEVOUR_AUDIO = {
       smoothMid: 0,
       smoothHigh: 0,
       smoothKick: 0,
+      smoothMotion: 0,
       avgBass: 0.22,
       prevBass: 0,
       prevLiveHigh: 0,
@@ -783,8 +784,22 @@ const HUE_DEVOUR_AUDIO = {
     r.smoothMid += (midScaled - r.smoothMid) * (midScaled > r.smoothMid ? mAtk : mRel);
     r.smoothHigh += (highScaled - r.smoothHigh) * (highScaled > r.smoothHigh ? hAtk : hRel);
 
-    // 3) 單調遞增累積相位：雙核公轉、合併週期與外圍雙色漩渦流速全數平順跟隨旋律與節奏
-    const motionScale = s.reduced ? 0.30 : 1.0;
+    // 3) 單調遞增累積相位：沒音樂／靜音段時優雅煞停至完全靜止休息，有音樂才公轉、流動與合併！
+    let targetMotion = 0;
+    if (isAudioPlaying) {
+      if (live) {
+        const liveTotal = live.low + live.mid + live.high;
+        targetMotion = liveTotal < 0.04 ? 0 : smooth((liveTotal - 0.04) / 0.16);
+      } else {
+        const trackTotal = s.low + s.pulse + s.spark;
+        targetMotion = trackTotal < 0.05 ? 0 : smooth((trackTotal - 0.05) / 0.18);
+      }
+    }
+    const motAtk = 1 - Math.exp(-dt / 0.08);
+    const motRel = 1 - Math.exp(-dt / 0.42);
+    r.smoothMotion += (targetMotion - r.smoothMotion) * (targetMotion > r.smoothMotion ? motAtk : motRel);
+
+    const motionScale = (s.reduced ? 0.30 : 1.0) * r.smoothMotion;
     r.orbitPhase += dt * (0.30 + 0.28 * s.merge + 0.48 * r.smoothMid + 0.58 * r.smoothKick) * motionScale;
     r.inflowPhase += dt * (1.12 + 0.58 * s.merge + 1.55 * r.smoothMid + 1.35 * r.smoothKick) * motionScale;
     r.cyclePhase += dt * (0.30 + 0.18 * s.merge + 0.24 * r.smoothBass) * motionScale;

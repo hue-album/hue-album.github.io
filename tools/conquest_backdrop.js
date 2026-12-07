@@ -154,6 +154,7 @@ const HUE_CONQUEST_AUDIO = {
         uSpark: { value: 0 },
         uWaveEnergy: { value: 0 },
         uWavePos: { value: 0 },
+        uIgnition: { value: 0 },
         uOpacity: { value: 0 },
       },
       vertexShader: /* glsl */ `
@@ -173,6 +174,7 @@ const HUE_CONQUEST_AUDIO = {
         uniform float uSpark;
         uniform float uWaveEnergy;
         uniform float uWavePos;
+        uniform float uIgnition;
         uniform float uOpacity;
         varying vec2 vUv;
 
@@ -235,7 +237,11 @@ const HUE_CONQUEST_AUDIO = {
         }
 
         void main() {
-          // 1) 提早於 CD 專輯底緣以上平滑淡出歸純白
+          // 1) 無音樂時直接熄火，並於 CD 專輯底緣以上平滑淡出歸純白
+          if (uIgnition <= 0.002) {
+            gl_FragColor = vec4(1.0, 1.0, 1.0, 0.0);
+            return;
+          }
           float bottomFade = smoothstep(0.42, 0.62, vUv.y);
           if (bottomFade <= 0.001) {
             gl_FragColor = vec4(1.0, 1.0, 1.0, 0.0);
@@ -245,20 +251,23 @@ const HUE_CONQUEST_AUDIO = {
           vec2 p = (vUv - vec2(0.5, 0.66)) * vec2(uAspect, 1.0);
           float t = uTime;
 
-          // 2) 使用單調遞增的 uFlamePhase 驅動向上捲動：平時慢速優雅燃燒、拍點平滑加速竄動！
-          float windX = sin(t * 0.22) * 0.42 + cos(t * 0.13) * 0.24;
-          vec2 fUv = vec2(p.x * 3.6 + windX, p.y * 3.0 - uFlamePhase);
+          // 2) 使用單調遞增的 uFlamePhase 驅動向上捲動：有音樂才燃燒，重拍時產生細膩震動感！
+          float beatVibX = sin(t * 26.0 + p.y * 8.0) * (0.012 * uPulse + 0.010 * uWaveEnergy) * uIgnition;
+          float beatVibY = cos(t * 22.0) * (0.008 * uPulse) * uIgnition;
+          float windX = sin(t * 0.22) * 0.42 + cos(t * 0.13) * 0.24 + beatVibX * 6.0;
+          vec2 fUv = vec2(p.x * 3.6 + windX, p.y * 3.0 - uFlamePhase + beatVibY * 4.0);
 
           vec2 q = vec2(
             fireFbm(fUv),
             fireFbm(fUv + vec2(4.7, 1.9) - vec2(windX * 0.30, uFlamePhase * 0.18))
           );
-          float turb = fireFbm(fUv * 1.48 + q * (1.65 + 0.62 * uPulse) - vec2(windX * 0.20, uFlamePhase * 0.32));
+          float turb = fireFbm(fUv * 1.48 + q * (1.65 + 0.72 * uPulse) - vec2(windX * 0.20, uFlamePhase * 0.32));
 
-          // 3) 4 股慢速飄移的火焰：平時低伏溫和燃燒，重拍來臨時明顯向上竄高、膨脹與搖曳呼吸
-          float reachY = 0.17 + 0.05 * uBurn + 0.24 * uPulse + 0.11 * uWaveEnergy;
-          float spanX = (uAspect < 1.0 ? 0.28 : 0.42) * (1.0 + 0.24 * uPulse + 0.14 * uWaveEnergy);
-          float beatSway = 0.20 * uPulse + 0.22 * uWaveEnergy;
+          // 3) 4 股慢速飄移的火焰：高度與展開度受 uIgnition 控制（無音樂收縮熄滅、有音樂點燃並隨重拍震動竄高）
+          float ignScale = 0.25 + 0.75 * uIgnition;
+          float reachY = (0.16 + 0.05 * uBurn + 0.26 * uPulse + 0.12 * uWaveEnergy) * ignScale;
+          float spanX = (uAspect < 1.0 ? 0.28 : 0.42) * (1.0 + 0.26 * uPulse + 0.15 * uWaveEnergy) * ignScale;
+          float beatSway = (0.24 * uPulse + 0.24 * uWaveEnergy) * uIgnition;
 
           // 氣流 1：左中慢速飄移主焰
           vec2 c1 = vec2(
@@ -313,9 +322,9 @@ const HUE_CONQUEST_AUDIO = {
 
           vec3 finalFireCol = mix(realFireCol, rainbowCol, rainbowCornerMask);
 
-          // 5) 顏色濃淡隨音樂節奏明顯呼吸（平時清透柔焰，重拍瞬間更有存在感）
-          float flameAlpha = smoothstep(0.10, 0.80, heat) * (0.36 + 0.20 * uPulse + 0.08 * uWaveEnergy);
-          flameAlpha = clamp(flameAlpha + tipSpark * 0.16, 0.0, 0.58);
+          // 5) 顏色濃淡隨音樂點火與節奏明顯呼吸（無音樂時完全熄滅歸 0）
+          float flameAlpha = smoothstep(0.10, 0.80, heat) * (0.36 + 0.22 * uPulse + 0.09 * uWaveEnergy) * uIgnition;
+          flameAlpha = clamp(flameAlpha + tipSpark * 0.16 * uIgnition, 0.0, 0.60);
 
           gl_FragColor = vec4(finalFireCol, flameAlpha * bottomFade * uOpacity);
         }
@@ -519,8 +528,32 @@ const HUE_CONQUEST_AUDIO = {
       smoothPulse: 0,
       smoothSpark: 0,
       smoothWave: 0,
+      smoothIgnition: 0,
+      fftBins: null,
     };
     return rig;
+  }
+
+  function readLiveAudioEnergy(r) {
+    const an = window.__hueAudioAnalyser;
+    if (!an || !an.frequencyBinCount) return null;
+    if (!r.fftBins || r.fftBins.length !== an.frequencyBinCount) {
+      r.fftBins = new Uint8Array(an.frequencyBinCount);
+    }
+    an.getByteFrequencyData(r.fftBins);
+    const n = Math.min(r.fftBins.length, 96);
+    let sum = 0;
+    let lowSum = 0;
+    const lowN = Math.min(12, n);
+    for (let i = 0; i < n; i++) {
+      const v = r.fftBins[i] / 255;
+      sum += v;
+      if (i < lowN) lowSum += v;
+    }
+    return {
+      total: n > 0 ? sum / n : 0,
+      low: lowN > 0 ? lowSum / lowN : 0,
+    };
   }
 
   // ---------------------------------------------------------------------------
@@ -587,17 +620,46 @@ const HUE_CONQUEST_AUDIO = {
     const dt = r.lastMs ? Math.min(0.05, Math.max(0.001, (nowMs - r.lastMs) * 0.001)) : 1 / 60;
     r.lastMs = nowMs;
 
-    // 快攻（~38ms）慢收（~260ms）音訊包絡：鼓點打下瞬間俐落竄動，放開後自然呼吸回落
+    // 嚴格偵測是否有實際音樂播放與聲音能量：沒音樂／靜音段熄火，有音樂才點火並震動！
+    const isPlaying = !!(window.audioPlayer && !window.audioPlayer.paused && !window.audioPlayer.ended);
+    const liveAudio = isPlaying ? readLiveAudioEnergy(r) : null;
+    let targetIgnition = 0;
+    let targetPulse = 0;
+    let targetSpark = 0;
+    let targetWave = 0;
+
+    if (isPlaying) {
+      const trackActivity = s.low * 1.15 + s.spark * 0.75 + s.pulse * 0.55;
+      if (liveAudio) {
+        const liveLevel = liveAudio.total * 1.45 + liveAudio.low * 0.95;
+        targetIgnition = liveLevel < 0.035 ? 0 : smooth((liveLevel - 0.035) / 0.14);
+        targetPulse = targetIgnition > 0.01 ? clamp(Math.max(s.pulse, liveAudio.low * 1.25)) * targetIgnition : 0;
+        targetSpark = s.spark * targetIgnition;
+        targetWave = s.waveEnergy * targetIgnition;
+      } else {
+        targetIgnition = trackActivity < 0.05 ? 0 : smooth((trackActivity - 0.05) / 0.22);
+        targetPulse = s.pulse * targetIgnition;
+        targetSpark = s.spark * targetIgnition;
+        targetWave = s.waveEnergy * targetIgnition;
+      }
+    }
+
+    // 點火俐落（~55ms）、熄火自然收斂（~340ms）
+    const ignAtk = 1 - Math.exp(-dt / 0.055);
+    const ignRel = 1 - Math.exp(-dt / 0.34);
+    r.smoothIgnition += (targetIgnition - r.smoothIgnition) * (targetIgnition > r.smoothIgnition ? ignAtk : ignRel);
+
+    // 快攻（~38ms）慢收（~260ms）音訊包絡：鼓點打下瞬間俐落震動竄起，放開後自然呼吸回落
     const atk = 1 - Math.exp(-dt / 0.038);
     const rel = 1 - Math.exp(-dt / 0.26);
-    r.smoothPulse += (s.pulse - r.smoothPulse) * (s.pulse > r.smoothPulse ? atk : rel);
-    r.smoothSpark += (s.spark - r.smoothSpark) * (s.spark > r.smoothSpark ? atk : rel);
-    r.smoothWave += (s.waveEnergy - r.smoothWave) * (s.waveEnergy > r.smoothWave ? atk : rel);
+    r.smoothPulse += (targetPulse - r.smoothPulse) * (targetPulse > r.smoothPulse ? atk : rel);
+    r.smoothSpark += (targetSpark - r.smoothSpark) * (targetSpark > r.smoothSpark ? atk : rel);
+    r.smoothWave += (targetWave - r.smoothWave) * (targetWave > r.smoothWave ? atk : rel);
 
-    // 單調遞增累積燃燒相位：平時放慢約一半呈現沉穩絲滑慢燃，重拍來時順暢加速推進！
-    const motionScale = s.reduced ? 0.35 : 1.0;
-    r.flamePhase += dt * (0.68 + 0.85 * r.smoothPulse + 0.32 * r.smoothWave) * motionScale;
-    r.rainbowPhase += dt * (0.58 + 0.65 * r.smoothPulse) * motionScale;
+    // 單調遞增累積燃燒相位：有火才慢速燃燒推進，重拍時順暢加速震動
+    const motionScale = (s.reduced ? 0.35 : 1.0) * (0.15 + 0.85 * r.smoothIgnition);
+    r.flamePhase += dt * (0.68 + 0.95 * r.smoothPulse + 0.38 * r.smoothWave) * motionScale;
+    r.rainbowPhase += dt * (0.58 + 0.72 * r.smoothPulse) * motionScale;
 
     const tVal = s.reduced ? s.time * 0.35 : s.time;
     const wu = r.wallMat.uniforms;
@@ -605,11 +667,12 @@ const HUE_CONQUEST_AUDIO = {
     wu.uTime.value = tVal;
     wu.uFlamePhase.value = r.flamePhase;
     wu.uRainbowPhase.value = r.rainbowPhase;
-    wu.uBurn.value = s.burn;
+    wu.uBurn.value = s.burn * r.smoothIgnition;
     wu.uPulse.value = r.smoothPulse;
     wu.uSpark.value = r.smoothSpark;
     wu.uWaveEnergy.value = r.smoothWave;
     wu.uWavePos.value = s.wavePos;
+    wu.uIgnition.value = r.smoothIgnition;
     wu.uOpacity.value = opacity;
 
     // 關閉煙火粒子，將視覺 100% 聚焦在自然流動的純火焰與右上小角彩虹火焰
