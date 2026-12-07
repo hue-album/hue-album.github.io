@@ -254,26 +254,26 @@ const HUE_DEVOUR_AUDIO = {
           float acousticWave = sampleSpec(waveCoord);
           archFibers *= (0.72 + 1.05 * acousticWave * specGain) * (0.78 + 0.42 * melSpec);
 
-          // 上方重力透鏡主拱 + 下方重力透鏡副拱 + 外圍旋律呼吸光暈
-          float archBreath = 1.0 + 0.36 * uMid + 0.20 * uKick;
+          // 上方重力透鏡主拱 + 下方重力透鏡副拱 + 外圍旋律呼吸光暈（柔化脈動，護眼不閃爍）
+          float archBreath = 1.0 + 0.16 * uMid + 0.07 * uKick;
           float innerGap = smoothstep(rBH * 1.04, rBH * 1.18, r);
           float upperArch = exp(-pow((rMel - rBH * 1.44) / (rBH * 0.54 * archBreath), 2.0)) * smoothstep(-rBH * 0.32, rBH * 0.24, q.y);
           float lowerArch = exp(-pow((rMel - rBH * 1.28) / (rBH * 0.34 * archBreath), 2.0)) * smoothstep(rBH * 0.20, -rBH * 0.20, q.y) * 0.78;
-          float outerHaze = exp(-pow((rMel - rBH * (1.76 + 0.22 * uMid)) / (rBH * 0.88 * archBreath), 2.0)) * (0.28 + 0.30 * uMid + 0.22 * melSpec);
+          float outerHaze = exp(-pow((rMel - rBH * (1.76 + 0.14 * uMid)) / (rBH * 0.88 * archBreath), 2.0)) * (0.28 + 0.20 * uMid + 0.16 * melSpec);
           // 保留明暗絲縷間隙，避免整片糊成單色塊
-          float lensedArch = (upperArch + lowerArch + outerHaze) * innerGap * (0.22 + 1.18 * archFibers) * (0.82 + 0.45 * uMid);
+          float lensedArch = (upperArch + lowerArch + outerHaze) * innerGap * (0.22 + 1.18 * archFibers) * (0.86 + 0.24 * uMid);
 
-          // 2) 斜向赤道吸積光帶（橫切黑洞正前方，並隨 16 階聲波產生明顯的上下震動波紋！）
+          // 2) 斜向赤道吸積光帶（橫切黑洞正前方，柔和聲波紋理不劇烈跳動）
           float beltWave = sampleSpec(abs(fract(abs(q.x) * 1.45 - phase * 0.30) * 2.0 - 1.0));
-          float acousticDisp = (beltWave - 0.15) * rBH * (0.34 + 0.36 * uKick) * sin(q.x * 16.0 - phase * 5.2);
+          float acousticDisp = (beltWave - 0.15) * rBH * (0.18 + 0.14 * uKick) * sin(q.x * 16.0 - phase * 4.2);
           float yCurve = q.y + 0.040 * rBH * exp(-pow(q.x / (rBH * 1.55), 2.0)) + acousticDisp;
           float xNorm = abs(q.x) / max(rBH, 0.02);
-          float beatFlare = 1.0 + 0.42 * uKick + 0.18 * uBass;
-          float beltThickness = rBH * (0.105 + 0.032 * smoothstep(1.2, 4.0, xNorm)) * (1.0 + 0.32 * uKick);
+          float beatFlare = 1.0 + 0.14 * uKick + 0.08 * uBass;
+          float beltThickness = rBH * (0.105 + 0.032 * smoothstep(1.2, 4.0, xNorm)) * (1.0 + 0.10 * uKick);
           float beltCore = exp(-pow(yCurve / beltThickness, 2.0));
           float beltFlare = exp(-pow(yCurve / (rBH * 0.32 + abs(q.x) * 0.048), 2.0)) * 0.54;
           // 以柔和高斯漸隱取代尖銳三角切尾
-          float beltSpan = exp(-pow(xNorm / (3.30 + 0.65 * uKick), 2.2));
+          float beltSpan = exp(-pow(xNorm / (3.15 + 0.24 * uKick), 2.2));
 
           // 高拉伸比橫向高速電漿絲縷（還原《星際效應》清晰拉絲紋理，不糊成實心長條）
           float flowX = (q.x + shockWarp * 1.6) * 5.2 - phase * 2.75 + seed;
@@ -359,19 +359,19 @@ const HUE_DEVOUR_AUDIO = {
             clamp(uMergerBurst, 0.0, 1.0)
           );
 
-          // 每次真實重拍落下時，暖金與冰藍雙黑洞明顯往彼此撲近吞嚥再回彈
-          float maxSepX = uAspect < 1.0 ? 0.24 : 0.38;
-          float maxSepY = uAspect < 1.0 ? 0.070 : 0.095;
-          float beatPull = 1.0 - clamp(0.32 * uKick + 0.14 * uBass, 0.0, 0.46);
+          // 縮小黑洞尺寸與大幅柔化拍點拉近幅度，呈現深邃克制的引力呼吸（不劇烈彈跳）
+          float maxSepX = uAspect < 1.0 ? 0.20 : 0.31;
+          float maxSepY = uAspect < 1.0 ? 0.058 : 0.078;
+          float beatPull = 1.0 - clamp(0.08 * uKick + 0.04 * uBass, 0.0, 0.14);
           float sepScale = pow(max(0.0, 1.0 - mergeAmt), 1.12) * beatPull;
           float orbAng = uOrbitPhase + mergeAmt * 1.35;
           vec2 bhA = vec2(cos(orbAng) * maxSepX * sepScale, sin(orbAng) * maxSepY * sepScale);
           vec2 bhB = -bhA * 0.92;
 
-          // 雙黑洞半徑隨重拍與低頻強烈呼吸膨脹搏動
-          float baseR = uAspect < 1.0 ? 0.080 : 0.104;
-          float rA = baseR * (1.02 + 0.22 * mergeAmt + 0.26 * uKick + 0.14 * uBass + 0.05 * uSwell);
-          float rB = baseR * (0.86 + 0.20 * mergeAmt + 0.29 * uKick + 0.15 * uBass + 0.05 * uSwell);
+          // 雙黑洞縮小約 24%，並以極柔和幅度隨重拍微幅呼吸（不刺眼不彈跳）
+          float baseR = uAspect < 1.0 ? 0.062 : 0.078;
+          float rA = baseR * (1.00 + 0.16 * mergeAmt + 0.065 * uKick + 0.045 * uBass + 0.03 * uSwell);
+          float rB = baseR * (0.84 + 0.15 * mergeAmt + 0.075 * uKick + 0.050 * uBass + 0.03 * uSwell);
 
           // 3) 統一雙黑洞事件視界距離場（Common Horizon SDF）
           vec2 dVecA = p - bhA;
@@ -458,16 +458,16 @@ const HUE_DEVOUR_AUDIO = {
           float dRing2 = abs(dMerged - 0.0155);
           float dopplerRim = 0.66 + 0.64 * pow(doppler, 1.25);
 
-          float razorLine1 = exp(-pow(dRing1 / (0.0022 + 0.0026 * uKick + 0.0014 * specLocal), 2.0)) * (1.35 + 0.95 * uKick + 0.65 * uHigh);
-          float razorLine2 = exp(-pow(dRing2 / 0.0034, 2.0)) * (0.50 + 0.40 * uKick + 0.28 * uMid);
-          float innerGlow  = exp(-pow(dRing1 / 0.017, 2.0)) * (0.40 + 0.36 * uKick);
+          float razorLine1 = exp(-pow(dRing1 / (0.0022 + 0.0010 * uKick + 0.0008 * specLocal), 2.0)) * (1.18 + 0.32 * uKick + 0.28 * uHigh);
+          float razorLine2 = exp(-pow(dRing2 / 0.0034, 2.0)) * (0.46 + 0.15 * uKick + 0.16 * uMid);
+          float innerGlow  = exp(-pow(dRing1 / 0.017, 2.0)) * (0.36 + 0.14 * uKick);
           float photonRing = (razorLine1 + razorLine2 + innerGlow) * dopplerRim;
 
           // 鼓點擴散重力聲波環（依冷暖勢能帶出更鮮明的金／藍雙色波紋）
-          float shockRing = shockGlow * smoothstep(-0.01, 0.022, dBase) * (0.94 + 0.52 * doppler);
+          float shockRing = shockGlow * smoothstep(-0.01, 0.022, dBase) * (0.68 + 0.32 * doppler);
 
           // 8) 立體前後層次合成（分別著色暖金 A 與冰藍 B 再自然融合，色彩純淨不髒）
-          float musicGain = 0.74 + 0.52 * uMid + 0.46 * uKick;
+          float musicGain = 0.78 + 0.24 * uMid + 0.16 * uKick;
           float backA = clamp(archA * 1.04 * musicGain, 0.0, 1.9);
           float backB = clamp(archB * 1.04 * musicGain, 0.0, 1.9);
           float backExtra = clamp(dustDot * musicGain, 0.0, 1.2);
@@ -759,18 +759,19 @@ const HUE_DEVOUR_AUDIO = {
       const slot = r.shockNext % 4;
       r.shockNext = (r.shockNext + 1) % 4;
       r.shockR[slot] = 0.008;
-      r.shockA[slot] = 1.28 * damp;
-      r.beatKick = 1.0 * damp;
+      r.shockA[slot] = 0.88 * damp;
+      r.beatKick = 0.72 * damp;
       r.lastBeatMs = nowMs;
     } else if (hitMergerIdx < 0) {
       r.lastMergerCue = -1;
     }
 
+    // 嚴格門檻＋長冷卻（620ms / 950ms）：只在大重拍從容釋放波紋，徹底避免高頻連跳刺眼
     const onsetHit =
       isAudioPlaying &&
-      r.activeAge > 0.30 && (
-        (bassFlux > 0.036 && relBass > 0.040 && bassInstant > 0.24 && (nowMs - r.lastBeatMs > 180)) ||
-        (s.merge > 0.55 && bassInstant > 0.52 && (nowMs - r.lastBeatMs > 380))
+      r.activeAge > 0.40 && (
+        (bassFlux > 0.058 && relBass > 0.065 && bassInstant > 0.34 && (nowMs - r.lastBeatMs > 620)) ||
+        (s.merge > 0.62 && bassInstant > 0.62 && (nowMs - r.lastBeatMs > 950))
       );
 
     if (onsetHit) {
@@ -778,14 +779,14 @@ const HUE_DEVOUR_AUDIO = {
       const slot = r.shockNext % 4;
       r.shockNext = (r.shockNext + 1) % 4;
       r.shockR[slot] = 0.008;
-      r.shockA[slot] = clamp(0.75 + relBass * 1.65 + bassFlux * 2.10) * damp * enterRamp;
-      r.beatKick = Math.max(r.beatKick, clamp(0.68 + relBass * 1.45 + bassFlux * 1.85) * damp * enterRamp);
+      r.shockA[slot] = clamp(0.50 + relBass * 0.95 + bassFlux * 1.10) * damp * enterRamp;
+      r.beatKick = Math.max(r.beatKick, clamp(0.45 + relBass * 0.85 + bassFlux * 1.00) * damp * enterRamp);
     }
 
-    // 推進最多 4 組雙波峰同時擴散淡出的重力聲波環（放慢衰減讓波紋擴散得更遠更綿密）
+    // 推進最多 4 組雙波峰同時擴散淡出的重力聲波環（放慢速度與衰減，呈現慢動作深邃暈開感）
     for (let k = 0; k < 4; k++) {
       if (r.shockA[k] > 0.004) {
-        r.shockR[k] += dt * (0.34 + 0.16 * r.smoothMid) * (s.reduced ? 0.35 : 1.0);
+        r.shockR[k] += dt * (0.21 + 0.08 * r.smoothMid) * (s.reduced ? 0.35 : 1.0);
         r.shockA[k] *= Math.exp(-dt * 1.15);
       } else {
         r.shockA[k] = 0;
@@ -793,10 +794,10 @@ const HUE_DEVOUR_AUDIO = {
       }
     }
 
-    // 吞嚥式拍點脈衝改用「平滑起搏（45ms）＋ 柔彈回落（220ms）」取代瞬間跳變，徹底消除任何抽動！
-    r.beatKick *= Math.exp(-dt / 0.19);
-    const kAtk = 1 - Math.exp(-dt / 0.045);
-    const kRel = 1 - Math.exp(-dt / 0.22);
+    // 護眼溫潤脈衝：慢起（110ms）＋ 柔彈長收尾（420ms），消除任何生硬彈跳與閃爍感
+    r.beatKick *= Math.exp(-dt / 0.26);
+    const kAtk = 1 - Math.exp(-dt / 0.11);
+    const kRel = 1 - Math.exp(-dt / 0.42);
     r.smoothKick += (r.beatKick - r.smoothKick) * (r.beatKick > r.smoothKick ? kAtk : kRel);
 
     const bassTarget = clamp((bassInstant + relBass * 0.85) * enterRamp);
@@ -829,9 +830,9 @@ const HUE_DEVOUR_AUDIO = {
     r.smoothMotion += (targetMotion - r.smoothMotion) * (targetMotion > r.smoothMotion ? motAtk : motRel);
 
     const motionScale = (s.reduced ? 0.30 : 1.0) * r.smoothMotion;
-    r.orbitPhase += dt * (0.30 + 0.28 * s.merge + 0.48 * r.smoothMid + 0.58 * r.smoothKick) * motionScale;
-    r.inflowPhase += dt * (1.12 + 0.58 * s.merge + 1.55 * r.smoothMid + 1.35 * r.smoothKick) * motionScale;
-    r.cyclePhase += dt * (0.30 + 0.18 * s.merge + 0.24 * r.smoothBass) * motionScale;
+    r.orbitPhase += dt * (0.16 + 0.14 * s.merge + 0.20 * r.smoothMid + 0.14 * r.smoothKick) * motionScale;
+    r.inflowPhase += dt * (0.58 + 0.28 * s.merge + 0.65 * r.smoothMid + 0.35 * r.smoothKick) * motionScale;
+    r.cyclePhase += dt * (0.17 + 0.10 * s.merge + 0.10 * r.smoothBass) * motionScale;
 
     const wu = r.wallMat.uniforms;
     wu.uAspect.value = camera.aspect;
