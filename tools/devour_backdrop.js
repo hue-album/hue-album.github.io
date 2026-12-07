@@ -136,8 +136,8 @@ const HUE_DEVOUR_AUDIO = {
         uMid: { value: 0 },
         uHigh: { value: 0 },
         uKick: { value: 0 },
-        uShockR: { value: new THREE.Vector3(9, 9, 9) },
-        uShockA: { value: new THREE.Vector3(0, 0, 0) },
+        uShockR: { value: new THREE.Vector4(9, 9, 9, 9) },
+        uShockA: { value: new THREE.Vector4(0, 0, 0, 0) },
         uSpec: { value: new Float32Array(16) },
         uOpacity: { value: 0 },
       },
@@ -161,8 +161,8 @@ const HUE_DEVOUR_AUDIO = {
         uniform float uMid;
         uniform float uHigh;
         uniform float uKick;
-        uniform vec3 uShockR;
-        uniform vec3 uShockA;
+        uniform vec4 uShockR;
+        uniform vec4 uShockA;
         uniform float uSpec[16];
         uniform float uOpacity;
         varying vec2 vUv;
@@ -409,21 +409,25 @@ const HUE_DEVOUR_AUDIO = {
           float ringdown = cos(2.0 * (centerAng - orbAng) - uInflowPhase * 5.4) * (0.011 + 0.012 * uKick) * ringdownGate;
           float dMerged = dBase + ringdown - horizonRipple * horNear;
 
-          // 5) 強化版真實鼓點觸發「3 圈重力聲波擴散環」＋ 空間折射扭曲
+          // 5) 強化版真實鼓點觸發「4 組雙波峰重力聲波擴散環（主波＋跟隨餘波）」＋ 空間折射扭曲
           float shockGlow = 0.0;
           float shockWarp = 0.0;
 
           float dr0 = dBase - uShockR.x;
-          shockGlow += exp(-pow(dr0 / 0.013, 2.0)) * uShockA.x;
-          shockWarp += sin(dr0 * 84.0) * exp(-pow(dr0 / 0.028, 2.0)) * uShockA.x * 0.040;
+          shockGlow += (exp(-pow(dr0 / 0.017, 2.0)) + exp(-pow((dr0 + 0.044) / 0.012, 2.0)) * 0.54) * uShockA.x;
+          shockWarp += sin(dr0 * 80.0) * exp(-pow(dr0 / 0.036, 2.0)) * uShockA.x * 0.056;
 
           float dr1 = dBase - uShockR.y;
-          shockGlow += exp(-pow(dr1 / 0.013, 2.0)) * uShockA.y;
-          shockWarp += sin(dr1 * 84.0) * exp(-pow(dr1 / 0.028, 2.0)) * uShockA.y * 0.040;
+          shockGlow += (exp(-pow(dr1 / 0.017, 2.0)) + exp(-pow((dr1 + 0.044) / 0.012, 2.0)) * 0.54) * uShockA.y;
+          shockWarp += sin(dr1 * 80.0) * exp(-pow(dr1 / 0.036, 2.0)) * uShockA.y * 0.056;
 
           float dr2 = dBase - uShockR.z;
-          shockGlow += exp(-pow(dr2 / 0.013, 2.0)) * uShockA.z;
-          shockWarp += sin(dr2 * 84.0) * exp(-pow(dr2 / 0.028, 2.0)) * uShockA.z * 0.040;
+          shockGlow += (exp(-pow(dr2 / 0.017, 2.0)) + exp(-pow((dr2 + 0.044) / 0.012, 2.0)) * 0.54) * uShockA.z;
+          shockWarp += sin(dr2 * 80.0) * exp(-pow(dr2 / 0.036, 2.0)) * uShockA.z * 0.056;
+
+          float dr3 = dBase - uShockR.w;
+          shockGlow += (exp(-pow(dr3 / 0.017, 2.0)) + exp(-pow((dr3 + 0.044) / 0.012, 2.0)) * 0.54) * uShockA.w;
+          shockWarp += sin(dr3 * 80.0) * exp(-pow(dr3 / 0.036, 2.0)) * uShockA.w * 0.056;
 
           // 6) Gargantua 雙色（暖金 A ＋ 冰藍 B）外圍光環
           float tiltAng = -0.31 + 0.05 * sin(orbAng * 0.5);
@@ -454,14 +458,14 @@ const HUE_DEVOUR_AUDIO = {
           float innerGlow  = exp(-pow(dRing1 / 0.017, 2.0)) * (0.40 + 0.36 * uKick);
           float photonRing = (razorLine1 + razorLine2 + innerGlow) * dopplerRim;
 
-          // 鼓點擴散重力聲波環（依冷暖勢能帶出金／藍雙色波紋）
-          float shockRing = shockGlow * smoothstep(-0.01, 0.025, dBase) * (0.76 + 0.45 * doppler);
+          // 鼓點擴散重力聲波環（依冷暖勢能帶出更鮮明的金／藍雙色波紋）
+          float shockRing = shockGlow * smoothstep(-0.01, 0.022, dBase) * (0.94 + 0.52 * doppler);
 
           // 8) 立體前後層次合成（分別著色暖金 A 與冰藍 B 再自然融合，色彩純淨不髒）
           float musicGain = 0.74 + 0.52 * uMid + 0.46 * uKick;
           float backA = clamp(archA * 1.04 * musicGain, 0.0, 1.9);
           float backB = clamp(archB * 1.04 * musicGain, 0.0, 1.9);
-          float backExtra = clamp((dustDot + shockRing * 0.95) * musicGain, 0.0, 1.5);
+          float backExtra = clamp((dustDot + shockRing * 1.38) * musicGain, 0.0, 1.85);
           float backEnergy = clamp(backA + backB + backExtra, 0.0, 2.0);
 
           // 偶發重力透鏡彩虹色散（約每 15 秒在刀鋒光子細線與擴散重力聲波環上短暫泛起薄膜七彩再退回金／藍）
@@ -546,8 +550,8 @@ const HUE_DEVOUR_AUDIO = {
       lastBeatMs: 0,
       activeAge: 0,
       wasActive: false,
-      shockR: [9, 9, 9],
-      shockA: [0, 0, 0],
+      shockR: [9, 9, 9, 9],
+      shockA: [0, 0, 0, 0],
       shockNext: 0,
       specSmooth: new Float32Array(16),
       fftData: null,
@@ -636,8 +640,8 @@ const HUE_DEVOUR_AUDIO = {
         rig.activeAge = 0;
         rig.beatKick = 0;
         rig.smoothKick = 0;
-        rig.shockA[0] = rig.shockA[1] = rig.shockA[2] = 0;
-        rig.shockR[0] = rig.shockR[1] = rig.shockR[2] = 9;
+        rig.shockA[0] = rig.shockA[1] = rig.shockA[2] = rig.shockA[3] = 0;
+        rig.shockR[0] = rig.shockR[1] = rig.shockR[2] = rig.shockR[3] = 9;
       }
       return;
     }
@@ -678,8 +682,8 @@ const HUE_DEVOUR_AUDIO = {
       r.beatKick = 0;
       r.smoothKick = 0;
       r.lastBeatMs = nowMs;
-      r.shockA[0] = r.shockA[1] = r.shockA[2] = 0;
-      r.shockR[0] = r.shockR[1] = r.shockR[2] = 9;
+      r.shockA[0] = r.shockA[1] = r.shockA[2] = r.shockA[3] = 0;
+      r.shockR[0] = r.shockR[1] = r.shockR[2] = r.shockR[3] = 9;
     } else {
       r.activeAge = Math.min(10, r.activeAge + dt);
     }
@@ -723,26 +727,26 @@ const HUE_DEVOUR_AUDIO = {
     r.prevBass = lerp(r.prevBass, bassInstant, 0.32);
 
     const onsetHit =
-      r.activeAge > 0.35 &&
-      bassFlux > 0.048 &&
-      relBass > 0.055 &&
-      bassInstant > 0.22 &&
-      (nowMs - r.lastBeatMs > 230);
+      r.activeAge > 0.30 &&
+      bassFlux > 0.028 &&
+      relBass > 0.032 &&
+      bassInstant > 0.16 &&
+      (nowMs - r.lastBeatMs > 165);
 
     if (onsetHit) {
       r.lastBeatMs = nowMs;
-      const slot = r.shockNext % 3;
-      r.shockNext = (r.shockNext + 1) % 3;
+      const slot = r.shockNext % 4;
+      r.shockNext = (r.shockNext + 1) % 4;
       r.shockR[slot] = 0.008;
-      r.shockA[slot] = clamp(0.60 + relBass * 1.50 + bassFlux * 1.95) * damp * enterRamp;
-      r.beatKick = Math.max(r.beatKick, clamp(0.65 + relBass * 1.40 + bassFlux * 1.80) * damp * enterRamp);
+      r.shockA[slot] = clamp(0.75 + relBass * 1.65 + bassFlux * 2.10) * damp * enterRamp;
+      r.beatKick = Math.max(r.beatKick, clamp(0.68 + relBass * 1.45 + bassFlux * 1.85) * damp * enterRamp);
     }
 
-    // 推進最多 3 圈同時擴散淡出的重力聲波環
-    for (let k = 0; k < 3; k++) {
+    // 推進最多 4 組雙波峰同時擴散淡出的重力聲波環（放慢衰減讓波紋擴散得更遠更綿密）
+    for (let k = 0; k < 4; k++) {
       if (r.shockA[k] > 0.004) {
-        r.shockR[k] += dt * (0.36 + 0.16 * r.smoothMid) * (s.reduced ? 0.35 : 1.0);
-        r.shockA[k] *= Math.exp(-dt * 1.75);
+        r.shockR[k] += dt * (0.34 + 0.16 * r.smoothMid) * (s.reduced ? 0.35 : 1.0);
+        r.shockA[k] *= Math.exp(-dt * 1.15);
       } else {
         r.shockA[k] = 0;
         r.shockR[k] = 9;
@@ -788,8 +792,8 @@ const HUE_DEVOUR_AUDIO = {
     wu.uMid.value = r.smoothMid;
     wu.uHigh.value = r.smoothHigh;
     wu.uKick.value = r.smoothKick;
-    wu.uShockR.value.set(r.shockR[0], r.shockR[1], r.shockR[2]);
-    wu.uShockA.value.set(r.shockA[0], r.shockA[1], r.shockA[2]);
+    wu.uShockR.value.set(r.shockR[0], r.shockR[1], r.shockR[2], r.shockR[3]);
+    wu.uShockA.value.set(r.shockA[0], r.shockA[1], r.shockA[2], r.shockA[3]);
     wu.uSpec.value.set(r.specSmooth);
     wu.uOpacity.value = opacity;
 
