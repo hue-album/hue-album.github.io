@@ -556,6 +556,9 @@ const HUE_DEVOUR_AUDIO = {
       smoothHigh: 0,
       smoothKick: 0,
       smoothMotion: 0,
+      beatDensity: 0,
+      lastPulseMs: 0,
+      tempoSpeed: 0.35,
       lastMergerCue: -1,
       avgBass: 0.22,
       prevBass: 0,
@@ -829,9 +832,29 @@ const HUE_DEVOUR_AUDIO = {
     const motRel = 1 - Math.exp(-dt / 0.42);
     r.smoothMotion += (targetMotion - r.smoothMotion) * (targetMotion > r.smoothMotion ? motAtk : motRel);
 
+    // 節奏密度與速度偵測（偵測所有低／高頻細分拍間隔，讓吸積盤電漿與光環紋理順暢隨節奏快慢加減速）
+    const rhythmPulse = isAudioPlaying && (
+      (bassFlux > 0.025 && bassInstant > 0.16) ||
+      (s.spark > 0.28) ||
+      (r.smoothHigh > 0.36 && highTarget > r.smoothHigh + 0.04)
+    );
+    if (rhythmPulse && (nowMs - r.lastPulseMs > 110)) {
+      const gapSec = Math.max(0.11, Math.min(1.6, (nowMs - r.lastPulseMs) / 1000));
+      r.lastPulseMs = nowMs;
+      // 拍距越短（節奏越快、鼓點越密）則 instantRate 越高，反之慢拍時偏低
+      const instantRate = clamp((1.15 - gapSec) / 0.92);
+      r.beatDensity = clamp(r.beatDensity * 0.62 + instantRate * 0.58 + 0.16);
+    } else {
+      r.beatDensity *= Math.exp(-dt / 1.15);
+    }
+    const rhythmEnergy = clamp(r.beatDensity * 0.58 + r.smoothMid * 0.24 + r.smoothHigh * 0.22 + s.spark * 0.18 + s.merge * 0.14);
+    const targetFlowRate = 0.22 + 1.50 * Math.pow(rhythmEnergy, 1.15);
+    const flowTau = targetFlowRate > r.tempoSpeed ? 0.32 : 0.90;
+    r.tempoSpeed += (targetFlowRate - r.tempoSpeed) * (1 - Math.exp(-dt / flowTau));
+
     const motionScale = (s.reduced ? 0.30 : 1.0) * r.smoothMotion;
     r.orbitPhase += dt * (0.16 + 0.14 * s.merge + 0.20 * r.smoothMid + 0.14 * r.smoothKick) * motionScale;
-    r.inflowPhase += dt * (0.58 + 0.28 * s.merge + 0.65 * r.smoothMid + 0.35 * r.smoothKick) * motionScale;
+    r.inflowPhase += dt * r.tempoSpeed * motionScale;
     r.cyclePhase += dt * (0.17 + 0.10 * s.merge + 0.10 * r.smoothBass) * motionScale;
 
     const wu = r.wallMat.uniforms;
