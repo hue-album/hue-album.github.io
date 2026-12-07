@@ -670,13 +670,14 @@ const HUE_DEVOUR_AUDIO = {
     const dt = r.lastMs ? Math.min(0.05, Math.max(0.001, (nowMs - r.lastMs) * 0.001)) : 1 / 60;
     r.lastMs = nowMs;
 
-    // 1) 結合即時 Web Audio 16 階對數頻譜與實測音軌，驅動黑洞液態聲波邊界、外圍漩渦旋律起伏與鼓點重力波環
-    const live = readLiveSpectrum(r);
+    // 1) 結合即時 Web Audio 16 階對數頻譜與實測音軌（暫停／未播放時完全靜止不誤觸發震波！）
+    const isAudioPlaying = !!(window.audioPlayer && !window.audioPlayer.paused && !window.audioPlayer.ended);
+    const live = isAudioPlaying ? readLiveSpectrum(r) : null;
     const damp = s.reduced ? 0.30 : 1.0;
 
-    let bassInstant = s.pulse;
-    let midTarget = clamp(s.low * 0.72 + s.swell * 0.28);
-    let highTarget = s.spark;
+    let bassInstant = isAudioPlaying ? s.pulse : 0;
+    let midTarget = isAudioPlaying ? clamp(s.low * 0.72 + s.swell * 0.28) : 0;
+    let highTarget = isAudioPlaying ? s.spark : 0;
 
     // 進場首幀暖啟動：同步基準線與濾波狀態，徹底根除黑洞剛出現時的大幅跳動與抖動！
     if (!r.wasActive) {
@@ -705,9 +706,11 @@ const HUE_DEVOUR_AUDIO = {
       const highHit = Math.max(0, live.high - r.prevLiveHigh);
       r.prevLiveHigh = lerp(r.prevLiveHigh, live.high, 0.30);
 
-      bassInstant = clamp(Math.max(s.pulse * 0.78, live.low * 1.25 * damp));
-      midTarget = clamp(Math.max(midTarget * 0.55, live.mid * 1.38 * damp));
-      highTarget = clamp(Math.max(s.spark * 0.80, (live.high * 1.18 + highHit * 2.15) * damp));
+      // 有即時音訊頻譜時以真實低頻為主，避免靜音或輕柔段落誤觸發重拍震波
+      const liveLowScaled = clamp(live.low * 1.25 * damp);
+      bassInstant = live.low < 0.06 ? liveLowScaled : clamp(Math.max(s.pulse * 0.62, liveLowScaled));
+      midTarget = clamp(Math.max(midTarget * 0.45, live.mid * 1.38 * damp));
+      highTarget = clamp(Math.max(s.spark * 0.65, (live.high * 1.18 + highHit * 2.15) * damp));
 
       for (let k = 0; k < 16; k++) {
         const tilt = 1.0 + (k / 15) * 0.55;
@@ -730,13 +733,14 @@ const HUE_DEVOUR_AUDIO = {
     const baseRate = 1 - Math.exp(-dt / 1.6);
     r.avgBass += (bassInstant - r.avgBass) * baseRate;
     const bassFlux = Math.max(0, bassInstant - r.prevBass);
-    const relBass = Math.max(0, bassInstant - r.avgBass * 0.82);
+    const relBass = Math.max(0, bassInstant - r.avgBass * 0.85);
     r.prevBass = lerp(r.prevBass, bassInstant, 0.32);
 
     const onsetHit =
+      isAudioPlaying &&
       r.activeAge > 0.30 && (
-        (bassFlux > 0.028 && relBass > 0.030 && bassInstant > 0.16 && (nowMs - r.lastBeatMs > 165)) ||
-        (s.merge > 0.45 && bassInstant > 0.30 && (nowMs - r.lastBeatMs > 420))
+        (bassFlux > 0.036 && relBass > 0.040 && bassInstant > 0.24 && (nowMs - r.lastBeatMs > 180)) ||
+        (s.merge > 0.55 && bassInstant > 0.52 && (nowMs - r.lastBeatMs > 380))
       );
 
     if (onsetHit) {
