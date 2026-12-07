@@ -832,24 +832,24 @@ const HUE_DEVOUR_AUDIO = {
     const motRel = 1 - Math.exp(-dt / 0.42);
     r.smoothMotion += (targetMotion - r.smoothMotion) * (targetMotion > r.smoothMotion ? motAtk : motRel);
 
-    // 節奏密度與速度偵測（偵測所有低／高頻細分拍間隔，讓吸積盤電漿與光環紋理順暢隨節奏快慢加減速）
+    // 節奏密度與速度偵測（緊咬 108 BPM 節奏快慢：慢拍從容漂流，副歌／密打段高速奔流）
     const rhythmPulse = isAudioPlaying && (
-      (bassFlux > 0.025 && bassInstant > 0.16) ||
-      (s.spark > 0.28) ||
-      (r.smoothHigh > 0.36 && highTarget > r.smoothHigh + 0.04)
+      (bassFlux > 0.020 && bassInstant > 0.14) ||
+      (s.spark > 0.22) ||
+      (r.smoothHigh > 0.30 && highTarget > r.smoothHigh + 0.03)
     );
-    if (rhythmPulse && (nowMs - r.lastPulseMs > 110)) {
-      const gapSec = Math.max(0.11, Math.min(1.6, (nowMs - r.lastPulseMs) / 1000));
+    if (rhythmPulse && (nowMs - r.lastPulseMs > 95)) {
+      const gapSec = Math.max(0.095, Math.min(1.5, (nowMs - r.lastPulseMs) / 1000));
       r.lastPulseMs = nowMs;
-      // 拍距越短（節奏越快、鼓點越密）則 instantRate 越高，反之慢拍時偏低
-      const instantRate = clamp((1.15 - gapSec) / 0.92);
-      r.beatDensity = clamp(r.beatDensity * 0.62 + instantRate * 0.58 + 0.16);
+      // 拍距越短（節奏越快、鼓點越密）則 instantRate 越高
+      const instantRate = clamp((1.20 - gapSec) / 0.85);
+      r.beatDensity = clamp(r.beatDensity * 0.56 + instantRate * 0.64 + 0.20);
     } else {
-      r.beatDensity *= Math.exp(-dt / 1.15);
+      r.beatDensity *= Math.exp(-dt / 0.85);
     }
-    const rhythmEnergy = clamp(r.beatDensity * 0.58 + r.smoothMid * 0.24 + r.smoothHigh * 0.22 + s.spark * 0.18 + s.merge * 0.14);
-    const targetFlowRate = 0.22 + 1.50 * Math.pow(rhythmEnergy, 1.15);
-    const flowTau = targetFlowRate > r.tempoSpeed ? 0.32 : 0.90;
+    const rhythmEnergy = clamp(r.beatDensity * 0.55 + r.smoothMid * 0.28 + r.smoothHigh * 0.26 + s.spark * 0.22 + s.merge * 0.18);
+    const targetFlowRate = 0.55 + 2.45 * Math.pow(rhythmEnergy, 0.85) + 0.55 * r.smoothKick;
+    const flowTau = targetFlowRate > r.tempoSpeed ? 0.14 : 0.48;
     r.tempoSpeed += (targetFlowRate - r.tempoSpeed) * (1 - Math.exp(-dt / flowTau));
 
     const motionScale = (s.reduced ? 0.30 : 1.0) * r.smoothMotion;
