@@ -2259,9 +2259,6 @@ def build_play_runtime_js():
         if (window.audioPlayer && window.audioPlayer.paused && window.__huePlayControls) {{
           window.__huePlayControls.setPlayingState(false);
         }}
-        if (sv && typeof sv.stopPrism === "function" && document.body.classList.contains("hue-prism-active")) {{
-          sv.stopPrism();
-        }}
         const nextView = (viewMode === "pet") ? "pet" : "cd";
         window.__mobileMusicView = nextView;
         syncMusicViewButtons(nextView);
@@ -2494,13 +2491,13 @@ def build_play_runtime_js():
         if (typeof window.__hueDismissVolume === "function") window.__hueDismissVolume();
         const isMob = !!window.__isHueMobileDevice || window.innerWidth < 768;
         if (!isMob) {{
-          const curActive = document.body.classList.contains("hue-prism-active") ? "prism" : (window.__mobileMusicView || "cd");
+          const curActive = document.body.classList.contains("hue-prism-only") ? "prism" : (window.__mobileMusicView || "cd");
           syncMusicViewButtons(curActive);
           setMusicViewShelfOpen(true);
           return;
         }}
         // 手機版維持單手 1-Tap 三段循環：CD → 歌詞本 → 背景特效 → CD
-        const inPrism = document.body.classList.contains("hue-prism-active");
+        const inPrism = document.body.classList.contains("hue-prism-only");
         const nextView = inPrism ? "cd" : (window.__mobileMusicView === "pet" ? "prism" : "pet");
         window.setMobileMusicView(nextView);
       }});
@@ -3622,7 +3619,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
             if (Math.abs(dx) >= Math.min(78, innerWidth * 0.18) && Math.abs(dx) > 1.3 * Math.abs(dy)
               && document.body.classList.contains('music-mode')) {
               const next = dx < 0 ? 'pet' : 'cd';
-              if (window.__mobileMusicView !== next) window.setMobileMusicView(next);
+              if (window.__mobileMusicView !== next || document.body.classList.contains('hue-prism-only')) window.setMobileMusicView(next);
             }
           } else if (musicSwipe !== 'vertical' && dist < 15 && dt < 450) {"""),
     )
@@ -5055,12 +5052,14 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         const shadowOpacity = shadowMesh.material.opacity;
         const clearAlpha = renderer.getClearAlpha();
         const prismOnly = document.body.classList.contains('hue-prism-only');
+        const cdCausticsVisible = causticFloorMesh.visible;
         const albumVisible = (typeof albumRoot !== 'undefined' && albumRoot) ? albumRoot.visible : true;
         try {
           scene.background = null;
           if (prismOnly) {
             if (typeof albumRoot !== 'undefined' && albumRoot) albumRoot.visible = false;
             shadowMesh.visible = false;
+            causticFloorMesh.visible = false;
           } else if (!shadowVisible && camera.position.y > groundGroup.position.y + 4) {
             shadowMesh.visible = true;
             shadowMesh.material.opacity = 0.16 * window.__hueScreensaver.prismOpacity();
@@ -5070,6 +5069,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         } finally {
           scene.background = background;
           if (typeof albumRoot !== 'undefined' && albumRoot) albumRoot.visible = albumVisible;
+          causticFloorMesh.visible = cdCausticsVisible;
           shadowMesh.visible = shadowVisible;
           shadowMesh.material.opacity = shadowOpacity;
           renderer.setClearAlpha(clearAlpha);
