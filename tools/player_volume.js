@@ -208,6 +208,15 @@
     } else if (e.code === 'KeyE' || e.key === 'e' || e.key === 'E') {
       e.preventDefault();
       if (window.__hueScreensaver && typeof window.__hueScreensaver.startPrism === 'function') window.__hueScreensaver.startPrism();
+    } else if ((e.code === 'Space' || e.key === ' ') && !b.classList.contains('music-mode')) {
+      const creditsOv = document.getElementById('hueCreditsOverlay');
+      if (creditsOv && creditsOv.classList.contains('is-open')) return;
+      if (tag === 'BUTTON' || tag === 'A') return;
+      const playBtn = document.getElementById('btnPlayerPlayPause');
+      if (playBtn) {
+        e.preventDefault();
+        playBtn.click();
+      }
     }
   });
 })();

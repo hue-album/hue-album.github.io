@@ -263,6 +263,7 @@
   var creditsStyle = document.createElement('style');
   creditsStyle.id = 'hueCreditsStyles';
   creditsStyle.textContent = [
+    '#playerTrackListDrawer{max-height:520px !important;max-height:min(74vh,520px) !important;}',
     '#hueCreditsFooter{margin-top:6px;padding-top:6px;border-top:1px solid rgba(15,23,42,0.08);}',
     '#btnHueCreditsTrigger{width:100%;display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border:0;border-radius:10px;background:transparent;color:#64748b;font-size:11px;font-weight:500;letter-spacing:0.12em;cursor:pointer;transition:background-color .2s ease,color .2s ease;}',
     '#btnHueCreditsTrigger:hover{background:rgba(15,23,42,0.05);color:#0f172a;}',

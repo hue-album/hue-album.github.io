@@ -344,6 +344,15 @@
     } else if (e.code === 'KeyE' || e.key === 'e' || e.key === 'E') {
       e.preventDefault();
       if (window.__hueScreensaver && typeof window.__hueScreensaver.startPrism === 'function') window.__hueScreensaver.startPrism();
+    } else if ((e.code === 'Space' || e.key === ' ') && !b.classList.contains('music-mode')) {
+      const creditsOv = document.getElementById('hueCreditsOverlay');
+      if (creditsOv && creditsOv.classList.contains('is-open')) return;
+      if (tag === 'BUTTON' || tag === 'A') return;
+      const playBtn = document.getElementById('btnPlayerPlayPause');
+      if (playBtn) {
+        e.preventDefault();
+        playBtn.click();
+      }
     }
   });
 })();
@@ -802,6 +811,7 @@
   var creditsStyle = document.createElement('style');
   creditsStyle.id = 'hueCreditsStyles';
   creditsStyle.textContent = [
+    '#playerTrackListDrawer{max-height:520px !important;max-height:min(74vh,520px) !important;}',
     '#hueCreditsFooter{margin-top:6px;padding-top:6px;border-top:1px solid rgba(15,23,42,0.08);}',
     '#btnHueCreditsTrigger{width:100%;display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border:0;border-radius:10px;background:transparent;color:#64748b;font-size:11px;font-weight:500;letter-spacing:0.12em;cursor:pointer;transition:background-color .2s ease,color .2s ease;}',
     '#btnHueCreditsTrigger:hover{background:rgba(15,23,42,0.05);color:#0f172a;}',
