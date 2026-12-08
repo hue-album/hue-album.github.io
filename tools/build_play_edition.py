@@ -1204,6 +1204,7 @@ def build_head_css():
       bottom: calc(var(--hue-shelf-center) - var(--hue-player-bottom) - var(--hue-shelf-height) / 2);
       height: var(--hue-shelf-height);
       left: 50%;
+      z-index: 60;
       transform: translateX(-50%) var(--hue-shelf-panel-fold);
       opacity: 0;
       pointer-events: none;
@@ -1295,7 +1296,7 @@ def build_head_css():
       border-color: rgba(15, 23, 42, 0.9);
       box-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
     }
-    .mobile-view-btn svg { position: relative; }
+    .mobile-view-btn svg { position: relative; width: 18px; height: 18px; flex-shrink: 0; }
 
     #btnHueFullscreen {
       width: 44px;
@@ -1952,7 +1953,7 @@ def build_controls_html(html):
         <!--HUE_MUSIC_LYRIC_ICON-->
       </button>
       <button type="button" class="mobile-view-btn" data-view="prism" aria-pressed="false" aria-label="切換至背景特效視角" title="背景特效">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z"/></svg>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z"/></svg>
       </button>
     </div>
   </div>

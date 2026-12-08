@@ -2,7 +2,7 @@
 'use strict';
 const IDLE=10000,PDELAY=5,PFADE=5000,body=document.body;
 const reduce=matchMedia('(prefers-reduced-motion: reduce)'),prism=document.getElementById('huePrismVisual');
-let prismContext,prismSince=null,prismFrame=-Infinity,prismActive=false,prismTrack=null,prismCue=null,prismFadeTimer=null,pausedSince=null;
+let prismContext,prismSince=null,prismFrame=-Infinity,prismActive=false,prismTrack=null,prismCue=null,prismFadeTimer=null,pausedSince=null,manualPrism=false;
 const selector='button,#musicModeBottomBar,#musicTopRightControls,#mobileViewSwitcher,#floatingDock,#playBottomControls,#rgbLightboxBar,#mobileCoverTiltHint';
 let timer=null,lastActivity=performance.now(),hidden=false,active=false,base=null,pose=null,audio=null,lastTick=null,progress=0,stage=0;
 let down=false,eating=false,skipClickUntil=0,eatKey=null,wheelUntil=0;
@@ -16,7 +16,7 @@ function stop(r){if(active)body.classList.remove('hue-screensaver');active=false
 function canPrism(){return available()&&audio&&!audio.paused&&!audio.ended;}
 function playbackIdle(){return hidden&&canPrism();}
 function stopPrism(){
-  prismSince=null;prismTrack=null;
+  prismSince=null;prismTrack=null;manualPrism=false;
   if(!prismActive)return;
   prismActive=false;prismCue=null;prismFrame=-Infinity;
   body.classList.remove('hue-prism-active');
@@ -53,7 +53,7 @@ function tickPrism(now,bass,mobile){
   const track=window.__hueCurrentTrack&&window.__hueCurrentTrack.num,draw=(window.__hueBackdropDraw&&window.__hueBackdropDraw(track))||null;
   if(prismActive){
     if(!draw||!audio){stopPrism();return;}
-    if(audio.paused&&!window.__isHueSmartTV){
+    if(audio.paused&&!window.__isHueSmartTV&&!manualPrism){
       if(pausedSince===null)pausedSince=now;
       if(now-pausedSince>(audio.ended?1.5:.2)){pausedSince=null;stopPrism();return;}
     }else pausedSince=null;
@@ -143,8 +143,8 @@ function startPrism(opts){
   if(!(window.__hueCurrentTrack&&window.__hueCurrentTrack.num)&&window.loadTrack)window.loadTrack(0,true);
   const tr=window.__hueCurrentTrack&&window.__hueCurrentTrack.num;
   if(!(window.__hueBackdropDraw&&window.__hueBackdropDraw(tr)))return;
-  if(audio.paused)audio.play().catch(()=>{});
-  pausedSince=performance.now()/1000+.8;prismTrack=tr;prismFrame=-Infinity;
+  if(audio.paused){if(window.__huePlayControls&&typeof window.__huePlayControls.setPlayingState==='function')window.__huePlayControls.setPlayingState(true);else audio.play().catch(()=>{});}
+  pausedSince=performance.now()/1000+1.5;prismTrack=tr;prismFrame=-Infinity;manualPrism=!!(opts&&opts.keepUI);
   sizePrism(!!window.__isHueMobileDevice||innerWidth<768);
   clearTimeout(prismFadeTimer);prismActive=true;body.classList.add('hue-prism-layer','hue-prism-active');
   if(opts&&opts.keepUI){lastActivity=performance.now();setHidden(false);arm();}else{setHidden(true);}
