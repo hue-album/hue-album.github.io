@@ -137,7 +137,7 @@ function tick(now,bass){
   v.targetSpherical.theta=pose.theta;v.targetSpherical.phi=pose.phi;v.targetSpherical.radius=pose.radius;
   window.__musicCamShiftTarget=pose.x;window.__musicCamShiftYTarget=pose.y;
 }
-function startPrism(){
+function startPrism(opts){
   attachAudio();
   if(!audio||body.classList.contains('gate-locked'))return;
   if(!(window.__hueCurrentTrack&&window.__hueCurrentTrack.num)&&window.loadTrack)window.loadTrack(0,true);
@@ -147,8 +147,9 @@ function startPrism(){
   pausedSince=performance.now()/1000+.8;prismTrack=tr;prismFrame=-Infinity;
   sizePrism(!!window.__isHueMobileDevice||innerWidth<768);
   clearTimeout(prismFadeTimer);prismActive=true;body.classList.add('hue-prism-layer','hue-prism-active');
-  setHidden(true);if(window.__wakeHue3D)window.__wakeHue3D(1000);
+  if(opts&&opts.keepUI){lastActivity=performance.now();setHidden(false);arm();}else{setHidden(true);}
+  if(window.__wakeHue3D)window.__wakeHue3D(1000);
 }
-window.__hueScreensaver={activity,tick,startPrism,prismOpacity:()=>Number(getComputedStyle(prism).opacity),wakeKey:e=>{if(hidden||eatKey!==null||(prismActive&&(e.key==='Escape'||e.key==='Esc')))input(e);},getState:()=>({idleMs:IDLE,idleFor:performance.now()-lastActivity,controlsHidden:hidden,active,progress,stage,prismActive,prismTrack,prismCue,reducedMotion:reduce.matches,pose:pose?{...pose}:null})};
+window.__hueScreensaver={activity,tick,startPrism,stopPrism,prismOpacity:()=>Number(getComputedStyle(prism).opacity),wakeKey:e=>{if(hidden||eatKey!==null||(prismActive&&(e.key==='Escape'||e.key==='Esc')))input(e);},getState:()=>({idleMs:IDLE,idleFor:performance.now()-lastActivity,controlsHidden:hidden,active,progress,stage,prismActive,prismTrack,prismCue,reducedMotion:reduce.matches,pose:pose?{...pose}:null})};
 activity();
 })();

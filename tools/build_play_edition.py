@@ -1941,15 +1941,18 @@ def build_controls_html(html):
         <path class="fs-exit" d="M3 8h5V3m13 5h-5V3M8 21v-5H3m13 5v-5h5"/>
       </svg>
     </button>
-    <button type="button" id="btnMusicViewHandle" aria-label="CD／歌詞視角" aria-controls="mobileViewSwitcher" aria-expanded="false">
+    <button type="button" id="btnMusicViewHandle" aria-label="CD／歌詞／背景特效視角" aria-controls="mobileViewSwitcher" aria-expanded="false">
       <span class="shelf-bar-pill" aria-hidden="true"></span>
     </button>
     <div id="mobileViewSwitcher" role="group" aria-label="3D 視角切換" inert>
-      <button type="button" class="mobile-view-btn is-active" data-view="cd" aria-pressed="true" aria-label="切換至 CD 視角">
+      <button type="button" class="mobile-view-btn is-active" data-view="cd" aria-pressed="true" aria-label="切換至 CD 視角" title="CD 視角">
         <!--HUE_MUSIC_CD_ICON-->
       </button>
-      <button type="button" class="mobile-view-btn" data-view="pet" aria-pressed="false" aria-label="切換至 PET 歌詞卡視角">
+      <button type="button" class="mobile-view-btn" data-view="pet" aria-pressed="false" aria-label="切換至 PET 歌詞卡視角" title="歌詞本視角">
         <!--HUE_MUSIC_LYRIC_ICON-->
+      </button>
+      <button type="button" class="mobile-view-btn" data-view="prism" aria-pressed="false" aria-label="切換至背景特效視角" title="背景特效">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z"/></svg>
       </button>
     </div>
   </div>
@@ -2232,18 +2235,33 @@ def build_play_runtime_js():
         if (typeof window.__wakeHue3D === "function") window.__wakeHue3D(1800);
       }};
 
+      function syncMusicViewButtons(activeView) {{
+        const btns = document.querySelectorAll("#mobileViewSwitcher .mobile-view-btn");
+        btns.forEach(function (b) {{
+          const hit = b.getAttribute("data-view") === activeView;
+          b.classList.toggle("is-active", hit);
+          b.setAttribute("aria-pressed", String(hit));
+        }});
+      }}
       window.setMobileMusicView = function (viewMode) {{
+        const sv = window.__hueScreensaver;
+        if (viewMode === "prism") {{
+          window.__mobileMusicView = "cd";
+          syncMusicViewButtons("prism");
+          window.applyResponsiveMusicCamera(false);
+          if (sv && typeof sv.startPrism === "function") sv.startPrism({{ keepUI: true }});
+          return;
+        }}
         // 視角操作不代表播放意圖；也同步原生媒體控制造成的暫停。
         if (window.audioPlayer && window.audioPlayer.paused && window.__huePlayControls) {{
           window.__huePlayControls.setPlayingState(false);
         }}
+        if (sv && typeof sv.stopPrism === "function" && document.body.classList.contains("hue-prism-active")) {{
+          sv.stopPrism();
+        }}
         const nextView = (viewMode === "pet") ? "pet" : "cd";
         window.__mobileMusicView = nextView;
-        const btns = document.querySelectorAll("#mobileViewSwitcher .mobile-view-btn");
-        btns.forEach(function (b) {{
-          b.classList.toggle("is-active", b.getAttribute("data-view") === nextView);
-          b.setAttribute("aria-pressed", String(b.getAttribute("data-view") === nextView));
-        }});
+        syncMusicViewButtons(nextView);
         window.applyResponsiveMusicCamera(false);
       }};
 
@@ -2470,7 +2488,17 @@ def build_play_runtime_js():
         e.stopPropagation();
         const drawer = document.getElementById("playerTrackListDrawer");
         if (drawer) drawer.classList.add("hidden");
-        const nextView = (window.__mobileMusicView === "pet") ? "cd" : "pet";
+        if (typeof window.__hueDismissVolume === "function") window.__hueDismissVolume();
+        const isMob = !!window.__isHueMobileDevice || window.innerWidth < 768;
+        if (!isMob) {{
+          const curActive = document.body.classList.contains("hue-prism-active") ? "prism" : (window.__mobileMusicView || "cd");
+          syncMusicViewButtons(curActive);
+          setMusicViewShelfOpen(true);
+          return;
+        }}
+        // 手機版維持單手 1-Tap 三段循環：CD → 歌詞本 → 背景特效 → CD
+        const inPrism = document.body.classList.contains("hue-prism-active");
+        const nextView = inPrism ? "cd" : (window.__mobileMusicView === "pet" ? "prism" : "pet");
         window.setMobileMusicView(nextView);
       }});
       if (switcherEl) {{
@@ -2481,6 +2509,7 @@ def build_play_runtime_js():
             const drawer = document.getElementById("playerTrackListDrawer");
             if (drawer) drawer.classList.add("hidden");
             window.setMobileMusicView(btn.getAttribute("data-view"));
+            setMusicViewShelfOpen(false);
           }}
         }});
       }}
