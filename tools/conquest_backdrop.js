@@ -145,6 +145,7 @@ const HUE_CONQUEST_AUDIO = {
       depthTest: true,
       side: THREE.DoubleSide,
       uniforms: {
+        uPrismOffsetY: { value: 0 },
         uAspect: { value: 1.6 },
         uTime: { value: 0 },
         uFlamePhase: { value: 0 },
@@ -160,9 +161,10 @@ const HUE_CONQUEST_AUDIO = {
         uOpacity: { value: 0 },
       },
       vertexShader: /* glsl */ `
+        uniform float uPrismOffsetY;
         varying vec2 vUv;
         void main() {
-          vUv = uv;
+          vUv = uv + vec2(0.0, uPrismOffsetY);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
@@ -675,6 +677,7 @@ const HUE_CONQUEST_AUDIO = {
 
     const tVal = s.reduced ? s.time * 0.35 : s.time;
     const wu = r.wallMat.uniforms;
+    wu.uPrismOffsetY.value = 0;
     wu.uAspect.value = camera.aspect;
     wu.uTime.value = tVal;
     wu.uFlamePhase.value = r.flamePhase;

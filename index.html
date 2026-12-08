@@ -1077,6 +1077,7 @@ body.hue-idle-ui #mobileCoverTiltHint{opacity:0!important}
 #huePrismVisual{position:absolute;top:0;right:0;bottom:0;left:0;z-index:0;width:100%;height:100%;pointer-events:none;opacity:0;visibility:hidden;transition:opacity 5s ease-in-out,visibility 0s linear 5s}
 body.hue-prism-active #huePrismVisual{opacity:1;visibility:visible;transition:opacity 5s ease-in-out,visibility 0s}
 body.hue-prism-layer #canvasContainer>canvas:not(#huePrismVisual){position:relative;z-index:1}
+#playerLyricsWatermark{filter:opacity(var(--hue-prism-foreground,1))}
 @media(prefers-reduced-motion:reduce){body.hue-idle-ui .hue-saver-control{transition:opacity .2s ease,visibility 0s linear .2s!important}}
 </style>
 <script>
@@ -1098,7 +1099,7 @@ html body #btnPlayerToggleTracks:focus-visible {
 }
 #dotShuffleActive, #dotRepeatActive { visibility: hidden; }
 </style>
-<script defer src="assets/play-ui-655239b11f94.js"></script>
+<script defer src="assets/play-ui-cbbd54c4afa9.js"></script>
 </head>
 <body class="gate-locked h-[100dvh] w-screen overflow-hidden flex flex-col bg-white text-slate-100 select-none">
 
@@ -1140,7 +1141,7 @@ html body #btnPlayerToggleTracks:focus-visible {
         </button>
       </div>
     </div>
-    <small id="hueGateVersion">vf2ea6a78</small>
+    <small id="hueGateVersion">vfdfbb9c9</small>
   </div>
   <script id="hueGatePrepaint">
     (function () {
@@ -4495,18 +4496,19 @@ html body #btnPlayerToggleTracks:focus-visible {
         const prismOnly = document.body.classList.contains('hue-prism-only');
         const cdCausticsVisible = causticFloorMesh.visible;
         const albumVisible = (typeof albumRoot !== 'undefined' && albumRoot) ? albumRoot.visible : true;
+        const showPrismShadow = !shadowVisible && camera.position.y > groundGroup.position.y + 4;
+        function drawPass(target, showAlbum) {
+          if (typeof albumRoot !== 'undefined' && albumRoot) albumRoot.visible = showAlbum && albumVisible;
+          shadowMesh.visible = showAlbum && (shadowVisible || showPrismShadow);
+          causticFloorMesh.visible = showAlbum && cdCausticsVisible;
+          renderSceneWithOpticalFilters(target);
+        }
         try {
           scene.background = null;
-          if (prismOnly) {
-            if (typeof albumRoot !== 'undefined' && albumRoot) albumRoot.visible = false;
-            shadowMesh.visible = false;
-            causticFloorMesh.visible = false;
-          } else if (!shadowVisible && camera.position.y > groundGroup.position.y + 4) {
-            shadowMesh.visible = true;
-            shadowMesh.material.opacity = 0.16 * window.__hueScreensaver.prismOpacity();
-          }
+          if (showPrismShadow) shadowMesh.material.opacity = 0.16 * op;
           renderer.setClearAlpha(0);
-          renderSceneWithOpticalFilters();
+          if (window.__hueCinemaFX) window.__hueCinemaFX.renderPrismForeground(THREE, renderer, drawPass);
+          else drawPass(null, !prismOnly);
         } finally {
           scene.background = background;
           if (typeof albumRoot !== 'undefined' && albumRoot) albumRoot.visible = albumVisible;
@@ -4517,11 +4519,11 @@ html body #btnPlayerToggleTracks:focus-visible {
         }
       }
 
-      function renderSceneWithOpticalFilters() {
+      function renderSceneWithOpticalFilters(target) {
         if (window.__petStandaloneActive && typeof groundGroup !== 'undefined' && groundGroup) {
           groundGroup.visible = false;
         }
-        renderer.setRenderTarget(null);
+        renderer.setRenderTarget(target || null);
         if (window.__petStandaloneActive && window.__petStandaloneOrthoActive && window.__petStandaloneOrthoCam) {
           const w = container.clientWidth || window.innerWidth || 800;
           const h = container.clientHeight || window.innerHeight || 600;
@@ -12237,6 +12239,7 @@ if (uMusicOpticMix > 0.001) {
       let freqBins = null;
       let smoothedBass = 0.0;
       let playerVolume = 1, playerGain = null;
+      window.__hueGetVolume = () => playerVolume;
       window.__hueSetVolume = value => {
         playerVolume = value;
         if (playerGain) playerGain.gain.setTargetAtTime(value, audioCtx.currentTime, .025);

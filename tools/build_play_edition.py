@@ -4876,6 +4876,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         (tick_music_boot_old, tick_music_boot_new),
         ("let smoothedBass = 0.0;", """let smoothedBass = 0.0;
       let playerVolume = 1, playerGain = null;
+      window.__hueGetVolume = () => playerVolume;
       window.__hueSetVolume = value => {
         playerVolume = value;
         if (playerGain) playerGain.gain.setTargetAtTime(value, audioCtx.currentTime, .025);
@@ -5027,6 +5028,9 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
 
     render_scene_anchor = "function renderSceneWithOpticalFilters() {"
     assert html.count(render_scene_anchor) == 1
+    render_target_anchor = "renderer.setRenderTarget(null);\n        if (window.__petStandaloneActive"
+    assert html.count(render_target_anchor) == 1
+    html = html.replace(render_target_anchor, render_target_anchor.replace("(null)", "(target || null)"), 1)
     html = html.replace(render_scene_anchor, """const prismGroundPoint = new THREE.Vector3();
       window.__huePrismFloor = function () {
         prismGroundPoint.set(0, groundGroup.position.y, 0).project(camera);
@@ -5054,18 +5058,19 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         const prismOnly = document.body.classList.contains('hue-prism-only');
         const cdCausticsVisible = causticFloorMesh.visible;
         const albumVisible = (typeof albumRoot !== 'undefined' && albumRoot) ? albumRoot.visible : true;
+        const showPrismShadow = !shadowVisible && camera.position.y > groundGroup.position.y + 4;
+        function drawPass(target, showAlbum) {
+          if (typeof albumRoot !== 'undefined' && albumRoot) albumRoot.visible = showAlbum && albumVisible;
+          shadowMesh.visible = showAlbum && (shadowVisible || showPrismShadow);
+          causticFloorMesh.visible = showAlbum && cdCausticsVisible;
+          renderSceneWithOpticalFilters(target);
+        }
         try {
           scene.background = null;
-          if (prismOnly) {
-            if (typeof albumRoot !== 'undefined' && albumRoot) albumRoot.visible = false;
-            shadowMesh.visible = false;
-            causticFloorMesh.visible = false;
-          } else if (!shadowVisible && camera.position.y > groundGroup.position.y + 4) {
-            shadowMesh.visible = true;
-            shadowMesh.material.opacity = 0.16 * window.__hueScreensaver.prismOpacity();
-          }
+          if (showPrismShadow) shadowMesh.material.opacity = 0.16 * op;
           renderer.setClearAlpha(0);
-          renderSceneWithOpticalFilters();
+          if (window.__hueCinemaFX) window.__hueCinemaFX.renderPrismForeground(THREE, renderer, drawPass);
+          else drawPass(null, !prismOnly);
         } finally {
           scene.background = background;
           if (typeof albumRoot !== 'undefined' && albumRoot) albumRoot.visible = albumVisible;
@@ -5076,7 +5081,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         }
       }
 
-      """ + render_scene_anchor, 1)
+      function renderSceneWithOpticalFilters(target) {""", 1)
 
     # 非同步載入 <img> 貼圖完成後主動喚醒 3D 渲染
     draw_img_anchor = "ctx.drawImage(el, 0, 0, c.width, c.height);"

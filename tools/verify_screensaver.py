@@ -14,8 +14,9 @@ def main():
     p.add_argument('--iris-only', action='store_true', help='Run the track 02 mobile backdrop checks')
     p.add_argument('--more-only', action='store_true', help='Run the track 01 backdrop checks on desktop and mobile')
     p.add_argument('--majesty-only', action='store_true', help='Run the track 03 desktop and mobile backdrop checks')
-    p.add_argument('--prism-framing-only', action='store_true', help='Check manual 3D backdrop viewport coverage')
+    p.add_argument('--prism-framing-only', action='store_true', help='Check all manual backdrop viewports')
     p.add_argument('--prism-interaction-only', action='store_true', help='Check backdrop persistence and Escape dismissal')
+    p.add_argument('--playdead-audio-only', action='store_true', help='Check track 08 real audio, mute and silence')
     args = p.parse_args()
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -389,9 +390,13 @@ def main():
                 trackCaustics: entries.some(item => item.object.name === 'hue-gem-caustics')
             };
         })()'''
-        tracks = [(3, 'hue-gem-scatter', 74), (6, 'hue-weight-wall', 70),
-                  (7, 'hue-hero-wall', 80), (9, 'hue-devour-wall', 76)]
+        tracks = [(1, None, 77), (2, None, 65), (3, 'hue-gem-scatter', 74),
+                  (4, 'hue-fishtank-wall', 55), (5, 'hue-conquest-wall', 95),
+                  (5, 'hue-conquest-wall', 246), (6, 'hue-weight-wall', 70),
+                  (7, 'hue-hero-wall', 80), (8, 'hue-playdead-wall', 27),
+                  (9, 'hue-devour-wall', 76)]
         for label, width, height, mobile in [('desktop', 1440, 900, False),
+                                              ('compact', 768, 432, False),
                                               ('mobile', 390, 844, True),
                                               ('narrow', 320, 740, True)]:
             c.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': height,
@@ -409,16 +414,39 @@ def main():
                     assert time.monotonic() < deadline, (label, track, 'audio not ready')
                     time.sleep(.1)
                 c.eval_js(f"window.__huePlayControls.seekToTime({at}); setMobileMusicView('prism');")
+                if not mobile:
+                    c.call('Input.dispatchMouseEvent', {'type': 'mouseMoved', 'x': 1, 'y': 1})
                 probe = """(() => {
                     const { scene, camera } = hueViewer;
                     if (window.__hueScreensaver.prismOpacity() < .98) return null;
-                    const wall = scene.getObjectByName(WALL_NAME);
+                    if (document.body.style.getPropertyValue('--hue-prism-foreground').trim() !== '0') return null;
+                    const name = WALL_NAME;
+                    if (!name) {
+                        const rect = huePrismVisual.getBoundingClientRect();
+                        return {canvas: [rect.left, rect.top, innerWidth - rect.right, innerHeight - rect.bottom]};
+                    }
+                    const wall = scene.getObjectByName(name);
                     const offset = wall?.material?.uniforms?.uPrismOffsetY?.value;
-                    if (!wall?.visible || !(offset > .15)) return null;
+                    if (!wall?.visible || (typeof offset === 'number' && !(offset > .15))) return null;
                     wall.updateMatrixWorld(true);
                     const ys = [-.5, .5].map(y => new THREE.Vector3(0, y, 0).applyMatrix4(wall.matrixWorld).project(camera).y);
+                    const xs = [-.5, .5].map(x => new THREE.Vector3(x, 0, 0).applyMatrix4(wall.matrixWorld).project(camera).x);
+                    if (name === 'hue-conquest-wall') {
+                        const sparks = scene.getObjectByName('hue-conquest-sparks');
+                        if (!sparks?.visible || offset < .176) return null;
+                        sparks.updateMatrixWorld(true);
+                        const {position, aVel, aSeed} = sparks.geometry.attributes;
+                        let top = -Infinity;
+                        for (let i = 0; i < position.count; i++) {
+                            const velocity = Math.max(0, aVel.getY(i));
+                            const maxRise = velocity * (aSeed.getY(i) < .5 ? 2.4 : 1.06);
+                            top = Math.max(top, position.getY(i) + maxRise);
+                        }
+                        const sparkTop = new THREE.Vector3(0, top, 0).applyMatrix4(sparks.matrixWorld).project(camera).y;
+                        return {xs, ys, offset, sparkTop};
+                    }
                     const crown = scene.getObjectByName('hue-cut-gem-body');
-                    if (WALL_NAME !== 'hue-gem-scatter' || !crown) return {ys, offset};
+                    if (name !== 'hue-gem-scatter' || !crown) return {xs, ys, offset};
                     const body = crown.geometry.attributes.position;
                     let crownTop = -Infinity;
                     const vertex = new THREE.Vector3();
@@ -427,23 +455,39 @@ def main():
                         vertex.fromBufferAttribute(body, i).applyMatrix4(crown.matrixWorld).project(camera);
                         crownTop = Math.max(crownTop, vertex.y);
                     }
-                    return {ys, offset, crownTop};
+                    crown.geometry.computeBoundingBox();
+                    const bounds = crown.geometry.boundingBox;
+                    const crownCenter = vertex.set(0, (bounds.min.y + bounds.max.y) / 2, 0)
+                        .applyMatrix4(crown.matrixWorld).project(camera);
+                    const uv = wall.material.uniforms.uGemUv.value;
+                    const lightCenter = new THREE.Vector3(uv.x - .5, uv.y - .5 - offset, 0)
+                        .applyMatrix4(wall.matrixWorld).project(camera);
+                    const lightGap = Math.hypot((lightCenter.x - crownCenter.x) * innerWidth / 2,
+                        (lightCenter.y - crownCenter.y) * innerHeight / 2);
+                    return {xs, ys, offset, crownTop, lightGap};
                 })()""".replace('WALL_NAME', json.dumps(name))
                 deadline = time.monotonic() + 12
                 result = c.eval_js(probe)
-                while result is None:
+                while result is None or c.eval_js(floor_pass)['cd']:
                     assert time.monotonic() < deadline, (label, track, 'no visible centered wall', state())
                     time.sleep(.1)
                     result = c.eval_js(probe)
-                assert result['ys'][0] < -1 and result['ys'][1] > 1, (label, track, result)
+                if name is None:
+                    assert all(edge <= .5 for edge in result['canvas']), (label, track, result)
+                else:
+                    assert result['ys'][0] < -1 and result['ys'][1] > 1, (label, track, result)
+                    assert result['xs'][0] < -1 and result['xs'][1] > 1, (label, track, result)
+                assert result.get('sparkTop', 0) < .985, (label, track, at, result)
                 assert result.get('crownTop', 0) < .94, (label, track, result)
                 assert c.eval_js("document.body.classList.contains('hue-prism-only') && !audioPlayer.paused")
                 rendered_floor = c.eval_js(floor_pass)
                 assert not rendered_floor['cd'], (label, track, rendered_floor)
                 if track == 3:
                     assert rendered_floor['trackCaustics'], (label, track, rendered_floor)
-                v.save_shot(c, str(out), f'{label}_{track:02d}_prism.png')
-                print('[PRISM_FRAMING]', label, track, result, rendered_floor, flush=True)
+                    assert result['lightGap'] < 2, (label, 'halo separated from crown', result)
+                suffix = f'_{at}' if track == 5 else ''
+                v.save_shot(c, str(out), f'{label}_{track:02d}{suffix}_prism.png')
+                print('[PRISM_FRAMING]', label, track, at, result, rendered_floor, flush=True)
             c.eval_js("setMobileMusicView('cd')")
             deadline = time.monotonic() + 6
             while not c.eval_js(floor_pass)['cd']:
@@ -457,6 +501,128 @@ def main():
         c.call('Page.enable')
         c.call('Runtime.enable')
         c.call('Page.addScriptToEvaluateOnNewDocument', {'source': render_scale_preload() + "\ntry{localStorage.removeItem('hue_play_unlocked_v1')}catch(e){}"})
+        if args.playdead_audio_only:
+            trace = """(() => {
+                const wall = hueViewer.scene.getObjectByName('hue-playdead-wall');
+                if (!wall || !wall.visible) return null;
+                const u = wall.material.uniforms;
+                const data = u.uEcgTex.value.image.data;
+                let deviation = 0;
+                const wave = [];
+                for (let i = 0; i < data.length; i += 4) {
+                    deviation = Math.max(deviation, Math.abs(data[i] - 128), Math.abs(data[i + 1] - 128));
+                    wave.push(data[i]);
+                }
+                return {deviation, flatline:u.uFlatline.value, revive:u.uRevive.value, wave};
+            })()"""
+
+            def wait_for_trace(predicate, reason):
+                deadline = time.monotonic() + 12
+                while True:
+                    sample = c.eval_js(trace)
+                    if sample and predicate(sample):
+                        return sample
+                    assert time.monotonic() < deadline, (reason, sample)
+                    time.sleep(.08)
+
+            def flat(sample):
+                return sample['deviation'] == 0 and sample['flatline'] == 1 and sample['revive'] == 0
+
+            def check_foreground_transition(view, expected):
+                c.eval_js(f"window.__foregroundSamples.length = 0; setMobileMusicView('{view}')")
+                deadline = time.monotonic() + 8
+                while True:
+                    opacity, lyrics, samples = c.eval_js('''[
+                        Number(document.body.style.getPropertyValue('--hue-prism-foreground') || 1),
+                        getComputedStyle(document.getElementById('playerLyricsScroll')).visibility,
+                        window.__foregroundSamples.slice()
+                    ]''')
+                    assert lyrics == 'visible', (view, lyrics)
+                    if opacity == expected:
+                        assert any(.05 < sample < .95 for sample in samples), (view, samples)
+                        assert samples.count(expected) == 0, (view, samples)
+                        assert c.eval_js("getComputedStyle(document.getElementById('playerLyricsWatermark')).filter") == f'opacity({expected})'
+                        break
+                    assert time.monotonic() < deadline, (view, opacity, samples)
+                    time.sleep(.07)
+
+            for label, width, height, mobile in [('desktop', 1440, 900, False), ('mobile', 390, 844, True)]:
+                c.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': height, 'deviceScaleFactor': 1, 'mobile': mobile})
+                c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html'})
+                c.call('Page.bringToFront')
+                v.wait_gate_interactive(c)
+                v.wait_ready(c)
+                v.type_gate_chars(c, 'RGB')
+                v.wait_gate_hidden(c)
+                c.eval_js("document.getElementById('btnEnterMusicPlayer').click(); loadTrack(7,true);")
+                deadline = time.monotonic() + 12
+                while not c.eval_js("!audioPlayer.paused && audioPlayer.currentSrc.includes('/08.mp3') && audioPlayer.readyState >= 2"):
+                    assert time.monotonic() < deadline, (label, 'track 08 audio not ready')
+                    time.sleep(.1)
+                assert c.eval_js("getComputedStyle(document.getElementById('playerLyricsWatermark')).filter") == 'opacity(1)'
+                c.eval_js('''(() => {
+                    const sync = window.__syncHueBackdropScene;
+                    window.__foregroundSamples = [];
+                    window.__syncHueBackdropScene = function (...args) {
+                        const [THREE, scene, , , , , , , renderer] = args;
+                        if (renderer && !renderer.__foregroundProbe) {
+                            renderer.__foregroundProbe = true;
+                            const render = renderer.render;
+                            renderer.render = function (currentScene, camera) {
+                                const uniforms = currentScene.children[0] && currentScene.children[0].material
+                                    && currentScene.children[0].material.uniforms;
+                                if (currentScene !== scene && uniforms && uniforms.uAlbum && uniforms.uBackdrop) {
+                                    if (renderer.getRenderTarget() !== null || uniforms.uAlbum.value.format !== THREE.RGBAFormat)
+                                        throw new Error('invalid foreground composite');
+                                    window.__foregroundSamples.push(uniforms.uOpacity.value);
+                                }
+                                return render.call(renderer, currentScene, camera);
+                            };
+                        }
+                        return sync.apply(this, args);
+                    };
+                    __huePlayControls.seekToTime(27);
+                })()''')
+                check_foreground_transition('prism', 0)
+                deadline = time.monotonic() + 8
+                while c.eval_js('__hueScreensaver.prismOpacity()') < .98:
+                    assert time.monotonic() < deadline, (label, 'backdrop fade did not finish')
+                    time.sleep(.1)
+                wave = wait_for_trace(lambda s: s['deviation'] >= 6 and not s['flatline'], 'real recording did not move the line')
+                wait_for_trace(lambda s: s['deviation'] >= 6 and s['wave'] != wave['wave'], 'line froze during music')
+                v.save_shot(c, str(out), label + '_playing.png')
+                c.eval_js("window.__hueSetVolume(0)")
+                wait_for_trace(flat, 'player gain mute')
+                assert c.eval_js('!audioPlayer.paused && audioPlayer.volume > 0')
+                v.save_shot(c, str(out), label + '_muted.png')
+                c.eval_js("window.__hueSetVolume(.7)")
+                wait_for_trace(lambda s: s['deviation'] >= 6, 'unmute did not restore motion')
+                c.eval_js("window.__originalPlaydeadAnalyser = window.__hueAudioAnalyser; window.__hueAudioAnalyser = {fftSize:128,frequencyBinCount:64,getFloatTimeDomainData: a=>a.fill(0),getByteFrequencyData:a=>a.fill(210)};")
+                wait_for_trace(flat, 'silent audio with nonzero stale spectrum')
+                c.eval_js("window.__hueAudioAnalyser = window.__originalPlaydeadAnalyser; delete window.__originalPlaydeadAnalyser;")
+                wait_for_trace(lambda s: s['deviation'] >= 6, 'real analyser did not restore motion')
+                c.eval_js("audioPlayer.muted = true")
+                wait_for_trace(flat, 'native audio mute')
+                c.eval_js("audioPlayer.muted = false; __huePlayControls.setPlayingState(false)")
+                deadline = time.monotonic() + 5
+                while state()['prismActive']:
+                    assert time.monotonic() < deadline, (label, 'pause should exit', state())
+                    time.sleep(.08)
+                c.eval_js("setMobileMusicView('prism')")
+                wait_for_trace(flat, 'manual backdrop while already paused')
+                assert c.eval_js("audioPlayer.paused")
+                deadline = time.monotonic() + 8
+                while c.eval_js("Number(document.body.style.getPropertyValue('--hue-prism-foreground') || 1)") != 0:
+                    assert time.monotonic() < deadline, (label, 'manual backdrop foreground still visible')
+                    time.sleep(.07)
+                check_foreground_transition('pet', 1)
+                assert state()['prismActive'], (label, 'pet')
+                check_foreground_transition('prism', 0)
+                check_foreground_transition('cd', 1)
+                assert state()['prismActive'], (label, 'cd')
+                assert not [e for e in c.events if e.get('method') == 'Runtime.exceptionThrown']
+                print('[PLAYDEAD_AUDIO_PASSED]', label, flush=True)
+            return
         if args.prism_interaction_only:
             def tap_blank(mobile, x, y):
                 if mobile:

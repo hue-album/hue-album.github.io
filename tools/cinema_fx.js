@@ -144,6 +144,8 @@
   var curPx = 0;
   var curPy = 0;
   var centerBlend = 0;
+  var foregroundProgress = 0;
+  var prismComposite = null;
   var lastRafMs = 0;
   var visualFrame = null;
   var parallaxActive = false;
@@ -157,7 +159,7 @@
       return;
     }
     if (visualFrame === null && (classes.contains('hue-prism-active') ||
-        centerBlend || curPx || curPy || parallaxActive || streakAmp)) {
+        centerBlend || foregroundProgress || curPx || curPy || parallaxActive || streakAmp)) {
       visualFrame = requestAnimationFrame(tickVisualLoop);
     }
   }
@@ -200,6 +202,7 @@
     var prevPx = curPx;
     var prevPy = curPy;
     var prevCenter = centerBlend;
+    var prevForeground = foregroundProgress;
     var tx = allowParallax ? targetPx : 0;
     var ty = allowParallax ? targetPy : 0;
 
@@ -214,6 +217,13 @@
     var ck = 1 - Math.exp(-dt / 0.24);
     centerBlend += (targetCenter - centerBlend) * ck;
     if (Math.abs(targetCenter - centerBlend) < 0.001) centerBlend = targetCenter;
+    var fadeStep = dt / (isReduced() ? 0.18 : 0.7);
+    foregroundProgress = targetCenter
+      ? Math.min(1, foregroundProgress + fadeStep)
+      : Math.max(0, foregroundProgress - fadeStep);
+    if (foregroundProgress !== prevForeground) {
+      document.body.style.setProperty('--hue-prism-foreground', prismForegroundOpacity());
+    }
 
     // 套用 2D 背景（01/02）微視差
     var prism = document.getElementById('huePrismVisual');
@@ -222,7 +232,8 @@
         parallaxActive = true;
         var dx = (-curPx * 11).toFixed(2);
         var dy = (-curPy * 7).toFixed(2);
-        prism.style.transform = 'translate3d(' + dx + 'px,' + dy + 'px,0) scale(1.028)';
+        var overscan = Math.max(1.028, 1 + 2 * Math.max(12 / window.innerWidth, 8 / window.innerHeight));
+        prism.style.transform = 'translate3d(' + dx + 'px,' + dy + 'px,0) scale(' + overscan + ')';
       } else if (parallaxActive) {
         parallaxActive = false;
         prism.style.transform = '';
@@ -245,14 +256,76 @@
       streakEl.style.opacity = '0';
     }
 
-    if ((curPx !== prevPx || curPy !== prevPy || centerBlend !== prevCenter) &&
+    if ((curPx !== prevPx || curPy !== prevPy || centerBlend !== prevCenter || foregroundProgress !== prevForeground) &&
         (prismOn || document.body.classList.contains('hue-prism-layer')) &&
         typeof window.__wakeHue3D === 'function') window.__wakeHue3D(120);
-    if (curPx !== tx || curPy !== ty || centerBlend !== targetCenter || (prismOn && streakAmp > 0.002)) {
+    if (curPx !== tx || curPy !== ty || centerBlend !== targetCenter ||
+        foregroundProgress !== targetCenter || (prismOn && streakAmp > 0.002)) {
       scheduleVisualFrame();
     } else {
       lastRafMs = 0;
     }
+  }
+
+  function prismForegroundOpacity() {
+    var progress = foregroundProgress;
+    return 1 - progress * progress * (3 - 2 * progress);
+  }
+
+  function renderPrismForeground(THREE, renderer, drawPass) {
+    var opacity = prismForegroundOpacity();
+    if (opacity <= 0 || opacity >= 1) {
+      if (prismComposite && prismComposite.active) {
+        prismComposite.album.dispose();
+        prismComposite.backdrop.dispose();
+        prismComposite.active = false;
+      }
+      drawPass(null, opacity > 0);
+      return;
+    }
+
+    if (!prismComposite) {
+      var options = { format: THREE.RGBAFormat };
+      var album = new THREE.WebGLRenderTarget(1, 1, options);
+      var backdrop = new THREE.WebGLRenderTarget(1, 1, options);
+      album.texture.encoding = backdrop.texture.encoding = renderer.outputEncoding;
+      var material = new THREE.ShaderMaterial({
+        uniforms: {
+          uAlbum: { value: album.texture },
+          uBackdrop: { value: backdrop.texture },
+          uOpacity: { value: 1 }
+        },
+        vertexShader: 'varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}',
+        fragmentShader: 'varying vec2 vUv; uniform sampler2D uAlbum,uBackdrop; uniform float uOpacity;' +
+          'void main(){gl_FragColor=mix(texture2D(uBackdrop,vUv),texture2D(uAlbum,vUv),uOpacity);}',
+        blending: THREE.NoBlending,
+        depthTest: false,
+        depthWrite: false,
+        toneMapped: false
+      });
+      var quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+      quad.frustumCulled = false;
+      var compositeScene = new THREE.Scene();
+      compositeScene.add(quad);
+      prismComposite = {
+        album: album, backdrop: backdrop, material: material, scene: compositeScene,
+        camera: new THREE.Camera(), size: new THREE.Vector2(), active: false
+      };
+    }
+    var pass = prismComposite;
+    renderer.getDrawingBufferSize(pass.size);
+    pass.album.setSize(pass.size.x, pass.size.y);
+    pass.backdrop.setSize(pass.size.x, pass.size.y);
+    pass.active = true;
+    // Blend the completed frames so transparent cases, custom shaders and shadows fade together.
+    try {
+      drawPass(pass.backdrop, false);
+      drawPass(pass.album, true);
+    } finally {
+      renderer.setRenderTarget(null);
+    }
+    pass.material.uniforms.uOpacity.value = opacity;
+    renderer.render(pass.scene, pass.camera);
   }
 
   // 供 3D 背景派發器（03~09）每幀呼叫：施加立體視差，並在「純背景特效（hue-prism-only）」時平滑將特效置中
@@ -294,6 +367,9 @@
         if (isGem) {
           // 03 皇上吉祥：3D 水晶皇冠平滑降落至視覺正中央
           oy += -0.68 * halfH * centerBlend;
+        } else if (obj.name === 'hue-conquest-sparks') {
+          obj.scale.y *= 1 - 0.18 * centerBlend;
+          oy += -0.44 * halfH * centerBlend;
         } else if (obj.name === 'hue-fishtank-wall') {
           // 04 魚缸：微幅等比放大＋下移置中，確保頂部水面無接縫
           var fScale = 1 + 0.26 * centerBlend;
@@ -319,6 +395,7 @@
     smoothBass: smoothBass,
     triggerDissolve: triggerDissolve,
     apply3DParallax: apply3DParallax,
+    renderPrismForeground: renderPrismForeground,
     triggerStreak: function (amp) {
       if (isReduced()) return;
       streakAmp = Math.max(0.2, Math.min(1, Number(amp) || 0.75));

@@ -144,9 +144,9 @@ const HUE_PLAYDEAD_AUDIO = {
       depthTest: true,
       side: THREE.DoubleSide,
       uniforms: {
+        uPrismOffsetY: { value: 0 },
         uAspect: { value: 1.6 },
         uTime: { value: 0 },
-        uScanX: { value: 0 },
         uVeilPhase: { value: 0 },
         uVeil: { value: 0.4 },
         uEcho: { value: 0.2 },
@@ -157,16 +157,16 @@ const HUE_PLAYDEAD_AUDIO = {
         uEcgTex: { value: ecgTex },
       },
       vertexShader: /* glsl */ `
+        uniform float uPrismOffsetY;
         varying vec2 vUv;
         void main() {
-          vUv = uv;
+          vUv = uv + vec2(0.0, uPrismOffsetY);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
       fragmentShader: /* glsl */ `
         uniform float uAspect;
         uniform float uTime;
-        uniform float uScanX;
         uniform float uVeilPhase;
         uniform float uVeil;
         uniform float uEcho;
@@ -226,9 +226,9 @@ const HUE_PLAYDEAD_AUDIO = {
           vec4 sL = texture2D(uEcgTex, vec2(max(0.0, uv.x - eps), 0.5));
           vec4 sR = texture2D(uEcgTex, vec2(min(1.0, uv.x + eps), 0.5));
 
-          float hC = ((channel < 0.5 ? sC.r : sC.g) - 0.5) * 2.0 * ampScale;
-          float hL = ((channel < 0.5 ? sL.r : sL.g) - 0.5) * 2.0 * ampScale;
-          float hR = ((channel < 0.5 ? sR.r : sR.g) - 0.5) * 2.0 * ampScale;
+          float hC = ((channel < 0.5 ? sC.r : sC.g) * 255.0 - 128.0) / 127.0 * ampScale;
+          float hL = ((channel < 0.5 ? sL.r : sL.g) * 255.0 - 128.0) / 127.0 * ampScale;
+          float hR = ((channel < 0.5 ? sR.r : sR.g) * 255.0 - 128.0) / 127.0 * ampScale;
 
           float slope = (hR - hL) / (2.0 * eps);
           float perpDist = abs(uv.y - (baseY + hC)) / sqrt(1.0 + slope * slope);
@@ -324,14 +324,13 @@ const HUE_PLAYDEAD_AUDIO = {
       ecgData,
       liveWave: new Float32Array(ECG_SAMPLES),
       echoWave: new Float32Array(ECG_SAMPLES),
-      timeBuf: null,
+      frequencyBins: null,
+      pcm: null,
+      lastSoundMs: -Infinity,
       forward: new THREE.Vector3(),
       lastMs: 0,
-      scanPhase: 0.18,
       veilPhase: 0,
-      oscPhase: 0,
       smoothPulse: 0,
-      smoothSpark: 0,
     };
     return rig;
   }
@@ -368,6 +367,45 @@ const HUE_PLAYDEAD_AUDIO = {
     return s.cue;
   };
 
+  function hasAudioSignal(r, nowMs) {
+    const audio = window.audioPlayer;
+    const analyser = window.__hueAudioAnalyser;
+    const volume = typeof window.__hueGetVolume === 'function' ? window.__hueGetVolume() : 1;
+    if (!audio || audio.paused || audio.ended || audio.seeking || audio.readyState < 2 ||
+        audio.muted || audio.volume === 0 || volume === 0 || !analyser ||
+        (analyser.context && analyser.context.state !== 'running')) {
+      r.lastSoundMs = -Infinity;
+      return false;
+    }
+
+    const count = analyser.frequencyBinCount;
+    if (!count || typeof analyser.getByteFrequencyData !== 'function') return false;
+    if (!r.frequencyBins || r.frequencyBins.length !== count) r.frequencyBins = new Uint8Array(count);
+    analyser.getByteFrequencyData(r.frequencyBins);
+
+    // Time-domain samples distinguish silence from a spectrum still easing down.
+    const size = analyser.fftSize;
+    const floats = typeof analyser.getFloatTimeDomainData === 'function';
+    const sample = floats ? analyser.getFloatTimeDomainData : analyser.getByteTimeDomainData;
+    let soundPresent = false;
+    if (size && typeof sample === 'function') {
+      const Buffer = floats ? Float32Array : Uint8Array;
+      if (!(r.pcm instanceof Buffer) || r.pcm.length !== size) r.pcm = new Buffer(size);
+      sample.call(analyser, r.pcm);
+      let power = 0;
+      for (let i = 0; i < size; i++) {
+        const value = floats ? r.pcm[i] : (r.pcm[i] - 128) / 128;
+        power += value * value;
+      }
+      soundPresent = power > size * 0.000004;
+    } else {
+      soundPresent = r.frequencyBins.some(value => value > 10);
+    }
+
+    if (soundPresent) r.lastSoundMs = nowMs;
+    return nowMs - r.lastSoundMs < 90;
+  }
+
   // ---------------------------------------------------------------------------
   // 4. 3D 場景同步入口
   // ---------------------------------------------------------------------------
@@ -376,6 +414,7 @@ const HUE_PLAYDEAD_AUDIO = {
       if (rig) {
         rig.wallMesh.visible = false;
         rig.lastMs = 0;
+        rig.lastSoundMs = -Infinity;
       }
       return;
     }
@@ -397,99 +436,60 @@ const HUE_PLAYDEAD_AUDIO = {
     const dt = r.lastMs ? Math.min(0.05, Math.max(0.001, (nowMs - r.lastMs) * 0.001)) : 1 / 60;
     r.lastMs = nowMs;
 
-    // 絲滑快攻慢收音訊包絡（24ms 起搏／130ms 回落）
-    const atk = 1 - Math.exp(-dt / 0.024);
-    const rel = 1 - Math.exp(-dt / 0.130);
-    r.smoothPulse += (s.pulse - r.smoothPulse) * (s.pulse > r.smoothPulse ? atk : rel);
-    r.smoothSpark += (s.spark - r.smoothSpark) * (s.spark > r.smoothSpark ? atk : rel);
-
+    const audible = hasAudioSignal(r, nowMs);
     const motionScale = s.reduced ? 0.30 : 1.0;
-    r.veilPhase += dt * (0.45 + 0.25 * s.veil + 0.28 * r.smoothPulse) * motionScale;
-    r.oscPhase += dt * motionScale;
-    // 心電儀表掃描頭：穩定勻速由左向右掃描（約每 3.8 秒掃完一格畫面，最具醫療監測儀表節奏感！）
-    r.scanPhase = (r.scanPhase + dt * 0.26 * motionScale) % 1.0;
+    const reviveSpike = audible ? Math.exp(-Math.pow((s.time - 89.6) / 0.55, 2)) : 0;
+    if (audible) {
+      const atk = 1 - Math.exp(-dt / 0.024);
+      const rel = 1 - Math.exp(-dt / 0.130);
+      r.smoothPulse += (s.pulse - r.smoothPulse) * (s.pulse > r.smoothPulse ? atk : rel);
+      r.veilPhase += dt * (0.45 + 0.25 * s.veil + 0.28 * r.smoothPulse) * motionScale;
+      const waveAtk = 1 - Math.exp(-dt / 0.075);
+      const waveRel = 1 - Math.exp(-dt / 0.180);
+      const echoSmooth = 1 - Math.exp(-dt / 0.240);
 
-    // 使用即時 FFT 頻譜能量（getByteFrequencyData）以 110ms 平滑阻尼驅動對稱尖峰音波：
-    // 徹底消除時域高頻亂抖，保留清晰、從容且精準跟隨人聲／鼓點／吉他的心電儀表波形！
-    const analyser = window.__hueAudioAnalyser;
-    let hasLiveFreq = false;
-    const waveAtk = 1 - Math.exp(-dt / 0.075);  // 75ms 柔順起峰，不毛躁亂抖
-    const waveRel = 1 - Math.exp(-dt / 0.180);  // 180ms 優雅回落
-    const echoSmooth = 1 - Math.exp(-dt / 0.240);
-
-    // 秒數劇情（呼應歌名「裝死」）：1:25–1:29 進副歌前心電圖驟停成水平死線 3 秒，1:29.5 副歌瞬間劇烈心跳彈起；4:18 尾聲歸於平線
-    const flatlinePre = smooth((s.time - 85.0) / 0.7) * (1 - smooth((s.time - 88.9) / 0.35));
-    const flatlineEnd = smooth((s.time - 258.0) / 2.5);
-    const flatlineGate = Math.max(flatlinePre, flatlineEnd);
-    const reviveSpike = Math.exp(-Math.pow((s.time - 89.6) / 0.55, 2));
-    const aliveMul = 1.0 - flatlineGate * 0.96;
-
-    if (analyser && typeof analyser.getByteFrequencyData === 'function') {
-      const binCount = analyser.frequencyBinCount || 64;
-      if (!r.timeBuf || r.timeBuf.length !== binCount) {
-        r.timeBuf = new Uint8Array(binCount);
-      }
-      analyser.getByteFrequencyData(r.timeBuf);
-      let energySum = 0;
-      for (let k = 0; k < binCount; k++) energySum += r.timeBuf[k];
-      if (energySum > binCount * 2) {
-        hasLiveFreq = true;
-        // 固定置中對稱頻譜：中央 = 低頻主鼓、中左右 = 人聲與吉他、外側 = 高頻細韻
-        const usableBins = Math.min(binCount - 1, 36);
-        for (let i = 0; i < ECG_SAMPLES; i++) {
-          const u = i / (ECG_SAMPLES - 1);
-          const distCenter = Math.abs(u - 0.5) * 2.0; // 0(中央) -> 1(兩側)
-          const binF = distCenter * usableBins;
-          const b0 = Math.floor(binF);
-          const b1 = Math.min(binCount - 1, b0 + 1);
-          const frac = binF - b0;
-          const mag = ((r.timeBuf[b0] * (1 - frac) + r.timeBuf[b1] * frac) / 255);
-          // 以穩定緩慢的駐波極性（不亂抖！）把頻譜振幅轉成有上有下的心電儀表折線
-          const polarity = Math.cos(distCenter * 18.0);
-          const env = Math.pow(Math.sin(u * Math.PI), 0.75);
-          const peak = Math.pow(mag, 1.35) * (0.95 + 0.35 * r.smoothPulse) + reviveSpike * Math.exp(-distCenter * distCenter * 14.0) * 1.1;
-          const target = Math.tanh(peak * polarity * env * 1.05) * 0.90 * aliveMul;
-          const k = Math.abs(target) > Math.abs(r.liveWave[i]) ? waveAtk : waveRel;
-          r.liveWave[i] += (target - r.liveWave[i]) * k;
-          r.echoWave[i] += (target * 0.62 - r.echoWave[i]) * echoSmooth;
-        }
-      }
-    }
-
-    // 靜音或未解鎖音訊時的平穩頻譜曲線備援（同樣套用裝死平線與副歌心跳彈起）
-    if (!hasLiveFreq) {
+      // Center: bass. Toward the edges: progressively higher notes and harmonics.
+      const bins = r.frequencyBins;
+      const usableBins = Math.min(bins.length - 1, 36);
       for (let i = 0; i < ECG_SAMPLES; i++) {
         const u = i / (ECG_SAMPLES - 1);
-        const distCenter = Math.abs(u - 0.5) * 2.0;
-        const env = Math.pow(Math.sin(u * Math.PI), 0.75);
-        const bassBand = Math.exp(-distCenter * distCenter * 8.0) * (0.14 + 0.62 * r.smoothPulse + reviveSpike * 0.95);
-        const midBand = Math.exp(-Math.pow((distCenter - 0.42) / 0.28, 2.0)) * (0.08 + 0.36 * s.low);
-        const hiBand = Math.exp(-Math.pow((distCenter - 0.75) / 0.24, 2.0)) * (0.05 + 0.32 * r.smoothSpark);
-        const polarity = Math.cos(distCenter * 18.0);
-        const target = Math.tanh((bassBand + midBand + hiBand) * polarity * env * 1.05) * 0.90 * aliveMul;
+        const distCenter = Math.abs(u - 0.5) * 2;
+        const bin = distCenter * usableBins;
+        const b0 = Math.floor(bin);
+        const b1 = Math.min(bins.length - 1, b0 + 1);
+        const magnitude = lerp(bins[b0], bins[b1], bin - b0) / 255;
+        const envelope = Math.pow(Math.sin(u * Math.PI), 0.75);
+        const peak = Math.pow(magnitude, 1.35) * (0.95 + 0.35 * r.smoothPulse + 0.16 * s.spark + 0.45 * reviveSpike);
+        const target = Math.tanh(peak * Math.cos(distCenter * 18) * envelope * 1.05) * 0.90;
         const k = Math.abs(target) > Math.abs(r.liveWave[i]) ? waveAtk : waveRel;
         r.liveWave[i] += (target - r.liveWave[i]) * k;
         r.echoWave[i] += (target * 0.62 - r.echoWave[i]) * echoSmooth;
       }
+    } else {
+      r.smoothPulse = 0;
+      r.liveWave.fill(0);
+      r.echoWave.fill(0);
     }
 
-    // 寫入 60fps DataTexture（連續固定置中、平滑跟隨音樂頻譜！）
-    const d = r.ecgData;
-    for (let i = 0; i < ECG_SAMPLES; i++) {
-      d[i * 4 + 0] = Math.max(0, Math.min(255, Math.round((r.liveWave[i] * 0.5 + 0.5) * 255)));
-      d[i * 4 + 1] = Math.max(0, Math.min(255, Math.round((r.echoWave[i] * 0.5 + 0.5) * 255)));
+    if (audible || r.wasAudible) {
+      const d = r.ecgData;
+      for (let i = 0; i < ECG_SAMPLES; i++) {
+        d[i * 4 + 0] = Math.round(128 + 127 * r.liveWave[i]);
+        d[i * 4 + 1] = Math.round(128 + 127 * r.echoWave[i]);
+      }
+      r.ecgTex.needsUpdate = true;
     }
-    r.ecgTex.needsUpdate = true;
+    r.wasAudible = audible;
 
     const wu = r.wallMat.uniforms;
+    wu.uPrismOffsetY.value = 0;
     wu.uAspect.value = camera.aspect;
     wu.uTime.value = s.reduced ? s.time * 0.30 : s.time;
-    wu.uScanX.value = r.scanPhase;
     wu.uVeilPhase.value = r.veilPhase;
     wu.uVeil.value = s.veil;
-    wu.uEcho.value = s.echo;
+    wu.uEcho.value = audible ? s.echo : 0;
     wu.uPulse.value = r.smoothPulse;
-    wu.uFlatline.value = flatlineGate;
+    wu.uFlatline.value = audible ? 0 : 1;
     wu.uRevive.value = reviveSpike;
     wu.uOpacity.value = opacity;
 

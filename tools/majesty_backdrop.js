@@ -1032,6 +1032,18 @@ const HUE_MAJESTY_AUDIO = {
     scatterMesh.frustumCulled = false;
     scatterMesh.renderOrder = -2;
     scatterMesh.visible = false;
+    const gemLightOrigin = new THREE.Vector3();
+    const scatterLightOrigin = new THREE.Vector3();
+    scatterMesh.onBeforeRender = function (_renderer, _scene, camera) {
+      // Both matrices already include the latest prism centering and parallax.
+      gemLightOrigin.set(0, pear.centerY, 0).applyMatrix4(gemMesh.matrixWorld).project(camera);
+      scatterLightOrigin.setFromMatrixPosition(scatterMesh.matrixWorld).project(camera);
+      scatterLightOrigin.set(gemLightOrigin.x, gemLightOrigin.y, scatterLightOrigin.z).unproject(camera);
+      scatterMesh.worldToLocal(scatterLightOrigin);
+      const uniforms = scatterMat.uniforms;
+      uniforms.uGemUv.value.set(0.5 + scatterLightOrigin.x,
+        0.5 + scatterLightOrigin.y + uniforms.uPrismOffsetY.value);
+    };
     scene.add(scatterMesh);
 
     // 光影層 B：CD 下方水平面連動放射彩虹光影
@@ -1279,9 +1291,6 @@ const HUE_MAJESTY_AUDIO = {
     const wallDepth = depth + heroScale * 2.2;
     const wallHalfH = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * wallDepth / (camera.zoom || 1);
     const wallHalfW = wallHalfH * camera.aspect;
-    const gemCenterWorldY = ny * halfH + r.pearCenterY * heroScale;
-    const gemUvX = 0.5 + nx * 0.5;
-    const gemUvY = 0.5 + (gemCenterWorldY / halfH) * 0.5;
 
     r.scatterMesh.position.copy(camera.position).addScaledVector(r.forward, wallDepth);
     r.scatterMesh.quaternion.copy(camera.quaternion);
@@ -1289,7 +1298,6 @@ const HUE_MAJESTY_AUDIO = {
 
     const wu = r.scatterMat.uniforms;
     wu.uPrismOffsetY.value = 0;
-    wu.uGemUv.value.set(gemUvX, gemUvY);
     wu.uAspect.value = camera.aspect;
     wu.uTime.value = s.time;
     wu.uSwing.value = swingZ;
