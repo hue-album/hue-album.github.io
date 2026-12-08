@@ -1098,7 +1098,7 @@ html body #btnPlayerToggleTracks:focus-visible {
 }
 #dotShuffleActive, #dotRepeatActive { visibility: hidden; }
 </style>
-<script defer src="assets/play-ui-84aa79bf5a65.js"></script>
+<script defer src="assets/play-ui-9754c917585d.js"></script>
 </head>
 <body class="gate-locked h-[100dvh] w-screen overflow-hidden flex flex-col bg-white text-slate-100 select-none">
 
@@ -1140,7 +1140,7 @@ html body #btnPlayerToggleTracks:focus-visible {
         </button>
       </div>
     </div>
-    <small id="hueGateVersion">v14b7f587</small>
+    <small id="hueGateVersion">vb7c3ff8f</small>
   </div>
   <script id="hueGatePrepaint">
     (function () {
@@ -4492,9 +4492,14 @@ html body #btnPlayerToggleTracks:focus-visible {
         const shadowVisible = shadowMesh.visible;
         const shadowOpacity = shadowMesh.material.opacity;
         const clearAlpha = renderer.getClearAlpha();
+        const prismOnly = document.body.classList.contains('hue-prism-only');
+        const albumVisible = (typeof albumRoot !== 'undefined' && albumRoot) ? albumRoot.visible : true;
         try {
           scene.background = null;
-          if (!shadowVisible && camera.position.y > groundGroup.position.y + 4) {
+          if (prismOnly) {
+            if (typeof albumRoot !== 'undefined' && albumRoot) albumRoot.visible = false;
+            shadowMesh.visible = false;
+          } else if (!shadowVisible && camera.position.y > groundGroup.position.y + 4) {
             shadowMesh.visible = true;
             shadowMesh.material.opacity = 0.16 * window.__hueScreensaver.prismOpacity();
           }
@@ -4502,6 +4507,7 @@ html body #btnPlayerToggleTracks:focus-visible {
           renderSceneWithOpticalFilters();
         } finally {
           scene.background = background;
+          if (typeof albumRoot !== 'undefined' && albumRoot) albumRoot.visible = albumVisible;
           shadowMesh.visible = shadowVisible;
           shadowMesh.material.opacity = shadowOpacity;
           renderer.setClearAlpha(clearAlpha);
@@ -12724,11 +12730,13 @@ window.setMobileMusicView = function (viewMode) {
 const sv = window.__hueScreensaver;
 if (viewMode === "prism") {
 window.__mobileMusicView = "cd";
+document.body.classList.add("hue-prism-only");
 syncMusicViewButtons("prism");
 window.applyResponsiveMusicCamera(false);
 if (sv && typeof sv.startPrism === "function") sv.startPrism({ keepUI: true });
 return;
 }
+document.body.classList.remove("hue-prism-only");
 // 視角操作不代表播放意圖；也同步原生媒體控制造成的暫停。
 if (window.audioPlayer && window.audioPlayer.paused && window.__huePlayControls) {
 window.__huePlayControls.setPlayingState(false);
@@ -13890,6 +13898,7 @@ function canPrism(){return available()&&audio&&!audio.paused&&!audio.ended;}
 function playbackIdle(){return hidden&&canPrism();}
 function stopPrism(){
   prismSince=null;prismTrack=null;manualPrism=false;
+  body.classList.remove('hue-prism-only');
   if(!prismActive)return;
   prismActive=false;prismCue=null;prismFrame=-Infinity;
   body.classList.remove('hue-prism-active');

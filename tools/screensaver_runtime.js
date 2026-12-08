@@ -17,6 +17,7 @@ function canPrism(){return available()&&audio&&!audio.paused&&!audio.ended;}
 function playbackIdle(){return hidden&&canPrism();}
 function stopPrism(){
   prismSince=null;prismTrack=null;manualPrism=false;
+  body.classList.remove('hue-prism-only');
   if(!prismActive)return;
   prismActive=false;prismCue=null;prismFrame=-Infinity;
   body.classList.remove('hue-prism-active');

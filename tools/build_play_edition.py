@@ -2248,11 +2248,13 @@ def build_play_runtime_js():
         const sv = window.__hueScreensaver;
         if (viewMode === "prism") {{
           window.__mobileMusicView = "cd";
+          document.body.classList.add("hue-prism-only");
           syncMusicViewButtons("prism");
           window.applyResponsiveMusicCamera(false);
           if (sv && typeof sv.startPrism === "function") sv.startPrism({{ keepUI: true }});
           return;
         }}
+        document.body.classList.remove("hue-prism-only");
         // 視角操作不代表播放意圖；也同步原生媒體控制造成的暫停。
         if (window.audioPlayer && window.audioPlayer.paused && window.__huePlayControls) {{
           window.__huePlayControls.setPlayingState(false);
@@ -5052,9 +5054,14 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         const shadowVisible = shadowMesh.visible;
         const shadowOpacity = shadowMesh.material.opacity;
         const clearAlpha = renderer.getClearAlpha();
+        const prismOnly = document.body.classList.contains('hue-prism-only');
+        const albumVisible = (typeof albumRoot !== 'undefined' && albumRoot) ? albumRoot.visible : true;
         try {
           scene.background = null;
-          if (!shadowVisible && camera.position.y > groundGroup.position.y + 4) {
+          if (prismOnly) {
+            if (typeof albumRoot !== 'undefined' && albumRoot) albumRoot.visible = false;
+            shadowMesh.visible = false;
+          } else if (!shadowVisible && camera.position.y > groundGroup.position.y + 4) {
             shadowMesh.visible = true;
             shadowMesh.material.opacity = 0.16 * window.__hueScreensaver.prismOpacity();
           }
@@ -5062,6 +5069,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
           renderSceneWithOpticalFilters();
         } finally {
           scene.background = background;
+          if (typeof albumRoot !== 'undefined' && albumRoot) albumRoot.visible = albumVisible;
           shadowMesh.visible = shadowVisible;
           shadowMesh.material.opacity = shadowOpacity;
           renderer.setClearAlpha(clearAlpha);

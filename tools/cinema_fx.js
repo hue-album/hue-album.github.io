@@ -137,11 +137,12 @@
     }
   });
 
-  // === #3 克制級「立體微視差」（Micro-Parallax Depth） ===
+  // === #3 克制級「立體微視差」（Micro-Parallax Depth）＋ 第 3 視角純背景置中平滑插值 ===
   var targetPx = 0;
   var targetPy = 0;
   var curPx = 0;
   var curPy = 0;
+  var centerBlend = 0;
   var lastRafMs = 0;
   var parallaxActive = false;
 
@@ -165,12 +166,17 @@
     var tx = allowParallax ? targetPx : 0;
     var ty = allowParallax ? targetPy : 0;
 
-    // 電影三軸穩定器級阻尼
+    // 電影三軸穩定器級阻尼 ＋ 純背景特效（hue-prism-only）垂直置中平滑過渡
     var k = 1 - Math.exp(-dt * 4.2);
     curPx += (tx - curPx) * k;
     curPy += (ty - curPy) * k;
     if (Math.abs(curPx) < 0.0005 && tx === 0) curPx = 0;
     if (Math.abs(curPy) < 0.0005 && ty === 0) curPy = 0;
+
+    var targetCenter = (prismOn && document.body.classList.contains('hue-prism-only')) ? 1 : 0;
+    var ck = 1 - Math.exp(-dt / 0.24);
+    centerBlend += (targetCenter - centerBlend) * ck;
+    if (Math.abs(targetCenter - centerBlend) < 0.001) centerBlend = targetCenter;
 
     // 套用 2D 背景（01/02）微視差
     var prism = document.getElementById('huePrismVisual');
@@ -206,10 +212,12 @@
   }
   requestAnimationFrame(tickVisualLoop);
 
-  // 供 3D 背景派發器（03~09）每幀呼叫：在不露白邊的安全餘裕內施加立體前景/背景視差
+  // 供 3D 背景派發器（03~09）每幀呼叫：施加立體視差，並在「純背景特效（hue-prism-only）」時平滑將特效置中
   function apply3DParallax(scene, camera) {
-    if (!scene || !camera || !isDesktopRich()) return;
-    if (Math.abs(curPx) < 0.0005 && Math.abs(curPy) < 0.0005) return;
+    if (!scene || !camera) return;
+    var doParallax = isDesktopRich() && (Math.abs(curPx) >= 0.0005 || Math.abs(curPy) >= 0.0005);
+    var doCenter = centerBlend > 0.001;
+    if (!doParallax && !doCenter) return;
     var m = camera.matrixWorld && camera.matrixWorld.elements;
     if (!m || m.length < 16) return;
     var rx = m[0], ry = m[1], rz = m[2];
@@ -221,7 +229,9 @@
     for (var i = 0; i < children.length; i++) {
       var obj = children[i];
       if (!obj || !obj.visible) continue;
-      if (obj.renderOrder !== -2 && obj.renderOrder !== -1) continue;
+      var isGem = obj.name === 'hue-cut-gem';
+      var isBackdropWall = (obj.renderOrder === -2 || obj.renderOrder === -1);
+      if (!isBackdropWall && !isGem) continue;
       var dx = obj.position.x - camera.position.x;
       var dy = obj.position.y - camera.position.y;
       var dz = obj.position.z - camera.position.z;
@@ -229,10 +239,29 @@
       if (depth < 5) continue;
       var halfH = tanHalf * depth;
       var halfW = halfH * aspect;
-      // renderOrder -2 背景牆上限 1.25%（小於 03 majesty 的 2% 餘裕，絕不露白邊）；-1 前景火花稍大以形成多層景深
-      var mult = obj.renderOrder === -1 ? 0.018 : 0.0125;
-      var ox = -curPx * halfW * mult;
-      var oy = curPy * halfH * (mult * 0.8);
+      var ox = 0;
+      var oy = 0;
+      if (doParallax && isBackdropWall) {
+        // renderOrder -2 背景牆上限 1.25%（小於 03 majesty 的 2% 餘裕，絕不露白邊）；-1 前景火花稍大以形成多層景深
+        var mult = obj.renderOrder === -1 ? 0.018 : 0.0125;
+        ox += -curPx * halfW * mult;
+        oy += curPy * halfH * (mult * 0.8);
+      }
+      if (doCenter) {
+        if (isGem) {
+          // 03 皇上吉祥：3D 水晶皇冠平滑降落至視覺正中央
+          oy += -0.68 * halfH * centerBlend;
+        } else if (obj.name === 'hue-fishtank-wall') {
+          // 04 魚缸：微幅等比放大＋下移置中，確保頂部水面無接縫
+          var fScale = 1 + 0.26 * centerBlend;
+          obj.scale.x *= fScale;
+          obj.scale.y *= fScale;
+          oy += -0.25 * halfH * centerBlend;
+        } else {
+          // 03 散射光暈與 05~09 火焰／重力／光芒／靜態／雙黑洞：平滑下移至視覺正中央
+          oy += -0.44 * halfH * centerBlend;
+        }
+      }
       obj.position.x += rx * ox + ux * oy;
       obj.position.y += ry * ox + uy * oy;
       obj.position.z += rz * ox + uz * oy;
