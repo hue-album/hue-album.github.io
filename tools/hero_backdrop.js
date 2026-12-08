@@ -134,6 +134,7 @@ const HUE_HERO_AUDIO = {
       depthTest: true,
       side: THREE.DoubleSide,
       uniforms: {
+        uPrismOffsetY: { value: 0 },
         uAspect: { value: 1.6 },
         uTime: { value: 0 },
         uStreakPhase: { value: 0 },
@@ -148,9 +149,10 @@ const HUE_HERO_AUDIO = {
         uOpacity: { value: 0 },
       },
       vertexShader: /* glsl */ `
+        uniform float uPrismOffsetY;
         varying vec2 vUv;
         void main() {
-          vUv = uv;
+          vUv = uv + vec2(0.0, uPrismOffsetY);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
@@ -401,6 +403,7 @@ const HUE_HERO_AUDIO = {
     r.slashPhase += dt * (0.52 + 0.65 * s.bite + 1.05 * r.smoothSpark + 0.45 * r.smoothPulse + 0.85 * biteFlash + 0.60 * heroClimax) * motionScale;
 
     const wu = r.wallMat.uniforms;
+    wu.uPrismOffsetY.value = 0;
     wu.uAspect.value = camera.aspect;
     wu.uTime.value = s.reduced ? s.time * 0.30 : s.time;
     wu.uStreakPhase.value = r.streakPhase;

@@ -165,6 +165,7 @@ const HUE_WEIGHT_AUDIO = {
       depthTest: true,
       side: THREE.DoubleSide,
       uniforms: {
+        uPrismOffsetY: { value: 0 },
         uAspect: { value: 1.6 },
         uTime: { value: 0 },
         uFlowPhase: { value: 0 },
@@ -180,9 +181,10 @@ const HUE_WEIGHT_AUDIO = {
         uOpacity: { value: 0 },
       },
       vertexShader: /* glsl */ `
+        uniform float uPrismOffsetY;
         varying vec2 vUv;
         void main() {
-          vUv = uv;
+          vUv = uv + vec2(0.0, uPrismOffsetY);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
@@ -500,6 +502,7 @@ const HUE_WEIGHT_AUDIO = {
     r.haloPhase += dt * (0.68 + 0.42 * r.smoothPulse + 0.55 * framelessGlow) * motionScale;
 
     const wu = r.wallMat.uniforms;
+    wu.uPrismOffsetY.value = 0;
     wu.uAspect.value = camera.aspect;
     wu.uTime.value = s.reduced ? s.time * 0.32 : s.time;
     wu.uFlowPhase.value = r.flowPhase;

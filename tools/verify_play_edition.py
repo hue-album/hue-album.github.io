@@ -1193,8 +1193,8 @@ def main():
         music_play_st = cdp.eval_js("(() => ({ isMusic: document.body.classList.contains('music-mode'), paused: Boolean(window.audioPlayer.paused), currentTime: Number(window.audioPlayer.currentTime), backVisible: getComputedStyle(document.getElementById('btnBackToAlbumHome')).display !== 'none', causticMix: Number(window.__causticFloorUniforms.uFloorCausticMix.value) }))()")
         assert music_play_st["isMusic"] is True and music_play_st["paused"] is False and music_play_st["backVisible"] is True and music_play_st["causticMix"] > 0.5
         assert_reading_halo(cdp, 'desktop_music')
-        # Capture the active player for the white-edge check, even after a slow halo probe.
-        cdp.eval_js("window.__hueScreensaver.activity()")
+        # End any active backdrop before capturing the unobstructed player.
+        cdp.eval_js("window.__hueScreensaver.activity(false)")
         deadline = time.monotonic() + 8
         while cdp.eval_js("document.body.classList.contains('hue-prism-layer')"):
             assert time.monotonic() < deadline, 'Idle backdrop did not finish fading out'
@@ -1415,9 +1415,8 @@ def main():
         pump_frames(cdp, 35)
         mob_cd = cdp.eval_js("(() => ({ isMusic: document.body.classList.contains('music-mode'), camShiftTarget: window.__musicCamShiftTarget, paused: Boolean(window.audioPlayer.paused) }))()")
         assert mob_cd["isMusic"] is True and mob_cd["camShiftTarget"] == 0
-        cdp.eval_js("document.getElementById('btnMusicViewHandle').click()")
         mobile_controls = cdp.eval_js("(() => { const sw=document.getElementById('mobileViewSwitcher'), back=document.getElementById('btnBackToAlbumHome'), top=document.getElementById('btnTopShelfToggle').getBoundingClientRect(), title=document.getElementById('btnPlayerToggleTracks').getBoundingClientRect(); return {icons:sw.querySelectorAll('svg').length, text:sw.textContent.trim(), back:getComputedStyle(back).display!=='none', noOverlap:sw.getBoundingClientRect().top>=top.bottom+4 && title.top>=top.bottom+4}; })()")
-        assert mobile_controls['icons'] == 2 and mobile_controls['text'] == '' and mobile_controls['back'] and mobile_controls['noOverlap'], mobile_controls
+        assert mobile_controls['icons'] == 3 and mobile_controls['text'] == '' and mobile_controls['back'] and mobile_controls['noOverlap'], mobile_controls
         save_shot(cdp, out_dir, "play_mobile_cd.png")
         assert_cd_spinning(cdp, 'MOBILE_MUSIC')
 
@@ -1439,7 +1438,7 @@ def main():
         lrc_res = cdp.eval_js("(() => { const el = document.querySelectorAll('#playerLyricsScroll .ig-lyric-line')[9]; return { active: el.classList.contains('active'), paused: Boolean(window.audioPlayer.paused), currentTime: Number(window.audioPlayer.currentTime) }; })()")
         assert lrc_res["active"] is True and lrc_res["paused"] is False and abs(lrc_res["currentTime"] - expected_l10) <= 1.5
 
-        cdp.eval_js("document.querySelector('#mobileViewSwitcher [data-view=\"pet\"]').click();")
+        cdp.eval_js("document.getElementById('btnMusicViewHandle').click()")
         pump_frames(cdp, 45)
         mob_pet = cdp.eval_js("(() => ({ camShiftTarget: window.__musicCamShiftTarget, mobilePixelRatio: Number(window.hueViewer.renderer.getPixelRatio()) }))()")
         assert mob_pet["camShiftTarget"] == -134 and abs(mob_pet["mobilePixelRatio"] - 1.5) < 0.001

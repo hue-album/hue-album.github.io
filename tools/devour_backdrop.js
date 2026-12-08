@@ -124,6 +124,7 @@ const HUE_DEVOUR_AUDIO = {
       depthTest: true,
       side: THREE.DoubleSide,
       uniforms: {
+        uPrismOffsetY: { value: 0 },
         uAspect: { value: 1.6 },
         uTime: { value: 0 },
         uOrbitPhase: { value: 0 },
@@ -143,9 +144,10 @@ const HUE_DEVOUR_AUDIO = {
         uOpacity: { value: 0 },
       },
       vertexShader: /* glsl */ `
+        uniform float uPrismOffsetY;
         varying vec2 vUv;
         void main() {
-          vUv = uv;
+          vUv = uv + vec2(0.0, uPrismOffsetY);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
@@ -858,6 +860,7 @@ const HUE_DEVOUR_AUDIO = {
     r.cyclePhase += dt * (0.17 + 0.10 * s.merge + 0.10 * r.smoothBass) * motionScale;
 
     const wu = r.wallMat.uniforms;
+    wu.uPrismOffsetY.value = 0;
     wu.uAspect.value = camera.aspect;
     wu.uTime.value = s.reduced ? s.time * 0.30 : s.time;
     wu.uOrbitPhase.value = r.orbitPhase;

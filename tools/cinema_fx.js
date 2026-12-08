@@ -94,6 +94,7 @@
         lastStreakTriggerMs = now;
         streakAmp = Math.min(1, 0.55 + transient * 1.45);
         streakTargetY = (Math.random() - 0.5) * 14;
+      scheduleVisualFrame();
       }
     }
 
@@ -144,25 +145,61 @@
   var curPy = 0;
   var centerBlend = 0;
   var lastRafMs = 0;
+  var visualFrame = null;
   var parallaxActive = false;
+
+  function scheduleVisualFrame() {
+    var classes = document.body.classList;
+    if (document.hidden || classes.contains('gate-locked') || classes.contains('rgb-lightbox-open')) {
+      if (visualFrame !== null) cancelAnimationFrame(visualFrame);
+      visualFrame = null;
+      lastRafMs = 0;
+      return;
+    }
+    if (visualFrame === null && (classes.contains('hue-prism-active') ||
+        centerBlend || curPx || curPy || parallaxActive || streakAmp)) {
+      visualFrame = requestAnimationFrame(tickVisualLoop);
+    }
+  }
 
   window.addEventListener('pointermove', function (e) {
     if (!isDesktopRich() || e.pointerType === 'touch') return;
     var w = Math.max(1, window.innerWidth);
     var h = Math.max(1, window.innerHeight);
-    targetPx = Math.max(-1, Math.min(1, (e.clientX / w - 0.5) * 2));
-    targetPy = Math.max(-1, Math.min(1, (e.clientY / h - 0.5) * 2));
+    var x = Math.max(-1, Math.min(1, (e.clientX / w - 0.5) * 2));
+    var y = Math.max(-1, Math.min(1, (e.clientY / h - 0.5) * 2));
+    if (targetPx === x && targetPy === y) return;
+    targetPx = x;
+    targetPy = y;
+    if (document.body.classList.contains('hue-prism-active')) scheduleVisualFrame();
   }, { passive: true });
 
-  window.addEventListener('blur', function () { targetPx = 0; targetPy = 0; });
-  document.addEventListener('mouseleave', function () { targetPx = 0; targetPy = 0; });
+  function resetParallaxTarget() {
+    targetPx = 0;
+    targetPy = 0;
+    scheduleVisualFrame();
+  }
+
+  window.addEventListener('blur', resetParallaxTarget);
+  document.addEventListener('mouseleave', resetParallaxTarget);
+  document.addEventListener('visibilitychange', scheduleVisualFrame);
+  window.addEventListener('resize', scheduleVisualFrame);
+  if (reduceMQ) {
+    if (reduceMQ.addEventListener) reduceMQ.addEventListener('change', scheduleVisualFrame);
+    else if (reduceMQ.addListener) reduceMQ.addListener(scheduleVisualFrame);
+  }
+  new MutationObserver(scheduleVisualFrame).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
   function tickVisualLoop(nowMs) {
+    visualFrame = null;
     var dt = lastRafMs ? Math.max(0.004, Math.min(0.1, (nowMs - lastRafMs) / 1000)) : 0.016;
     lastRafMs = nowMs;
 
     var prismOn = document.body.classList.contains('hue-prism-active');
     var allowParallax = prismOn && isDesktopRich();
+    var prevPx = curPx;
+    var prevPy = curPy;
+    var prevCenter = centerBlend;
     var tx = allowParallax ? targetPx : 0;
     var ty = allowParallax ? targetPy : 0;
 
@@ -170,8 +207,8 @@
     var k = 1 - Math.exp(-dt * 4.2);
     curPx += (tx - curPx) * k;
     curPy += (ty - curPy) * k;
-    if (Math.abs(curPx) < 0.0005 && tx === 0) curPx = 0;
-    if (Math.abs(curPy) < 0.0005 && ty === 0) curPy = 0;
+    if (Math.abs(curPx - tx) < 0.0005) curPx = tx;
+    if (Math.abs(curPy - ty) < 0.0005) curPy = ty;
 
     var targetCenter = (prismOn && document.body.classList.contains('hue-prism-only')) ? 1 : 0;
     var ck = 1 - Math.exp(-dt / 0.24);
@@ -208,9 +245,15 @@
       streakEl.style.opacity = '0';
     }
 
-    requestAnimationFrame(tickVisualLoop);
+    if ((curPx !== prevPx || curPy !== prevPy || centerBlend !== prevCenter) &&
+        (prismOn || document.body.classList.contains('hue-prism-layer')) &&
+        typeof window.__wakeHue3D === 'function') window.__wakeHue3D(120);
+    if (curPx !== tx || curPy !== ty || centerBlend !== targetCenter || (prismOn && streakAmp > 0.002)) {
+      scheduleVisualFrame();
+    } else {
+      lastRafMs = 0;
+    }
   }
-  requestAnimationFrame(tickVisualLoop);
 
   // 供 3D 背景派發器（03~09）每幀呼叫：施加立體視差，並在「純背景特效（hue-prism-only）」時平滑將特效置中
   function apply3DParallax(scene, camera) {
@@ -257,8 +300,12 @@
           obj.scale.x *= fScale;
           obj.scale.y *= fScale;
           oy += -0.25 * halfH * centerBlend;
+        } else if (obj.material && obj.material.uniforms && obj.material.uniforms.uPrismOffsetY) {
+          // Move the procedural pattern within its full-screen plane.
+          // The crown's halo follows the same offset as its hanging gem.
+          var offset = obj.name === 'hue-gem-scatter' ? 0.68 : 0.44;
+          obj.material.uniforms.uPrismOffsetY.value = offset * halfH * centerBlend / obj.scale.y;
         } else {
-          // 03 散射光暈與 05~09 火焰／重力／光芒／靜態／雙黑洞：平滑下移至視覺正中央
           oy += -0.44 * halfH * centerBlend;
         }
       }
@@ -276,6 +323,7 @@
       if (isReduced()) return;
       streakAmp = Math.max(0.2, Math.min(1, Number(amp) || 0.75));
       streakTargetY = (Math.random() - 0.5) * 14;
+      scheduleVisualFrame();
     },
     getState: function () {
       return {

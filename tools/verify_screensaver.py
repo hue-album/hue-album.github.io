@@ -14,6 +14,8 @@ def main():
     p.add_argument('--iris-only', action='store_true', help='Run the track 02 mobile backdrop checks')
     p.add_argument('--more-only', action='store_true', help='Run the track 01 backdrop checks on desktop and mobile')
     p.add_argument('--majesty-only', action='store_true', help='Run the track 03 desktop and mobile backdrop checks')
+    p.add_argument('--prism-framing-only', action='store_true', help='Check manual 3D backdrop viewport coverage')
+    p.add_argument('--prism-interaction-only', action='store_true', help='Check playback preservation and automatic backdrop dismissal')
     args = p.parse_args()
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -363,11 +365,114 @@ def main():
             assert abs(reaction[10] - 1.0) < 0.02, ('gem scale distorted', reaction[10])
             print('[MAJESTY_AUDIO_RESPONSE]', reaction, flush=True)
         print('[PRISM_PROFILE_PASSED]', label, layer, flush=True)
+    def verify_prism_framing():
+        tracks = [(3, 'hue-gem-scatter', 74), (6, 'hue-weight-wall', 70),
+                  (7, 'hue-hero-wall', 80), (9, 'hue-devour-wall', 76)]
+        for label, width, height, mobile in [('desktop', 1440, 900, False),
+                                              ('mobile', 390, 844, True),
+                                              ('narrow', 320, 740, True)]:
+            c.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': height,
+                   'deviceScaleFactor': 2 if mobile else 1, 'mobile': mobile})
+            c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html'})
+            v.wait_gate_interactive(c)
+            v.wait_ready(c)
+            v.type_gate_chars(c, 'RGB')
+            v.wait_gate_hidden(c)
+            c.eval_js("document.getElementById('btnEnterMusicPlayer').click();")
+            for track, name, at in tracks:
+                c.eval_js(f"setMobileMusicView('cd'); loadTrack({track - 1}, true);")
+                deadline = time.monotonic() + 12
+                while not c.eval_js(f"!audioPlayer.paused && audioPlayer.duration > {at} && audioPlayer.readyState >= 1"):
+                    assert time.monotonic() < deadline, (label, track, 'audio not ready')
+                    time.sleep(.1)
+                c.eval_js(f"window.__huePlayControls.seekToTime({at}); setMobileMusicView('prism');")
+                probe = """(() => {
+                    const { scene, camera } = hueViewer;
+                    if (window.__hueScreensaver.prismOpacity() < .98) return null;
+                    const wall = scene.getObjectByName(WALL_NAME);
+                    const offset = wall?.material?.uniforms?.uPrismOffsetY?.value;
+                    if (!wall?.visible || !(offset > .15)) return null;
+                    wall.updateMatrixWorld(true);
+                    const ys = [-.5, .5].map(y => new THREE.Vector3(0, y, 0).applyMatrix4(wall.matrixWorld).project(camera).y);
+                    const crown = scene.getObjectByName('hue-cut-gem-body');
+                    if (WALL_NAME !== 'hue-gem-scatter' || !crown) return {ys, offset};
+                    const body = crown.geometry.attributes.position;
+                    let crownTop = -Infinity;
+                    const vertex = new THREE.Vector3();
+                    crown.updateWorldMatrix(true, false);
+                    for (let i = 0; i < body.count; i++) {
+                        vertex.fromBufferAttribute(body, i).applyMatrix4(crown.matrixWorld).project(camera);
+                        crownTop = Math.max(crownTop, vertex.y);
+                    }
+                    return {ys, offset, crownTop};
+                })()""".replace('WALL_NAME', json.dumps(name))
+                deadline = time.monotonic() + 12
+                result = c.eval_js(probe)
+                while result is None:
+                    assert time.monotonic() < deadline, (label, track, 'no visible centered wall', state())
+                    time.sleep(.1)
+                    result = c.eval_js(probe)
+                assert result['ys'][0] < -1 and result['ys'][1] > 1, (label, track, result)
+                assert result.get('crownTop', 0) < .94, (label, track, result)
+                assert c.eval_js("document.body.classList.contains('hue-prism-only') && !audioPlayer.paused")
+                v.save_shot(c, str(out), f'{label}_{track:02d}_prism.png')
+                print('[PRISM_FRAMING]', label, track, result, flush=True)
+            assert not [e for e in c.events if e.get('method') == 'Runtime.exceptionThrown'], c.events
+        print('[PRISM_FRAMING_ALL_PASSED]', flush=True)
+
     try:
         c = v.CDPClient(v.wait_for_cdp(cp))
         c.call('Page.enable')
         c.call('Runtime.enable')
         c.call('Page.addScriptToEvaluateOnNewDocument', {'source': render_scale_preload() + "\ntry{localStorage.removeItem('hue_play_unlocked_v1')}catch(e){}"})
+        if args.prism_interaction_only:
+            for mobile in (False, True):
+                width, height = (390, 844) if mobile else (1440, 900)
+                c.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': height, 'deviceScaleFactor': 1, 'mobile': mobile})
+                c.call('Emulation.setTouchEmulationEnabled', {'enabled': mobile})
+                c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html'})
+                c.call('Page.bringToFront')
+                v.wait_gate_interactive(c)
+                v.wait_ready(c)
+                v.type_gate_chars(c, 'RGB')
+                v.wait_gate_hidden(c)
+                c.eval_js("document.getElementById('btnEnterMusicPlayer').click(); loadTrack(5,true)")
+                deadline = time.monotonic() + 12
+                while not c.eval_js('!audioPlayer.paused && audioPlayer.currentTime > .2'):
+                    assert time.monotonic() < deadline, 'Track 06 did not start'
+                    time.sleep(.15)
+                c.eval_js("__huePlayControls.setPlayingState(false)")
+                initial = c.eval_js('audioPlayer.currentTime')
+                c.eval_js("document.getElementById('btnMusicViewHandle').click()")
+                c.eval_js("document.getElementById('btnMusicViewHandle').click()" if mobile else
+                          """document.querySelector('#mobileViewSwitcher [data-view=prism]').click()""")
+                time.sleep(.7)
+                manual = c.eval_js("audioPlayer.paused && document.body.classList.contains('hue-prism-only')")
+                assert manual and abs(c.eval_js('audioPlayer.currentTime') - initial) < .05, (mobile, state())
+                time.sleep(CONTROLS_IDLE_MS / 1000 + .3)
+                assert not state()['controlsHidden'] and state()['prismActive'], (mobile, state())
+                assert c.eval_js("getComputedStyle(document.getElementById('btnPlayerPlayPause')).visibility === 'visible'")
+                c.eval_js("setMobileMusicView('cd'); __huePlayControls.setPlayingState(true); __hueScreensaver.activity(false)")
+                deadline = time.monotonic() + 23
+                while not state()['prismActive']:
+                    assert time.monotonic() < deadline, (mobile, state())
+                    time.sleep(.2)
+                x, y = width * .55, height * .36
+                if mobile:
+                    c.call('Input.dispatchTouchEvent', {'type':'touchStart', 'touchPoints':[{'x':x, 'y':y}]})
+                    c.call('Input.dispatchTouchEvent', {'type':'touchEnd', 'touchPoints':[]})
+                else:
+                    c.call('Input.dispatchMouseEvent', {'type':'mouseMoved', 'x':x, 'y':y})
+                    assert state()['prismActive'], state()
+                    for event in ('mousePressed', 'mouseReleased'):
+                        c.call('Input.dispatchMouseEvent', {'type':event, 'button':'left', 'x':x, 'y':y, 'clickCount':1})
+                assert not state()['prismActive'] and not state()['controlsHidden'], (mobile, state())
+                assert c.eval_js("!audioPlayer.paused && document.body.classList.contains('hue-prism-layer')"), (mobile, state())
+                print('[PRISM_INTERACTION_PASSED]', 'mobile' if mobile else 'desktop', flush=True)
+            return
+        if args.prism_framing_only:
+            verify_prism_framing()
+            return
         for label, mobile, reduced in [('desktop', False, False), ('mobile', True, False), ('mobile-pet', True, False), ('reduced', False, True)]:
             if (args.more_only or args.majesty_only) and label not in ('desktop', 'mobile'):
                 continue

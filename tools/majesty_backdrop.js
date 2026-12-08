@@ -705,6 +705,7 @@ const HUE_MAJESTY_AUDIO = {
       side: THREE.DoubleSide,
       blending: THREE.NormalBlending,
       uniforms: {
+        uPrismOffsetY: { value: 0 },
         uGemUv: { value: new THREE.Vector2(0.84, 0.80) },
         uAspect: { value: 1.6 },
         uTime: { value: 0 },
@@ -720,9 +721,10 @@ const HUE_MAJESTY_AUDIO = {
         uOpacity: { value: 0 },
       },
       vertexShader: /* glsl */ `
+        uniform float uPrismOffsetY;
         varying vec2 vUv;
         void main() {
-          vUv = uv;
+          vUv = uv + vec2(0.0, uPrismOffsetY);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
@@ -1286,6 +1288,7 @@ const HUE_MAJESTY_AUDIO = {
     r.scatterMesh.scale.set(wallHalfW * 2.04, wallHalfH * 2.04, 1);
 
     const wu = r.scatterMat.uniforms;
+    wu.uPrismOffsetY.value = 0;
     wu.uGemUv.value.set(gemUvX, gemUvY);
     wu.uAspect.value = camera.aspect;
     wu.uTime.value = s.time;

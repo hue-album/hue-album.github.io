@@ -74,7 +74,7 @@ function tickPrism(now,bass,mobile){
   if(!prismActive){clearTimeout(prismFadeTimer);prismActive=true;body.classList.add('hue-prism-layer','hue-prism-active');}
 }
 function reconcile(){attachAudio();if(!available()){clearTimeout(timer);timer=null;setHidden(false);if(!prismActive)stopPrism();stop(!prismActive);return;}if(!prismActive&&!canPrism())stopPrism();if(!playbackIdle())stop(false);}
-function arm(){clearTimeout(timer);timer=null;if(!available()||hidden)return;timer=setTimeout(()=>{timer=null;if(!available()||down)return;if(performance.now()-lastActivity<IDLE-5){arm();return;}setHidden(true);reconcile();},Math.max(0,IDLE-(performance.now()-lastActivity)));}
+function arm(){clearTimeout(timer);timer=null;if(manualPrism||!available()||hidden)return;timer=setTimeout(()=>{timer=null;if(!available()||down)return;if(performance.now()-lastActivity<IDLE-5){arm();return;}setHidden(true);reconcile();},Math.max(0,IDLE-(performance.now()-lastActivity)));}
 function activity(keep=prismActive){lastActivity=performance.now();setHidden(false);if(!keep)stopPrism();stop(!keep);attachAudio();arm();}
 function consume(e){if(e.cancelable)e.preventDefault();e.stopImmediatePropagation();}
 function input(e){
@@ -87,7 +87,8 @@ function input(e){
   if(trusted&&type==='keyup'&&eatKey===key){eatKey=null;activity();consume(e);return;}
   if(type==='keydown'&&(/^Arrow(Left|Right|Up|Down)$/.test(e.key)||e.code==='KeyE')&&!e.ctrlKey&&!e.metaKey&&!e.altKey){activity();return;}
   if(prismActive&&/^(pointermove|mousemove|touchmove|wheel|focusin)$/.test(type)){if(type==='wheel')consume(e);return;}
-  if(prismActive&&!(e.target&&e.target.closest&&e.target.closest(selector))&&/^(pointerdown|pointerup|pointercancel|touchstart|touchend|touchcancel|click)$/.test(type)){
+  const blankPrismInput=prismActive&&!(e.target&&e.target.closest&&e.target.closest(selector));
+  if(blankPrismInput&&manualPrism&&/^(pointerdown|pointerup|pointercancel|touchstart|touchend|touchcancel|click)$/.test(type)){
     if(/^(pointerdown|touchstart)$/.test(type)){down=true;stop(false);}else{down=false;activity();}
     return;
   }
@@ -100,7 +101,8 @@ function input(e){
   const wasHidden=hidden;
   if(/^(pointerdown|touchstart)$/.test(type)){down=true;skipClickUntil=0;}
   if(trusted&&eating&&type==='touchstart'){consume(e);return;}
-  activity();
+  const dismissAutoPrism=blankPrismInput&&!manualPrism&&/^(pointerdown|touchstart|click)$/.test(type);
+  activity(dismissAutoPrism ? false : prismActive);
   if(wasHidden&&trusted){
     if(/^(pointerdown|touchstart)$/.test(type)){eating=true;consume(e);}
     else if(type==='wheel'){wheelUntil=performance.now()+200;consume(e);}
@@ -141,14 +143,15 @@ function tick(now,bass){
 function startPrism(opts){
   attachAudio();
   if(!audio||body.classList.contains('gate-locked'))return;
-  if(!(window.__hueCurrentTrack&&window.__hueCurrentTrack.num)&&window.loadTrack)window.loadTrack(0,true);
+  const keepUI=!!(opts&&opts.keepUI);
+  if(!(window.__hueCurrentTrack&&window.__hueCurrentTrack.num)&&window.loadTrack)window.loadTrack(0,!keepUI);
   const tr=window.__hueCurrentTrack&&window.__hueCurrentTrack.num;
   if(!(window.__hueBackdropDraw&&window.__hueBackdropDraw(tr)))return;
-  if(audio.paused){if(window.__huePlayControls&&typeof window.__huePlayControls.setPlayingState==='function')window.__huePlayControls.setPlayingState(true);else audio.play().catch(()=>{});}
-  pausedSince=performance.now()/1000+1.5;prismTrack=tr;prismFrame=-Infinity;manualPrism=!!(opts&&opts.keepUI);
+  if(!keepUI&&audio.paused){if(window.__huePlayControls&&typeof window.__huePlayControls.setPlayingState==='function')window.__huePlayControls.setPlayingState(true);else audio.play().catch(()=>{});}
+  pausedSince=performance.now()/1000+1.5;prismTrack=tr;prismFrame=-Infinity;manualPrism=keepUI;
   sizePrism(!!window.__isHueMobileDevice||innerWidth<768);
   clearTimeout(prismFadeTimer);prismActive=true;body.classList.add('hue-prism-layer','hue-prism-active');
-  if(opts&&opts.keepUI){lastActivity=performance.now();setHidden(false);arm();}else{setHidden(true);}
+  if(keepUI){lastActivity=performance.now();setHidden(false);arm();}else{setHidden(true);}
   if(window.__wakeHue3D)window.__wakeHue3D(1000);
 }
 window.__hueScreensaver={activity,tick,startPrism,stopPrism,prismOpacity:()=>Number(getComputedStyle(prism).opacity),wakeKey:e=>{if(hidden||eatKey!==null||(prismActive&&(e.key==='Escape'||e.key==='Esc')))input(e);},getState:()=>({idleMs:IDLE,idleFor:performance.now()-lastActivity,controlsHidden:hidden,active,progress,stage,prismActive,prismTrack,prismCue,reducedMotion:reduce.matches,pose:pose?{...pose}:null})};
