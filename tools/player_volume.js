@@ -18,22 +18,24 @@
   const style = document.createElement('style');
   style.textContent = `
     #hueVolumeControl {--volume-height:136px;--volume-target:44px;
-      --volume-slider-height:calc(var(--volume-height) - 36px);--volume-level:0.7;--volume-color:#e40012}
+      --volume-slider-height:var(--volume-height);--volume-level:0.7;--volume-color:#e40012}
     @supports (height:clamp(1px,2vh,3px)) {
       #hueVolumeControl {--volume-height:clamp(112px,24vh,164px)}
     }
     #btnPlayerVolume[aria-expanded=true] {color:#0f172a}
-    .hue-volume-glass {transition:height .28s cubic-bezier(.22,1,.36,1)}
+    .hue-volume-glass {transition:height .28s cubic-bezier(.22,1,.36,1);overflow:hidden}
     #hueVolumeControl.is-open .hue-volume-glass {height:var(--volume-height)}
-    #hueVolumePanel {position:absolute;right:-4px;bottom:22px;width:var(--volume-target);height:var(--volume-slider-height);
+    #hueVolumePanel {position:absolute;right:-4px;bottom:0;width:var(--volume-target);height:var(--volume-slider-height);
+      z-index:2;cursor:ns-resize;touch-action:none;
       animation:hueVolumeHitArea .28s cubic-bezier(.22,1,.36,1) both}
     #hueVolumePanel[hidden],#hueVolumeControl svg [hidden] {display:none}
-    .hue-volume-fill {position:absolute;top:auto;right:0;bottom:0;left:0;height:calc(35px + (100% - 35px) * var(--volume-level));
-      color:var(--volume-color);background:linear-gradient(180deg,#ffffff40,transparent 65%),currentColor;
-      opacity:0;transition:height .13s ease-out,color .35s ease,opacity .16s ease}
+    .hue-volume-fill {position:absolute;top:auto;right:0;bottom:0;left:0;height:calc(100% * var(--volume-level));
+      color:var(--volume-color);background:linear-gradient(180deg,rgba(255,255,255,0.34),transparent 58%),currentColor;
+      box-shadow:inset 0 1px 0 rgba(255,255,255,0.85);
+      opacity:0;transition:height .08s ease-out,color .35s ease,opacity .16s ease}
     #hueVolumeControl.is-open:not([data-empty]) .hue-volume-fill {opacity:.42}
     #playerVolumeSlider {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-90deg);
-      width:var(--volume-slider-height);height:var(--volume-target);margin:0;opacity:0;cursor:ns-resize;touch-action:none;direction:ltr}
+      width:var(--volume-slider-height);height:var(--volume-target);margin:0;opacity:0;pointer-events:none;direction:ltr}
     #hueVolumeControl:focus-within .hue-volume-glass {outline:2px solid #64748b;outline-offset:2px}
     @keyframes hueVolumeHitArea {from {clip-path:inset(100% 0 0)} to {clip-path:inset(0)}}
     @media (prefers-reduced-motion:reduce) {
@@ -95,13 +97,62 @@
   }
   // 預設音量設為 70%
   applyVolume();
+  const glass = control.querySelector('.hue-volume-glass');
+  function setVolumeFromClientY(clientY) {
+    const rect = (glass && glass.getBoundingClientRect().height > 40 ? glass : panel).getBoundingClientRect();
+    if (!rect || rect.height <= 0) return;
+    const ratio = Math.max(0, Math.min(1, (rect.bottom - clientY) / rect.height));
+    const percent = Math.round(ratio * 100);
+    if (Number(slider.value) !== percent) {
+      slider.value = String(percent);
+      applyVolume();
+    }
+    armAutoClose();
+  }
+  let dragPointerId = null;
+  let dragStartY = 0;
+  let dragMoved = false;
+  let startedOnButton = false;
+  panel.addEventListener('pointerdown', e => {
+    if (e.button && e.button !== 0) return;
+    e.preventDefault();
+    dragPointerId = e.pointerId;
+    dragStartY = e.clientY;
+    dragMoved = false;
+    const btnRect = button.getBoundingClientRect();
+    startedOnButton = (e.clientY >= btnRect.top && e.clientY <= btnRect.bottom);
+    try { panel.setPointerCapture(e.pointerId); } catch (err) {}
+    if (!startedOnButton) {
+      setVolumeFromClientY(e.clientY);
+    }
+    armAutoClose();
+  });
+  panel.addEventListener('pointermove', e => {
+    if (dragPointerId !== e.pointerId) return;
+    if (!dragMoved && Math.abs(e.clientY - dragStartY) >= 4) dragMoved = true;
+    if (dragMoved || !startedOnButton) {
+      setVolumeFromClientY(e.clientY);
+    }
+  });
+  function endDrag(e) {
+    if (dragPointerId !== e.pointerId) return;
+    dragPointerId = null;
+    try { panel.releasePointerCapture(e.pointerId); } catch (err) {}
+    if (startedOnButton && !dragMoved) {
+      slider.value = slider.value === '0' ? String(lastAudiblePercent) : '0';
+      applyVolume();
+    }
+    armAutoClose();
+  }
+  panel.addEventListener('pointerup', endDrag);
+  panel.addEventListener('pointercancel', endDrag);
   button.addEventListener('click', () => {
     if (panel.hidden) {
       setOpen(true);
       if (typeof window.__setMusicViewShelfOpen === 'function') window.__setMusicViewShelfOpen(false);
       slider.focus({preventScroll:true});
     } else {
-      slider.value = slider.value === '0' ? lastAudiblePercent : 0;
+      slider.value = slider.value === '0' ? String(lastAudiblePercent) : '0';
       applyVolume();
       armAutoClose();
     }

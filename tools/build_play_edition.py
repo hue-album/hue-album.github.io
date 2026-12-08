@@ -5115,11 +5115,36 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     )
     guide_name = "play-ui-" + hashlib.sha256(guide_js.encode("utf-8")).hexdigest()[:12] + ".js"
     os.makedirs(assets_dir, exist_ok=True)
+    # 建置時自動清理舊版 play-ui-*.js，僅保留最新一份，避免倉庫與部署累積歷史垃圾檔
+    for old_ui in Path(assets_dir).glob("play-ui-*.js"):
+        if old_ui.name != guide_name:
+            try:
+                old_ui.unlink()
+            except OSError:
+                pass
     with open(os.path.join(assets_dir, guide_name), "w", encoding="utf-8", newline="\n") as f:
         f.write(guide_js)
     guide_url = os.path.relpath(os.path.join(assets_dir, guide_name), os.path.dirname(out_html)).replace(os.sep, "/")
     guide_css = open(os.path.join(TOOLS_DIR, "onboarding.css"), encoding="utf-8").read()
-    pwa_head = '<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="assets/icon-512.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="theme-color" content="#ffffff">'
+    pwa_head = (
+        '<meta name="description" content="hue《RGB》3D 實體專輯互動播放器">'
+        '<meta property="og:type" content="website">'
+        '<meta property="og:url" content="https://hue-album.github.io/">'
+        '<meta property="og:title" content="hue · RGB">'
+        '<meta property="og:description" content="hue《RGB》3D 實體專輯互動播放器">'
+        '<meta property="og:image" content="https://hue-album.github.io/assets/og-cover.jpg">'
+        '<meta property="og:image:width" content="1200">'
+        '<meta property="og:image:height" content="630">'
+        '<meta name="twitter:card" content="summary_large_image">'
+        '<meta name="twitter:title" content="hue · RGB">'
+        '<meta name="twitter:description" content="hue《RGB》3D 實體專輯互動播放器">'
+        '<meta name="twitter:image" content="https://hue-album.github.io/assets/og-cover.jpg">'
+        '<link rel="manifest" href="manifest.json">'
+        '<link rel="apple-touch-icon" href="assets/icon-512.png">'
+        '<meta name="apple-mobile-web-app-capable" content="yes">'
+        '<meta name="apple-mobile-web-app-status-bar-style" content="default">'
+        '<meta name="theme-color" content="#ffffff">'
+    )
     html = html.replace("</head>", pwa_head + '\n<style id="hueGuideStyles">' + guide_css + '</style>\n<script defer src="' + guide_url + '"></script>\n</head>', 1)
 
     # 掃描完整生成頁產出精簡靜態 Tailwind 3.4.17 CSS，並轉換新版空格 rgb() 語法以相容 Chromium 63（2019 Tizen 5.0 電視）

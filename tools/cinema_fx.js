@@ -258,4 +258,180 @@
       };
     }
   };
+
+  // === 極簡專輯製作團隊名單（曲目列表底端低調觸發，毛玻璃展品卡片呈現） ===
+  var creditsStyle = document.createElement('style');
+  creditsStyle.id = 'hueCreditsStyles';
+  creditsStyle.textContent = [
+    '#hueCreditsFooter{margin-top:6px;padding-top:6px;border-top:1px solid rgba(15,23,42,0.08);}',
+    '#btnHueCreditsTrigger{width:100%;display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border:0;border-radius:10px;background:transparent;color:#64748b;font-size:11px;font-weight:500;letter-spacing:0.12em;cursor:pointer;transition:background-color .2s ease,color .2s ease;}',
+    '#btnHueCreditsTrigger:hover{background:rgba(15,23,42,0.05);color:#0f172a;}',
+    '#btnHueCreditsTrigger .hue-cr-dots{display:inline-flex;align-items:center;gap:4px;}',
+    '#btnHueCreditsTrigger .hue-cr-dots i{display:block;width:4px;height:4px;border-radius:50%;}',
+    '#hueCreditsOverlay{position:fixed;top:0;right:0;bottom:0;left:0;z-index:120;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,0.22);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .28s cubic-bezier(.22,1,.36,1),visibility .28s ease;}',
+    '#hueCreditsOverlay.is-open{opacity:1;visibility:visible;pointer-events:auto;}',
+    '#hueCreditsCard{position:relative;width:100%;max-width:460px;max-height:82vh;display:flex;flex-direction:column;border-radius:20px;background:rgba(255,255,255,0.94);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border:1px solid rgba(15,23,42,0.08);box-shadow:0 24px 60px -16px rgba(15,23,42,0.22),inset 0 1px 0 rgba(255,255,255,0.9);color:#0f172a;transform:translateY(10px) scale(0.98);transition:transform .32s cubic-bezier(.22,1,.36,1);overflow:hidden;}',
+    '#hueCreditsOverlay.is-open #hueCreditsCard{transform:translateY(0) scale(1);}',
+    '#hueCreditsHeader{display:flex;align-items:flex-start;justify-content:space-between;padding:22px 24px 14px 24px;border-bottom:1px solid rgba(15,23,42,0.07);flex-shrink:0;}',
+    '#hueCreditsTitle{font-size:15px;font-weight:600;letter-spacing:0.06em;color:#0f172a;line-height:1.35;}',
+    '#hueCreditsSub{margin-top:3px;font-size:11px;letter-spacing:0.16em;color:#64748b;text-transform:uppercase;}',
+    '#btnHueCreditsClose{width:32px;height:32px;margin:-4px -6px 0 12px;border:0;border-radius:9999px;background:transparent;color:#64748b;font-size:20px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background-color .18s ease,color .18s ease;}',
+    '#btnHueCreditsClose:hover{background:rgba(15,23,42,0.06);color:#0f172a;}',
+    '#hueCreditsBody{padding:16px 24px 24px 24px;overflow-y:auto;-webkit-overflow-scrolling:touch;scrollbar-width:thin;}',
+    '.hue-cr-row{padding:9px 0;border-bottom:1px solid rgba(15,23,42,0.05);}',
+    '.hue-cr-row:last-child{border-bottom:0;padding-bottom:2px;}',
+    '.hue-cr-role{font-size:11px;letter-spacing:0.06em;color:#64748b;margin-bottom:3px;line-height:1.45;}',
+    '.hue-cr-names{font-size:13px;font-weight:500;color:#0f172a;line-height:1.65;}',
+    '.hue-cr-names .hue-cr-note{font-weight:400;color:#475569;font-size:12px;}',
+    '#hueCreditsRgbBar{display:flex;justify-content:center;gap:8px;padding:12px 0 4px 0;}',
+    '#hueCreditsRgbBar i{display:block;width:5px;height:5px;border-radius:50%;}'
+  ].join('');
+  document.head.appendChild(creditsStyle);
+
+  var CREDITS_ITEMS = [
+    ['製作人 Producer', ['知更 John Stoniae']],
+    ['詞、曲 Lyrics & Music', ['知更 John Stoniae']],
+    ['編曲 Arrangement', ['hue']],
+    ['主唱、電吉他 Lead Vocals, Electric Guitar', ['知更 John Stoniae']],
+    ['爵士鼓 Drums', ['孫仲熙 Jhong Si Sun']],
+    ['貝斯 Bass', [
+      '黃建瑋 Jian-Wei Huang (Tracks 01, 03, 06, 08)',
+      '蝦蛄 Syagu (Tracks 02, 04, 05, 07, 09)'
+    ]],
+    ['和聲 Backing Vocals', [
+      '知更 John Stoniae (Tracks 03, 04, 07, 08, 09)',
+      '孫仲熙 Jhong Si Sun (Tracks 03, 04, 07, 08)',
+      '黃建瑋 Jian-Wei Huang (Tracks 03, 04, 07, 08)',
+      'David Liu (Track 08)'
+    ]],
+    ['錄音工程師 Recording Engineers', ['知更 John Stoniae、陳硬核 Hardcore Chen']],
+    ['錄音助理 Assistant Recording Engineer', ['吳境倫 Jin Wu']],
+    ['錄音室 Recording Studios', [
+      'Lights Up Studio',
+      '玉成戲院錄音室 YuChen Recording Studio',
+      '翠湖春錄音室 Jade Lake Spring Recording Studio'
+    ]],
+    ['混音工程師 Mixing Engineer', ['知更 John Stoniae']],
+    ['混音室 Mixing Studio', ['翠湖春錄音室 Jade Lake Spring Recording Studio']],
+    ['母帶後期處理工程師 Mastering Engineer', ['陳陸泰 LuTai Chen (A-Tai)']],
+    ['母帶後期處理錄音室 Mastering Studio', ['原艾母帶工程（東京）Mugwort Mastering (Tokyo)']],
+    ['器材支援 Equipment Support', ['錢煒安 Zen Chien @112F Recording Studio']],
+    ['專輯設計 Album Design', ['知更 John Stoniae', '姆貓 Cape Lee']]
+  ];
+
+  var creditsOverlay = document.createElement('div');
+  creditsOverlay.id = 'hueCreditsOverlay';
+  creditsOverlay.setAttribute('role', 'dialog');
+  creditsOverlay.setAttribute('aria-modal', 'true');
+  creditsOverlay.setAttribute('aria-labelledby', 'hueCreditsTitle');
+  creditsOverlay.setAttribute('aria-hidden', 'true');
+
+  var creditsCard = document.createElement('div');
+  creditsCard.id = 'hueCreditsCard';
+
+  var creditsHeader = document.createElement('div');
+  creditsHeader.id = 'hueCreditsHeader';
+  var titleWrap = document.createElement('div');
+  var titleEl = document.createElement('div');
+  titleEl.id = 'hueCreditsTitle';
+  titleEl.textContent = 'hue《RGB》專輯製作團隊';
+  var subEl = document.createElement('div');
+  subEl.id = 'hueCreditsSub';
+  subEl.textContent = 'Album Credits';
+  titleWrap.appendChild(titleEl);
+  titleWrap.appendChild(subEl);
+
+  var closeBtn = document.createElement('button');
+  closeBtn.id = 'btnHueCreditsClose';
+  closeBtn.type = 'button';
+  closeBtn.setAttribute('aria-label', '關閉製作團隊名單');
+  closeBtn.textContent = '×';
+
+  creditsHeader.appendChild(titleWrap);
+  creditsHeader.appendChild(closeBtn);
+
+  var creditsBody = document.createElement('div');
+  creditsBody.id = 'hueCreditsBody';
+  for (var ci = 0; ci < CREDITS_ITEMS.length; ci++) {
+    var row = document.createElement('div');
+    row.className = 'hue-cr-row';
+    var roleEl = document.createElement('div');
+    roleEl.className = 'hue-cr-role';
+    roleEl.textContent = CREDITS_ITEMS[ci][0];
+    var namesEl = document.createElement('div');
+    namesEl.className = 'hue-cr-names';
+    var lines = CREDITS_ITEMS[ci][1];
+    for (var li = 0; li < lines.length; li++) {
+      var lineDiv = document.createElement('div');
+      lineDiv.textContent = lines[li];
+      namesEl.appendChild(lineDiv);
+    }
+    row.appendChild(roleEl);
+    row.appendChild(namesEl);
+    creditsBody.appendChild(row);
+  }
+  var rgbBar = document.createElement('div');
+  rgbBar.id = 'hueCreditsRgbBar';
+  rgbBar.innerHTML = '<i style="background:#e40012"></i><i style="background:#009e49"></i><i style="background:#0047ab"></i>';
+  creditsBody.appendChild(rgbBar);
+
+  creditsCard.appendChild(creditsHeader);
+  creditsCard.appendChild(creditsBody);
+  creditsOverlay.appendChild(creditsCard);
+  document.body.appendChild(creditsOverlay);
+
+  function setCreditsOpen(open) {
+    creditsOverlay.classList.toggle('is-open', !!open);
+    creditsOverlay.setAttribute('aria-hidden', open ? 'false' : 'true');
+    if (open) {
+      creditsBody.scrollTop = 0;
+      var drawer = document.getElementById('playerTrackListDrawer');
+      if (drawer) drawer.classList.add('hidden');
+      closeBtn.focus();
+    }
+  }
+
+  closeBtn.addEventListener('click', function () { setCreditsOpen(false); });
+  creditsOverlay.addEventListener('click', function (e) {
+    if (e.target === creditsOverlay) setCreditsOpen(false);
+  });
+  window.addEventListener('keydown', function (e) {
+    if ((e.key === 'Escape' || e.key === 'Esc') && creditsOverlay.classList.contains('is-open')) {
+      e.preventDefault();
+      setCreditsOpen(false);
+    }
+  });
+
+  function ensureCreditsTrigger() {
+    var drawer = document.getElementById('playerTrackListDrawer');
+    if (!drawer) return;
+    var footer = document.getElementById('hueCreditsFooter');
+    if (!footer) {
+      footer = document.createElement('div');
+      footer.id = 'hueCreditsFooter';
+      var btn = document.createElement('button');
+      btn.id = 'btnHueCreditsTrigger';
+      btn.type = 'button';
+      btn.innerHTML = '<span>ALBUM CREDITS</span><span class="hue-cr-dots" aria-hidden="true"><i style="background:#e40012"></i><i style="background:#009e49"></i><i style="background:#0047ab"></i></span>';
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        setCreditsOpen(true);
+      });
+      footer.appendChild(btn);
+    }
+    if (drawer.lastElementChild !== footer) {
+      drawer.appendChild(footer);
+    }
+  }
+
+  var drawerEl = document.getElementById('playerTrackListDrawer');
+  if (drawerEl) {
+    ensureCreditsTrigger();
+    if (typeof MutationObserver === 'function') {
+      new MutationObserver(function () {
+        ensureCreditsTrigger();
+      }).observe(drawerEl, { childList: true });
+    }
+  }
+  window.__hueOpenCredits = function () { setCreditsOpen(true); };
 })();

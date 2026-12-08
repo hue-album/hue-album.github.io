@@ -154,22 +154,24 @@
   const style = document.createElement('style');
   style.textContent = `
     #hueVolumeControl {--volume-height:136px;--volume-target:44px;
-      --volume-slider-height:calc(var(--volume-height) - 36px);--volume-level:0.7;--volume-color:#e40012}
+      --volume-slider-height:var(--volume-height);--volume-level:0.7;--volume-color:#e40012}
     @supports (height:clamp(1px,2vh,3px)) {
       #hueVolumeControl {--volume-height:clamp(112px,24vh,164px)}
     }
     #btnPlayerVolume[aria-expanded=true] {color:#0f172a}
-    .hue-volume-glass {transition:height .28s cubic-bezier(.22,1,.36,1)}
+    .hue-volume-glass {transition:height .28s cubic-bezier(.22,1,.36,1);overflow:hidden}
     #hueVolumeControl.is-open .hue-volume-glass {height:var(--volume-height)}
-    #hueVolumePanel {position:absolute;right:-4px;bottom:22px;width:var(--volume-target);height:var(--volume-slider-height);
+    #hueVolumePanel {position:absolute;right:-4px;bottom:0;width:var(--volume-target);height:var(--volume-slider-height);
+      z-index:2;cursor:ns-resize;touch-action:none;
       animation:hueVolumeHitArea .28s cubic-bezier(.22,1,.36,1) both}
     #hueVolumePanel[hidden],#hueVolumeControl svg [hidden] {display:none}
-    .hue-volume-fill {position:absolute;top:auto;right:0;bottom:0;left:0;height:calc(35px + (100% - 35px) * var(--volume-level));
-      color:var(--volume-color);background:linear-gradient(180deg,#ffffff40,transparent 65%),currentColor;
-      opacity:0;transition:height .13s ease-out,color .35s ease,opacity .16s ease}
+    .hue-volume-fill {position:absolute;top:auto;right:0;bottom:0;left:0;height:calc(100% * var(--volume-level));
+      color:var(--volume-color);background:linear-gradient(180deg,rgba(255,255,255,0.34),transparent 58%),currentColor;
+      box-shadow:inset 0 1px 0 rgba(255,255,255,0.85);
+      opacity:0;transition:height .08s ease-out,color .35s ease,opacity .16s ease}
     #hueVolumeControl.is-open:not([data-empty]) .hue-volume-fill {opacity:.42}
     #playerVolumeSlider {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-90deg);
-      width:var(--volume-slider-height);height:var(--volume-target);margin:0;opacity:0;cursor:ns-resize;touch-action:none;direction:ltr}
+      width:var(--volume-slider-height);height:var(--volume-target);margin:0;opacity:0;pointer-events:none;direction:ltr}
     #hueVolumeControl:focus-within .hue-volume-glass {outline:2px solid #64748b;outline-offset:2px}
     @keyframes hueVolumeHitArea {from {clip-path:inset(100% 0 0)} to {clip-path:inset(0)}}
     @media (prefers-reduced-motion:reduce) {
@@ -231,13 +233,62 @@
   }
   // 預設音量設為 70%
   applyVolume();
+  const glass = control.querySelector('.hue-volume-glass');
+  function setVolumeFromClientY(clientY) {
+    const rect = (glass && glass.getBoundingClientRect().height > 40 ? glass : panel).getBoundingClientRect();
+    if (!rect || rect.height <= 0) return;
+    const ratio = Math.max(0, Math.min(1, (rect.bottom - clientY) / rect.height));
+    const percent = Math.round(ratio * 100);
+    if (Number(slider.value) !== percent) {
+      slider.value = String(percent);
+      applyVolume();
+    }
+    armAutoClose();
+  }
+  let dragPointerId = null;
+  let dragStartY = 0;
+  let dragMoved = false;
+  let startedOnButton = false;
+  panel.addEventListener('pointerdown', e => {
+    if (e.button && e.button !== 0) return;
+    e.preventDefault();
+    dragPointerId = e.pointerId;
+    dragStartY = e.clientY;
+    dragMoved = false;
+    const btnRect = button.getBoundingClientRect();
+    startedOnButton = (e.clientY >= btnRect.top && e.clientY <= btnRect.bottom);
+    try { panel.setPointerCapture(e.pointerId); } catch (err) {}
+    if (!startedOnButton) {
+      setVolumeFromClientY(e.clientY);
+    }
+    armAutoClose();
+  });
+  panel.addEventListener('pointermove', e => {
+    if (dragPointerId !== e.pointerId) return;
+    if (!dragMoved && Math.abs(e.clientY - dragStartY) >= 4) dragMoved = true;
+    if (dragMoved || !startedOnButton) {
+      setVolumeFromClientY(e.clientY);
+    }
+  });
+  function endDrag(e) {
+    if (dragPointerId !== e.pointerId) return;
+    dragPointerId = null;
+    try { panel.releasePointerCapture(e.pointerId); } catch (err) {}
+    if (startedOnButton && !dragMoved) {
+      slider.value = slider.value === '0' ? String(lastAudiblePercent) : '0';
+      applyVolume();
+    }
+    armAutoClose();
+  }
+  panel.addEventListener('pointerup', endDrag);
+  panel.addEventListener('pointercancel', endDrag);
   button.addEventListener('click', () => {
     if (panel.hidden) {
       setOpen(true);
       if (typeof window.__setMusicViewShelfOpen === 'function') window.__setMusicViewShelfOpen(false);
       slider.focus({preventScroll:true});
     } else {
-      slider.value = slider.value === '0' ? lastAudiblePercent : 0;
+      slider.value = slider.value === '0' ? String(lastAudiblePercent) : '0';
       applyVolume();
       armAutoClose();
     }
@@ -746,6 +797,182 @@
       };
     }
   };
+
+  // === 極簡專輯製作團隊名單（曲目列表底端低調觸發，毛玻璃展品卡片呈現） ===
+  var creditsStyle = document.createElement('style');
+  creditsStyle.id = 'hueCreditsStyles';
+  creditsStyle.textContent = [
+    '#hueCreditsFooter{margin-top:6px;padding-top:6px;border-top:1px solid rgba(15,23,42,0.08);}',
+    '#btnHueCreditsTrigger{width:100%;display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border:0;border-radius:10px;background:transparent;color:#64748b;font-size:11px;font-weight:500;letter-spacing:0.12em;cursor:pointer;transition:background-color .2s ease,color .2s ease;}',
+    '#btnHueCreditsTrigger:hover{background:rgba(15,23,42,0.05);color:#0f172a;}',
+    '#btnHueCreditsTrigger .hue-cr-dots{display:inline-flex;align-items:center;gap:4px;}',
+    '#btnHueCreditsTrigger .hue-cr-dots i{display:block;width:4px;height:4px;border-radius:50%;}',
+    '#hueCreditsOverlay{position:fixed;top:0;right:0;bottom:0;left:0;z-index:120;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,0.22);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .28s cubic-bezier(.22,1,.36,1),visibility .28s ease;}',
+    '#hueCreditsOverlay.is-open{opacity:1;visibility:visible;pointer-events:auto;}',
+    '#hueCreditsCard{position:relative;width:100%;max-width:460px;max-height:82vh;display:flex;flex-direction:column;border-radius:20px;background:rgba(255,255,255,0.94);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border:1px solid rgba(15,23,42,0.08);box-shadow:0 24px 60px -16px rgba(15,23,42,0.22),inset 0 1px 0 rgba(255,255,255,0.9);color:#0f172a;transform:translateY(10px) scale(0.98);transition:transform .32s cubic-bezier(.22,1,.36,1);overflow:hidden;}',
+    '#hueCreditsOverlay.is-open #hueCreditsCard{transform:translateY(0) scale(1);}',
+    '#hueCreditsHeader{display:flex;align-items:flex-start;justify-content:space-between;padding:22px 24px 14px 24px;border-bottom:1px solid rgba(15,23,42,0.07);flex-shrink:0;}',
+    '#hueCreditsTitle{font-size:15px;font-weight:600;letter-spacing:0.06em;color:#0f172a;line-height:1.35;}',
+    '#hueCreditsSub{margin-top:3px;font-size:11px;letter-spacing:0.16em;color:#64748b;text-transform:uppercase;}',
+    '#btnHueCreditsClose{width:32px;height:32px;margin:-4px -6px 0 12px;border:0;border-radius:9999px;background:transparent;color:#64748b;font-size:20px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background-color .18s ease,color .18s ease;}',
+    '#btnHueCreditsClose:hover{background:rgba(15,23,42,0.06);color:#0f172a;}',
+    '#hueCreditsBody{padding:16px 24px 24px 24px;overflow-y:auto;-webkit-overflow-scrolling:touch;scrollbar-width:thin;}',
+    '.hue-cr-row{padding:9px 0;border-bottom:1px solid rgba(15,23,42,0.05);}',
+    '.hue-cr-row:last-child{border-bottom:0;padding-bottom:2px;}',
+    '.hue-cr-role{font-size:11px;letter-spacing:0.06em;color:#64748b;margin-bottom:3px;line-height:1.45;}',
+    '.hue-cr-names{font-size:13px;font-weight:500;color:#0f172a;line-height:1.65;}',
+    '.hue-cr-names .hue-cr-note{font-weight:400;color:#475569;font-size:12px;}',
+    '#hueCreditsRgbBar{display:flex;justify-content:center;gap:8px;padding:12px 0 4px 0;}',
+    '#hueCreditsRgbBar i{display:block;width:5px;height:5px;border-radius:50%;}'
+  ].join('');
+  document.head.appendChild(creditsStyle);
+
+  var CREDITS_ITEMS = [
+    ['製作人 Producer', ['知更 John Stoniae']],
+    ['詞、曲 Lyrics & Music', ['知更 John Stoniae']],
+    ['編曲 Arrangement', ['hue']],
+    ['主唱、電吉他 Lead Vocals, Electric Guitar', ['知更 John Stoniae']],
+    ['爵士鼓 Drums', ['孫仲熙 Jhong Si Sun']],
+    ['貝斯 Bass', [
+      '黃建瑋 Jian-Wei Huang (Tracks 01, 03, 06, 08)',
+      '蝦蛄 Syagu (Tracks 02, 04, 05, 07, 09)'
+    ]],
+    ['和聲 Backing Vocals', [
+      '知更 John Stoniae (Tracks 03, 04, 07, 08, 09)',
+      '孫仲熙 Jhong Si Sun (Tracks 03, 04, 07, 08)',
+      '黃建瑋 Jian-Wei Huang (Tracks 03, 04, 07, 08)',
+      'David Liu (Track 08)'
+    ]],
+    ['錄音工程師 Recording Engineers', ['知更 John Stoniae、陳硬核 Hardcore Chen']],
+    ['錄音助理 Assistant Recording Engineer', ['吳境倫 Jin Wu']],
+    ['錄音室 Recording Studios', [
+      'Lights Up Studio',
+      '玉成戲院錄音室 YuChen Recording Studio',
+      '翠湖春錄音室 Jade Lake Spring Recording Studio'
+    ]],
+    ['混音工程師 Mixing Engineer', ['知更 John Stoniae']],
+    ['混音室 Mixing Studio', ['翠湖春錄音室 Jade Lake Spring Recording Studio']],
+    ['母帶後期處理工程師 Mastering Engineer', ['陳陸泰 LuTai Chen (A-Tai)']],
+    ['母帶後期處理錄音室 Mastering Studio', ['原艾母帶工程（東京）Mugwort Mastering (Tokyo)']],
+    ['器材支援 Equipment Support', ['錢煒安 Zen Chien @112F Recording Studio']],
+    ['專輯設計 Album Design', ['知更 John Stoniae', '姆貓 Cape Lee']]
+  ];
+
+  var creditsOverlay = document.createElement('div');
+  creditsOverlay.id = 'hueCreditsOverlay';
+  creditsOverlay.setAttribute('role', 'dialog');
+  creditsOverlay.setAttribute('aria-modal', 'true');
+  creditsOverlay.setAttribute('aria-labelledby', 'hueCreditsTitle');
+  creditsOverlay.setAttribute('aria-hidden', 'true');
+
+  var creditsCard = document.createElement('div');
+  creditsCard.id = 'hueCreditsCard';
+
+  var creditsHeader = document.createElement('div');
+  creditsHeader.id = 'hueCreditsHeader';
+  var titleWrap = document.createElement('div');
+  var titleEl = document.createElement('div');
+  titleEl.id = 'hueCreditsTitle';
+  titleEl.textContent = 'hue《RGB》專輯製作團隊';
+  var subEl = document.createElement('div');
+  subEl.id = 'hueCreditsSub';
+  subEl.textContent = 'Album Credits';
+  titleWrap.appendChild(titleEl);
+  titleWrap.appendChild(subEl);
+
+  var closeBtn = document.createElement('button');
+  closeBtn.id = 'btnHueCreditsClose';
+  closeBtn.type = 'button';
+  closeBtn.setAttribute('aria-label', '關閉製作團隊名單');
+  closeBtn.textContent = '×';
+
+  creditsHeader.appendChild(titleWrap);
+  creditsHeader.appendChild(closeBtn);
+
+  var creditsBody = document.createElement('div');
+  creditsBody.id = 'hueCreditsBody';
+  for (var ci = 0; ci < CREDITS_ITEMS.length; ci++) {
+    var row = document.createElement('div');
+    row.className = 'hue-cr-row';
+    var roleEl = document.createElement('div');
+    roleEl.className = 'hue-cr-role';
+    roleEl.textContent = CREDITS_ITEMS[ci][0];
+    var namesEl = document.createElement('div');
+    namesEl.className = 'hue-cr-names';
+    var lines = CREDITS_ITEMS[ci][1];
+    for (var li = 0; li < lines.length; li++) {
+      var lineDiv = document.createElement('div');
+      lineDiv.textContent = lines[li];
+      namesEl.appendChild(lineDiv);
+    }
+    row.appendChild(roleEl);
+    row.appendChild(namesEl);
+    creditsBody.appendChild(row);
+  }
+  var rgbBar = document.createElement('div');
+  rgbBar.id = 'hueCreditsRgbBar';
+  rgbBar.innerHTML = '<i style="background:#e40012"></i><i style="background:#009e49"></i><i style="background:#0047ab"></i>';
+  creditsBody.appendChild(rgbBar);
+
+  creditsCard.appendChild(creditsHeader);
+  creditsCard.appendChild(creditsBody);
+  creditsOverlay.appendChild(creditsCard);
+  document.body.appendChild(creditsOverlay);
+
+  function setCreditsOpen(open) {
+    creditsOverlay.classList.toggle('is-open', !!open);
+    creditsOverlay.setAttribute('aria-hidden', open ? 'false' : 'true');
+    if (open) {
+      creditsBody.scrollTop = 0;
+      var drawer = document.getElementById('playerTrackListDrawer');
+      if (drawer) drawer.classList.add('hidden');
+      closeBtn.focus();
+    }
+  }
+
+  closeBtn.addEventListener('click', function () { setCreditsOpen(false); });
+  creditsOverlay.addEventListener('click', function (e) {
+    if (e.target === creditsOverlay) setCreditsOpen(false);
+  });
+  window.addEventListener('keydown', function (e) {
+    if ((e.key === 'Escape' || e.key === 'Esc') && creditsOverlay.classList.contains('is-open')) {
+      e.preventDefault();
+      setCreditsOpen(false);
+    }
+  });
+
+  function ensureCreditsTrigger() {
+    var drawer = document.getElementById('playerTrackListDrawer');
+    if (!drawer) return;
+    var footer = document.getElementById('hueCreditsFooter');
+    if (!footer) {
+      footer = document.createElement('div');
+      footer.id = 'hueCreditsFooter';
+      var btn = document.createElement('button');
+      btn.id = 'btnHueCreditsTrigger';
+      btn.type = 'button';
+      btn.innerHTML = '<span>ALBUM CREDITS</span><span class="hue-cr-dots" aria-hidden="true"><i style="background:#e40012"></i><i style="background:#009e49"></i><i style="background:#0047ab"></i></span>';
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        setCreditsOpen(true);
+      });
+      footer.appendChild(btn);
+    }
+    if (drawer.lastElementChild !== footer) {
+      drawer.appendChild(footer);
+    }
+  }
+
+  var drawerEl = document.getElementById('playerTrackListDrawer');
+  if (drawerEl) {
+    ensureCreditsTrigger();
+    if (typeof MutationObserver === 'function') {
+      new MutationObserver(function () {
+        ensureCreditsTrigger();
+      }).observe(drawerEl, { childList: true });
+    }
+  }
+  window.__hueOpenCredits = function () { setCreditsOpen(true); };
 })();
 
 // Measured from audio/01.mp3. Each pair is [centiseconds, onset strength from 0 to 100].
@@ -6294,7 +6521,7 @@ const HUE_DEVOUR_AUDIO = {
           // 保留明暗絲縷間隙，避免整片糊成單色塊
           float lensedArch = (upperArch + lowerArch + outerHaze) * innerGap * (0.22 + 1.18 * archFibers) * (0.86 + 0.24 * uMid);
 
-          // 2) 斜向赤道吸積光帶（橫切黑洞正前方，柔和聲波紋理不劇烈跳動）
+          // 2) 斜向赤道吸積光帶（純淨經典 Gargantua 平直赤道吸積盤，僅保留極柔和聲波微紋）
           float beltWave = sampleSpec(abs(fract(abs(q.x) * 1.45 - phase * 0.30) * 2.0 - 1.0));
           float acousticDisp = (beltWave - 0.15) * rBH * (0.18 + 0.14 * uKick) * sin(q.x * 16.0 - phase * 4.2);
           float yCurve = q.y + 0.040 * rBH * exp(-pow(q.x / (rBH * 1.55), 2.0)) + acousticDisp;
@@ -6863,24 +7090,24 @@ const HUE_DEVOUR_AUDIO = {
     const motRel = 1 - Math.exp(-dt / 0.42);
     r.smoothMotion += (targetMotion - r.smoothMotion) * (targetMotion > r.smoothMotion ? motAtk : motRel);
 
-    // 節奏密度與速度偵測（偵測所有低／高頻細分拍間隔，讓吸積盤電漿與光環紋理順暢隨節奏快慢加減速）
+    // 節奏密度與速度偵測（緊咬 108 BPM 節奏快慢：慢拍從容漂流，副歌／密打段高速奔流）
     const rhythmPulse = isAudioPlaying && (
-      (bassFlux > 0.025 && bassInstant > 0.16) ||
-      (s.spark > 0.28) ||
-      (r.smoothHigh > 0.36 && highTarget > r.smoothHigh + 0.04)
+      (bassFlux > 0.020 && bassInstant > 0.14) ||
+      (s.spark > 0.22) ||
+      (r.smoothHigh > 0.30 && highTarget > r.smoothHigh + 0.03)
     );
-    if (rhythmPulse && (nowMs - r.lastPulseMs > 110)) {
-      const gapSec = Math.max(0.11, Math.min(1.6, (nowMs - r.lastPulseMs) / 1000));
+    if (rhythmPulse && (nowMs - r.lastPulseMs > 95)) {
+      const gapSec = Math.max(0.095, Math.min(1.5, (nowMs - r.lastPulseMs) / 1000));
       r.lastPulseMs = nowMs;
-      // 拍距越短（節奏越快、鼓點越密）則 instantRate 越高，反之慢拍時偏低
-      const instantRate = clamp((1.15 - gapSec) / 0.92);
-      r.beatDensity = clamp(r.beatDensity * 0.62 + instantRate * 0.58 + 0.16);
+      // 拍距越短（節奏越快、鼓點越密）則 instantRate 越高
+      const instantRate = clamp((1.20 - gapSec) / 0.85);
+      r.beatDensity = clamp(r.beatDensity * 0.56 + instantRate * 0.64 + 0.20);
     } else {
-      r.beatDensity *= Math.exp(-dt / 1.15);
+      r.beatDensity *= Math.exp(-dt / 0.85);
     }
-    const rhythmEnergy = clamp(r.beatDensity * 0.58 + r.smoothMid * 0.24 + r.smoothHigh * 0.22 + s.spark * 0.18 + s.merge * 0.14);
-    const targetFlowRate = 0.22 + 1.50 * Math.pow(rhythmEnergy, 1.15);
-    const flowTau = targetFlowRate > r.tempoSpeed ? 0.32 : 0.90;
+    const rhythmEnergy = clamp(r.beatDensity * 0.55 + r.smoothMid * 0.28 + r.smoothHigh * 0.26 + s.spark * 0.22 + s.merge * 0.18);
+    const targetFlowRate = 0.55 + 2.45 * Math.pow(rhythmEnergy, 0.85) + 0.55 * r.smoothKick;
+    const flowTau = targetFlowRate > r.tempoSpeed ? 0.14 : 0.48;
     r.tempoSpeed += (targetFlowRate - r.tempoSpeed) * (1 - Math.exp(-dt / flowTau));
 
     const motionScale = (s.reduced ? 0.30 : 1.0) * r.smoothMotion;
