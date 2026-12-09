@@ -347,12 +347,12 @@ const HUE_WEIGHT_AUDIO = {
           float sandFlash = clamp(sandNear.y * 1.15 + sandMid.y * 0.92 + sandFar.y * 0.68, 0.0, 1.60);
 
           float sandEnv = 0.52 + 0.48 * clamp(silkField, 0.0, 1.0);
-          float grainVis = sandGrain * sandEnv * (0.48 + 0.35 * uSpark + 0.22 * uPulse + 0.25 * uFrameless);
-          float flashVis = sandFlash * (0.68 + 0.72 * uSpark + 0.38 * uPulse + 0.35 * uFrameless);
+          float grainVis = sandGrain * sandEnv * (0.37 + 0.32 * uSpark + 0.20 * uPulse + 0.22 * uFrameless);
+          float flashVis = sandFlash * (0.37 + 0.72 * uSpark + 0.34 * uPulse + 0.26 * uFrameless);
 
           // 6) 色彩合成：極淡冷霧藍底襯托「純白俐落風帶」＋「B 藍重力光環」＋「一閃一閃純銀流沙」
-          vec3 mistBg      = vec3(0.86, 0.90, 0.97); // 極淡雅冷藍薄霧（讓白色風帶與銀白星芒清晰立體）
-          vec3 haloBlue    = vec3(0.32, 0.52, 0.90); // B 藍重力光環與迴響波
+          vec3 mistBg      = vec3(0.91, 0.94, 0.98); // 冷藍薄霧襯托白色風帶
+          vec3 haloBlue    = vec3(0.35, 0.52, 0.82); // B 藍重力光環與迴響波
           vec3 pureWhite   = vec3(1.00, 1.00, 1.00); // 純白風帶
           vec3 silverMetal = vec3(0.56, 0.58, 0.62); // 純銀色流沙金屬本體（零藍偏）
           vec3 silverGlint = vec3(1.00, 1.00, 1.00); // 一閃一閃亮銀白星芒
@@ -374,7 +374,8 @@ const HUE_WEIGHT_AUDIO = {
           float rbGate = smoothstep(0.70, 0.94, sin(uTime * 0.44 + 0.8));
           vec3 pearlRainbow = 0.64 + 0.36 * cos(vUv.x * 5.6 + r * 6.5 - uFlowPhase * 1.4 + vec3(0.0, 2.094, 4.188));
           float rbMask = clamp((r2 * 0.65 + r3 * 0.55 + echoVis * 0.85 + haloRing * 0.35) * rbGate, 0.0, 0.72);
-          col = mix(col, pearlRainbow, rbMask * 0.72);
+          vec3 pearlEdge = mix(vec3(0.85, 0.91, 0.97), pearlRainbow, 0.47);
+          col = mix(col, pearlEdge, rbMask * 0.58);
           a = clamp(a + rbMask * 0.20, 0.0, 0.84);
 
           // 疊上純銀色流沙金屬顆粒（清楚的銀灰微粒質感）

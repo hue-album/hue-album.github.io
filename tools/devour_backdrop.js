@@ -481,7 +481,7 @@ const HUE_DEVOUR_AUDIO = {
 
           vec3 colBackA = gargantuaWarmColor(backA * 0.88, gA.z);
           vec3 colBackB = gargantuaBlueColor(backB * 0.88, gB.z);
-          vec3 colExtra = mix(dualGargantuaColor(backExtra * 0.95, doppler, blueMix), prismLensing, rbGate * 0.78);
+          vec3 colExtra = mix(dualGargantuaColor(backExtra * 0.95, doppler, blueMix), prismLensing, rbGate * 0.45);
           float wBackSum = max(backA + backB + backExtra, 1e-4);
           vec3 backCol = (colBackA * backA + colBackB * backB + colExtra * backExtra) / wBackSum;
           backCol = backCol / (vec3(0.88) + backCol * 0.22);
@@ -504,12 +504,13 @@ const HUE_DEVOUR_AUDIO = {
 
           vec3 colBeltA = gargantuaWarmColor(fBeltA * 0.88, gA.z);
           vec3 colBeltB = gargantuaBlueColor(fBeltB * 0.88, gB.z);
-          vec3 colRim   = mix(dualGargantuaColor(photonRing * 0.95, doppler, blueMix), prismLensing, rbGate * 0.72);
+          vec3 colRim   = mix(dualGargantuaColor(photonRing * 0.95, doppler, blueMix), prismLensing, rbGate * 0.56);
           float wFrontSum = max(fBeltA + fBeltB + photonRing * 0.85, 1e-4);
           vec3 frontCol = (colBeltA * fBeltA + colBeltB * fBeltB + colRim * photonRing * 0.85) / wFrontSum;
 
           vec3 hotWhite = mix(vec3(1.00, 0.98, 0.93), vec3(0.95, 0.99, 1.00), blueMix);
-          frontCol = mix(frontCol, hotWhite, clamp(razorLine1 * 0.56 + smoothstep(1.15, 1.85, beltEnergy) * 0.45, 0.0, 0.85));
+          float narrowCore = smoothstep(0.20, 0.91, razorLine1);
+          frontCol = mix(frontCol, hotWhite, clamp(narrowCore * 0.64 + smoothstep(1.22, 1.85, beltEnergy) * 0.34, 0.0, 0.81));
 
           float frontMix = clamp(beltEnergy * 0.68 + photonRing * 0.66, 0.0, 0.95);
           col = mix(col, frontCol, frontMix);
@@ -518,7 +519,7 @@ const HUE_DEVOUR_AUDIO = {
           // 獨立疊加「重拍重力震波環」（無論分開、融合中或合體成巨型黑洞，皆清晰穿透吸積光環向外擴散！）
           float shockVis = clamp(shockRing * (0.95 + 0.45 * mergeAmt), 0.0, 1.35) * (1.0 - coreMask);
           vec3 shockCol = mix(dualGargantuaColor(shockVis * 1.15, doppler, blueMix), hotWhite, 0.36);
-          shockCol = mix(shockCol, prismLensing, rbGate * 0.65);
+          shockCol = mix(shockCol, prismLensing, rbGate * 0.48);
           col = mix(col, shockCol, clamp(shockVis * 0.72, 0.0, 0.85));
           alpha = max(alpha, clamp(shockVis * 0.78, 0.0, 0.88));
 

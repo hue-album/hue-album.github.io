@@ -55,8 +55,11 @@
         const bend = u + .18 * Math.sin(t * 6 + u * 1.7);
         const foldedLight = .31 * bell((bend + .23) / .34) + .29 * bell((bend - .70) / .23);
         const throat = bell((t - .28) / .30) * bell((u + .16) / .62);
-        const vein = Math.sin(bend * 26 * (.53 + t) + t * 9) * (fall ? .047 : .023);
-        const signal = fall ? .77 * bell((t - .34) / .16) * bell((bend + .1) / .22) : 0;
+        const spread = bend * (0.52 + t);
+        const veinMask = fall ? .28 + .72 * bell((t - .49) / .33) : .58;
+        const vein = (Math.sin(spread * 25 + t * 9) * .038 +
+          Math.sin(spread * 53 - t * 13) * .013) * veinMask;
+        const signal = fall ? .64 * bell((t - .34) / .142) * bell((bend + .1) / .22) : 0;
         const grain = (((Math.imul(x + 7, 19349663) ^ Math.imul(y + 3, 73856093)) >>> 9) & 31) / 31 - .5;
         const light = clamp(t * .26 + foldedLight + vein + grain * .065);
         const offset = (y * tile.width + x) * 4;
@@ -331,13 +334,13 @@
       const pair = textures[c.key];
 
       // 1) 常駐普通銀白／淡藍灰立體雲霧
-      const baseAlpha = lifeAlpha * c.depth * (.58 + .16 * bloom + thornTwilight * .14);
+      const baseAlpha = lifeAlpha * c.depth * (.48 + .13 * bloom + thornTwilight * .14);
       drift(ctx, pair.base, width * cx, floor * cy, cw, ch, cAng, baseAlpha);
 
       // 2) 陽光斜射掃過雲層（或 5:36 花園終段全面展開）時點亮成淡雅彩虹火雲
       const distToSun = Math.abs(cx - sunX);
       const sunHit = Math.max(sunBeamCycle * Math.exp(-distToSun * distToSun * 10.5), gardenFinale * .82);
-      const fireAlpha = lifeAlpha * c.depth * sunHit * (.78 + .22 * bloom + .24 * glintStrength) * (1 - thornTwilight * .45);
+      const fireAlpha = lifeAlpha * c.depth * sunHit * (.62 + .19 * bloom + .22 * glintStrength) * (1 - thornTwilight * .45);
       if (fireAlpha > .012) {
         drift(ctx, pair.irid, width * cx, floor * cy, cw, ch, cAng, fireAlpha);
       }
@@ -364,14 +367,18 @@
       const amount = reduced ? bendStrength * .19 + flutter * .21 : bendStrength * .68 + flutter * .38;
       const bend = index < 2 ? 4 * clamp(amount * (index ? .79 : 1)) : 0;
       const lower = Math.floor(bend), blendPose = bend - lower;
-      drift(ctx, textures.bend[lower], x, y, size, size * .89, angle, base * (1 - blendPose));
-      if (blendPose > 0) drift(ctx, textures.bend[lower + 1], x, y, size, size * .89, angle, base * blendPose);
+      const backOpacity = base * (1 - blendPose);
+      drift(ctx, textures.bend[lower], x, y, size, size * .89, angle, backOpacity);
+      if (blendPose > 0) {
+        const frontOpacity = base * blendPose / Math.max(0.001, 1 - backOpacity);
+        drift(ctx, textures.bend[lower + 1], x, y, size, size * .89, angle, frontOpacity);
+      }
       drift(ctx, textures.rose, x + size * .15, y + size * .04, size * .91, size * .82,
         angle + .24, opacity * rose * .69);
       drift(ctx, textures.ivory, x + size * .12, y - size * .07, size * .88, size * .79,
         angle - .19, opacity * warm * .63);
       if (index < 2 && glintStrength > .02) {
-        drift(ctx, textures.glint, x, y + size * .03, size * .49, size * .34,
+        drift(ctx, textures.glint, x - size * .027, y + size * .03, size * .41, size * .25,
           angle, opacity * glintStrength * (reduced ? .80 : 1.04));
       }
     }

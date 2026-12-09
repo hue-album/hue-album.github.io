@@ -270,23 +270,23 @@ const HUE_PLAYDEAD_AUDIO = {
           float echoTrace = sampleMonitorTrace(vUv, baseY + 0.040, ampScale * 0.52, 1.0);
           float echoGate = smoothstep(0.18, 0.85, uEcho + uPulse * 0.28);
 
-          float lineTotal = clamp(mainTrace * 1.02 + echoTrace * 0.32 * echoGate, 0.0, 1.35);
+          float lineTotal = clamp(mainTrace * 1.08 + echoTrace * 0.21 * echoGate * (1.0 - uFlatline), 0.0, 1.35);
 
           // 5) 翡翠心電儀表配色＋有時柔和轉為流動彩虹光譜再變回翡翠綠！
           vec3 gridCol  = vec3(0.28, 0.72, 0.52);
-          vec3 emerald  = vec3(0.00, 0.64, 0.33);
-          vec3 mintGlow = vec3(0.40, 0.90, 0.68);
+          vec3 emerald  = vec3(0.05, 0.56, 0.33);
+          vec3 mintGlow = vec3(0.53, 0.86, 0.72);
 
           float rbMix = smoothstep(0.68, 0.96, sin(uTime * 0.42 + 0.5));
           vec3 rainbowLine = 0.56 + 0.44 * cos(vUv.x * 6.2831 - uTime * 1.8 + vec3(0.0, 2.094, 4.188));
           vec3 baseLineCol = mix(emerald, mintGlow, smoothstep(0.25, 0.95, lineTotal) * 0.24);
-          vec3 lineCol = mix(baseLineCol, rainbowLine, rbMix * (1.0 - uFlatline));
+          vec3 lineCol = mix(baseLineCol, rainbowLine, rbMix * (1.0 - uFlatline) * (0.22 + 0.31 * uPulse));
           // 裝死平線轉極細冷灰青；1:29.5 復活瞬間打出薄荷白電擊脈衝光暈！
           lineCol = mix(lineCol, vec3(0.56, 0.67, 0.66), uFlatline * 0.72);
           lineCol = mix(lineCol, vec3(0.92, 1.00, 0.97), clamp(uRevive * 0.85, 0.0, 0.9));
 
-          float wGrid = clamp(grid * 0.10 + refLine, 0.0, 0.14);
-          float wVeil = veilField * 0.15 * (1.0 - uFlatline * 0.55) + uRevive * 0.16 * exp(-pow((vUv.y - baseY) / 0.14, 2.0));
+          float wGrid = clamp(grid * 0.068 + refLine, 0.0, 0.11);
+          float wVeil = veilField * 0.10 * (1.0 - uFlatline * 0.55) + uRevive * 0.14 * exp(-pow((vUv.y - baseY) / 0.14, 2.0));
           float wLine = lineTotal * (0.64 - 0.16 * uFlatline + 0.26 * uRevive);
 
           float totalW = max(wGrid + wVeil + wLine, 1e-4);

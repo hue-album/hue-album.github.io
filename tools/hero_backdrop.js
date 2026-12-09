@@ -272,9 +272,9 @@ const HUE_HERO_AUDIO = {
           float slashB = clamp(sl2 * 0.95 * slashGate, 0.0, 1.25);
 
           // 5) 清透高明度 RGB 三原色調色（整體淡化 50%，保留偶發彩虹流光）
-          vec3 rgbRed   = vec3(0.94, 0.22, 0.26); // R 紅
-          vec3 rgbGreen = vec3(0.16, 0.78, 0.44); // G 綠
-          vec3 rgbBlue  = vec3(0.22, 0.44, 0.96); // B 藍
+          vec3 rgbRed   = vec3(0.92, 0.36, 0.44); // R 紅
+          vec3 rgbGreen = vec3(0.28, 0.72, 0.53); // G 綠
+          vec3 rgbBlue  = vec3(0.32, 0.52, 0.90); // B 藍
 
           float wR = (stR * 0.21 + slashR * 0.18);
           float wG = (stG * 0.19 + slashG * 0.16);
@@ -283,6 +283,9 @@ const HUE_HERO_AUDIO = {
 
           float totalW = max(wR + wG + wB + wRain, 1e-4);
           vec3 col = (rgbRed * wR + rgbGreen * wG + rgbBlue * wB + rainbowCol * wRain) / totalW;
+          float sharedCore = min(stR, min(stG, stB));
+          float lensWhite = smoothstep(0.24, 1.18, sharedCore) * (0.44 + 0.32 * uWaveEnergy);
+          col = mix(col, vec3(0.97, 0.98, 1.0), lensWhite);
 
           float alpha = clamp(wR + wG + wB + wRain, 0.0, 0.32);
           gl_FragColor = vec4(col, alpha * bottomFade * uOpacity);

@@ -411,6 +411,7 @@ const HUE_CONQUEST_AUDIO = {
         uPulse: { value: 0 },
         uSpark: { value: 0 },
         uOpacity: { value: 0 },
+        uViewportAspect: { value: 1 },
         uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
       },
       vertexShader: /* glsl */ `
@@ -422,10 +423,13 @@ const HUE_CONQUEST_AUDIO = {
         uniform float uPulse;
         uniform float uSpark;
         uniform float uPixelRatio;
+        uniform float uViewportAspect;
 
         varying float vAlpha;
         varying float vHue;
         varying float vLife;
+        varying vec2 vTrail;
+        varying float vIsSpark;
 
         void main() {
           float cycleOff = aSeed.x;
@@ -436,6 +440,8 @@ const HUE_CONQUEST_AUDIO = {
           vec3 p = position;
           float life = 0.0;
           float vis = 0.0;
+          vTrail = vec2(0.0, -1.0);
+          vIsSpark = 0.0;
 
           if (kind < 0.5) {
             // 緩慢飄升的赤金餘燼火星
@@ -452,10 +458,13 @@ const HUE_CONQUEST_AUDIO = {
             float reach = 0.85 + 0.40 * uBurst + 0.28 * uPulse;
             p.x += aVel.x * drag * reach;
             p.y += aVel.y * drag * reach - 0.14 * t * t;
+            vec2 velocity = aVel.xy * exp(-t * 1.45) * reach - vec2(0.0, 0.28 * t);
+            vTrail = normalize(velocity * vec2(uViewportAspect, -1.0) + vec2(0.0001));
+            vIsSpark = 1.0;
             // 煙火僅在副歌／高潮（uBurst 高）或高頻強爆發時清楚綻放
             float burstGate = smoothstep(0.18, 0.85, uBurst + uSpark * 0.35);
-            float env = smoothstep(0.0, 0.06, life) * smoothstep(1.0, 0.25, life);
-            float twinkle = 0.65 + 0.35 * sin(uTime * 14.0 + cycleOff * 60.0);
+            float env = smoothstep(0.0, 0.06, life) * (1.0 - smoothstep(0.25, 1.0, life));
+            float twinkle = 0.82 + 0.18 * sin(uTime * 10.0 + cycleOff * 60.0);
             vis = env * burstGate * twinkle * (0.65 + 0.45 * uPulse + 0.35 * uSpark);
           }
 
@@ -474,6 +483,8 @@ const HUE_CONQUEST_AUDIO = {
         varying float vAlpha;
         varying float vHue;
         varying float vLife;
+        varying vec2 vTrail;
+        varying float vIsSpark;
 
         void main() {
           vec2 c = gl_PointCoord - vec2(0.5);
@@ -482,11 +493,19 @@ const HUE_CONQUEST_AUDIO = {
 
           // 柔焦熾熱火點（中心純白焦金、外緣赤紅／琥珀暈開）
           float core = exp(-d * d * 24.0);
-          float halo = smoothstep(0.5, 0.05, d);
+          float halo = 1.0 - smoothstep(0.05, 0.5, d);
+          if (vIsSpark > 0.5) {
+            float along = dot(c, vTrail);
+            float across = dot(c, vec2(-vTrail.y, vTrail.x));
+            float head = length(vec2(across, along - 0.17));
+            core = 1.0 - smoothstep(0.035, 0.18, head);
+            halo = exp(-100.0 * across * across) * smoothstep(-0.44, 0.14, along) *
+              (1.0 - smoothstep(0.19, 0.32, along));
+          }
 
-          vec3 crimson = vec3(0.86, 0.15, 0.10);
-          vec3 emberGold = vec3(0.98, 0.54, 0.14);
-          vec3 champagne = vec3(1.00, 0.86, 0.56);
+          vec3 crimson = vec3(0.76, 0.30, 0.17);
+          vec3 emberGold = vec3(0.95, 0.64, 0.33);
+          vec3 champagne = vec3(1.00, 0.91, 0.73);
           vec3 baseCol = mix(crimson, emberGold, vHue);
           baseCol = mix(baseCol, champagne, core * 0.85 * (1.0 - vLife * 0.4));
 
@@ -699,6 +718,7 @@ const HUE_CONQUEST_AUDIO = {
       r.sparksMesh.scale.set(wallHalfW * 1.05, wallHalfH * 1.05, 1);
       const su = r.sparksMat.uniforms;
       su.uTime.value = tVal;
+      su.uViewportAspect.value = camera.aspect;
       su.uBurst.value = 0.85 + 0.15 * s.burst;
       su.uBurn.value = s.burn;
       su.uPulse.value = r.smoothPulse;

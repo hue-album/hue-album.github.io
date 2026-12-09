@@ -8,6 +8,8 @@
     ':root{--hue-track-accent:#e40012;}',
     '#playerTimeCurrent,#playerTimeTotal{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1;}',
     '#playerProgressFill{position:relative;transition:background-color .45s ease;}',
+    '.spotify-progress-wrap .spotify-progress-track{overflow:visible;}',
+    '.spotify-progress-track #playerProgressSlider{top:50%!important;right:auto!important;bottom:auto!important;left:0!important;height:28px!important;transform:translateY(-50%);touch-action:none;}',
     '#playerProgressFill::after{content:"";position:absolute;right:-3px;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--hue-track-accent,#0f172a);box-shadow:0 0 8px var(--hue-track-accent,#0f172a),0 0 2px rgba(255,255,255,0.9);opacity:0.78;transition:background-color .45s ease,box-shadow .45s ease,transform .22s ease,opacity .22s ease;}',
     '.spotify-progress-track:hover #playerProgressFill::after{transform:scale(1.35);opacity:1;}',
     '.ig-lyric-line{transition:opacity .42s cubic-bezier(.22,1,.36,1),transform .42s cubic-bezier(.22,1,.36,1),color .35s ease !important;opacity:0.42;}',
@@ -19,6 +21,43 @@
     'body.is-smart-tv #huePrismTrackWatermark{left:44px;bottom:146px;font-size:17px;padding:10px 22px 10px 18px;}'
   ].join('');
   document.head.appendChild(wmStyle);
+
+  var progressSlider = document.getElementById('playerProgressSlider');
+  if (progressSlider && window.PointerEvent) {
+    var seekPointer = null;
+
+    function seekAtPointer(event) {
+      var rail = progressSlider.parentElement.getBoundingClientRect();
+      if (!rail.width) return;
+      var ratio = Math.max(0, Math.min(1, (event.clientX - rail.left) / rail.width));
+      var value = String(Math.round(ratio * Number(progressSlider.max)));
+      if (progressSlider.value === value) return;
+      progressSlider.value = value;
+      progressSlider.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    progressSlider.addEventListener('pointerdown', function (event) {
+      if (event.button !== 0 || seekPointer !== null) return;
+      event.preventDefault();
+      seekPointer = event.pointerId;
+      progressSlider.focus({ preventScroll: true });
+      progressSlider.setPointerCapture(event.pointerId);
+      seekAtPointer(event);
+    });
+    progressSlider.addEventListener('pointermove', function (event) {
+      if (event.pointerId === seekPointer) seekAtPointer(event);
+    });
+    progressSlider.addEventListener('pointerup', function (event) {
+      if (event.pointerId !== seekPointer) return;
+      seekPointer = null;
+      seekAtPointer(event);
+    });
+    function clearSeekPointer(event) {
+      if (event.pointerId === seekPointer) seekPointer = null;
+    }
+    progressSlider.addEventListener('pointercancel', clearSeekPointer);
+    progressSlider.addEventListener('lostpointercapture', clearSeekPointer);
+  }
 
   var wmEl = document.createElement('div');
   wmEl.id = 'huePrismTrackWatermark';

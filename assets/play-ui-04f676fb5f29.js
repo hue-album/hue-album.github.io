@@ -367,6 +367,8 @@
     ':root{--hue-track-accent:#e40012;}',
     '#playerTimeCurrent,#playerTimeTotal{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1;}',
     '#playerProgressFill{position:relative;transition:background-color .45s ease;}',
+    '.spotify-progress-wrap .spotify-progress-track{overflow:visible;}',
+    '.spotify-progress-track #playerProgressSlider{top:50%!important;right:auto!important;bottom:auto!important;left:0!important;height:28px!important;transform:translateY(-50%);touch-action:none;}',
     '#playerProgressFill::after{content:"";position:absolute;right:-3px;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--hue-track-accent,#0f172a);box-shadow:0 0 8px var(--hue-track-accent,#0f172a),0 0 2px rgba(255,255,255,0.9);opacity:0.78;transition:background-color .45s ease,box-shadow .45s ease,transform .22s ease,opacity .22s ease;}',
     '.spotify-progress-track:hover #playerProgressFill::after{transform:scale(1.35);opacity:1;}',
     '.ig-lyric-line{transition:opacity .42s cubic-bezier(.22,1,.36,1),transform .42s cubic-bezier(.22,1,.36,1),color .35s ease !important;opacity:0.42;}',
@@ -378,6 +380,43 @@
     'body.is-smart-tv #huePrismTrackWatermark{left:44px;bottom:146px;font-size:17px;padding:10px 22px 10px 18px;}'
   ].join('');
   document.head.appendChild(wmStyle);
+
+  var progressSlider = document.getElementById('playerProgressSlider');
+  if (progressSlider && window.PointerEvent) {
+    var seekPointer = null;
+
+    function seekAtPointer(event) {
+      var rail = progressSlider.parentElement.getBoundingClientRect();
+      if (!rail.width) return;
+      var ratio = Math.max(0, Math.min(1, (event.clientX - rail.left) / rail.width));
+      var value = String(Math.round(ratio * Number(progressSlider.max)));
+      if (progressSlider.value === value) return;
+      progressSlider.value = value;
+      progressSlider.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    progressSlider.addEventListener('pointerdown', function (event) {
+      if (event.button !== 0 || seekPointer !== null) return;
+      event.preventDefault();
+      seekPointer = event.pointerId;
+      progressSlider.focus({ preventScroll: true });
+      progressSlider.setPointerCapture(event.pointerId);
+      seekAtPointer(event);
+    });
+    progressSlider.addEventListener('pointermove', function (event) {
+      if (event.pointerId === seekPointer) seekAtPointer(event);
+    });
+    progressSlider.addEventListener('pointerup', function (event) {
+      if (event.pointerId !== seekPointer) return;
+      seekPointer = null;
+      seekAtPointer(event);
+    });
+    function clearSeekPointer(event) {
+      if (event.pointerId === seekPointer) seekPointer = null;
+    }
+    progressSlider.addEventListener('pointercancel', clearSeekPointer);
+    progressSlider.addEventListener('lostpointercapture', clearSeekPointer);
+  }
 
   var wmEl = document.createElement('div');
   wmEl.id = 'huePrismTrackWatermark';
@@ -914,7 +953,7 @@
       if (doCenter) {
         if (isGem) {
           // 03 皇上吉祥：3D 水晶皇冠平滑降落至視覺正中央
-          oy += -0.68 * halfH * centerBlend;
+          oy += -0.68 * halfH * centerBlend * (1 - (obj.userData.closeUp || 0));
         } else if (obj.name === 'hue-conquest-sparks') {
           obj.scale.y *= 1 - 0.18 * centerBlend;
           oy += -0.44 * halfH * centerBlend;
@@ -1590,7 +1629,7 @@ const HUE_MORE_MELODY =
     ctx.fillRect(0, 0, width, height);
 
     drawTexture(ctx, textures.shadow, width * (.47 + flow * .20), floorY * (.19 + flow * .064),
-      width * 1.52, floorY * .86, clamp(.39 + opening * .23 + .12 * energy + voidEclipse * .28));
+      width * 1.43, floorY * .81, clamp(.22 + opening * .15 + .08 * energy + voidEclipse * .32));
     drawTexture(ctx, textures.mist, width * (.63 - flow * .16), floorY * (.33 + flow * .08),
       width * 1.31, floorY * .82, clamp(.14 + haze * .18 + .11 * trailingEnergy + voidEclipse * .16));
     drawTexture(ctx, textures.glow, width * (.79 + flow * .08 + melody * .17 + sway * .17), -floorY * .03,
@@ -1632,8 +1671,8 @@ const HUE_MORE_MELODY =
         returnBurst * .92
       ) * (1 - voidEclipse * .85);
       if (prismGate > .01 && rayIndex < 2) {
-        ctx.globalAlpha = strength * presence * transmission * prismGate * (.28 + .14 * wave + .11 * pulse);
-        ctx.drawImage(textures.prism, 0, -shaftWidth * .68, shaftLength, shaftWidth * 1.36);
+        ctx.globalAlpha = strength * presence * transmission * prismGate * (.22 + .15 * wave + .09 * pulse);
+        ctx.drawImage(textures.prism, 0, -shaftWidth * .50, shaftLength, shaftWidth * 1.16);
       }
       if (!reduced && rayIndex < 2) {
         const travel = lightTravelAt(time - delay);
@@ -1643,8 +1682,8 @@ const HUE_MORE_MELODY =
           const endDistance = Math.min(shaftLength, (originX - width * .13) / cosine);
           const visibleLength = Math.max(0, endDistance - entryDistance);
           const center = entryDistance + visibleLength * (.13 + .70 * travel.progress);
-          drawTexture(ctx, textures.glint, center, 0, visibleLength * (.47 + wave * .24),
-            shaftWidth * (.26 + wave * .18), travel.opacity * presence * transmission * (.65 + pulse * .17));
+          drawTexture(ctx, textures.glint, center, 0, visibleLength * (.39 + wave * .22),
+            shaftWidth * (.20 + wave * .12), travel.opacity * presence * transmission * (.79 + pulse * .14));
         }
       }
       ctx.restore();
@@ -1922,8 +1961,11 @@ const HUE_IRIS_AUDIO_EVENTS = {
         const bend = u + .18 * Math.sin(t * 6 + u * 1.7);
         const foldedLight = .31 * bell((bend + .23) / .34) + .29 * bell((bend - .70) / .23);
         const throat = bell((t - .28) / .30) * bell((u + .16) / .62);
-        const vein = Math.sin(bend * 26 * (.53 + t) + t * 9) * (fall ? .047 : .023);
-        const signal = fall ? .77 * bell((t - .34) / .16) * bell((bend + .1) / .22) : 0;
+        const spread = bend * (0.52 + t);
+        const veinMask = fall ? .28 + .72 * bell((t - .49) / .33) : .58;
+        const vein = (Math.sin(spread * 25 + t * 9) * .038 +
+          Math.sin(spread * 53 - t * 13) * .013) * veinMask;
+        const signal = fall ? .64 * bell((t - .34) / .142) * bell((bend + .1) / .22) : 0;
         const grain = (((Math.imul(x + 7, 19349663) ^ Math.imul(y + 3, 73856093)) >>> 9) & 31) / 31 - .5;
         const light = clamp(t * .26 + foldedLight + vein + grain * .065);
         const offset = (y * tile.width + x) * 4;
@@ -2198,13 +2240,13 @@ const HUE_IRIS_AUDIO_EVENTS = {
       const pair = textures[c.key];
 
       // 1) 常駐普通銀白／淡藍灰立體雲霧
-      const baseAlpha = lifeAlpha * c.depth * (.58 + .16 * bloom + thornTwilight * .14);
+      const baseAlpha = lifeAlpha * c.depth * (.48 + .13 * bloom + thornTwilight * .14);
       drift(ctx, pair.base, width * cx, floor * cy, cw, ch, cAng, baseAlpha);
 
       // 2) 陽光斜射掃過雲層（或 5:36 花園終段全面展開）時點亮成淡雅彩虹火雲
       const distToSun = Math.abs(cx - sunX);
       const sunHit = Math.max(sunBeamCycle * Math.exp(-distToSun * distToSun * 10.5), gardenFinale * .82);
-      const fireAlpha = lifeAlpha * c.depth * sunHit * (.78 + .22 * bloom + .24 * glintStrength) * (1 - thornTwilight * .45);
+      const fireAlpha = lifeAlpha * c.depth * sunHit * (.62 + .19 * bloom + .22 * glintStrength) * (1 - thornTwilight * .45);
       if (fireAlpha > .012) {
         drift(ctx, pair.irid, width * cx, floor * cy, cw, ch, cAng, fireAlpha);
       }
@@ -2231,14 +2273,18 @@ const HUE_IRIS_AUDIO_EVENTS = {
       const amount = reduced ? bendStrength * .19 + flutter * .21 : bendStrength * .68 + flutter * .38;
       const bend = index < 2 ? 4 * clamp(amount * (index ? .79 : 1)) : 0;
       const lower = Math.floor(bend), blendPose = bend - lower;
-      drift(ctx, textures.bend[lower], x, y, size, size * .89, angle, base * (1 - blendPose));
-      if (blendPose > 0) drift(ctx, textures.bend[lower + 1], x, y, size, size * .89, angle, base * blendPose);
+      const backOpacity = base * (1 - blendPose);
+      drift(ctx, textures.bend[lower], x, y, size, size * .89, angle, backOpacity);
+      if (blendPose > 0) {
+        const frontOpacity = base * blendPose / Math.max(0.001, 1 - backOpacity);
+        drift(ctx, textures.bend[lower + 1], x, y, size, size * .89, angle, frontOpacity);
+      }
       drift(ctx, textures.rose, x + size * .15, y + size * .04, size * .91, size * .82,
         angle + .24, opacity * rose * .69);
       drift(ctx, textures.ivory, x + size * .12, y - size * .07, size * .88, size * .79,
         angle - .19, opacity * warm * .63);
       if (index < 2 && glintStrength > .02) {
-        drift(ctx, textures.glint, x, y + size * .03, size * .49, size * .34,
+        drift(ctx, textures.glint, x - size * .027, y + size * .03, size * .41, size * .25,
           angle, opacity * glintStrength * (reduced ? .80 : 1.04));
       }
     }
@@ -2601,6 +2647,7 @@ const HUE_MAJESTY_AUDIO = {
         uGemInvRot: { value: new THREE.Matrix3() },
         uLightDir: { value: new THREE.Vector3(0.45, 0.78, 0.42).normalize() },
         uOpacity: { value: 0 },
+        uCloseUp: { value: 0 },
         uWarmth: { value: 0.25 },
         uLow: { value: 0 },
         glint: { value: 0 }, // 保留名稱供 verify_screensaver.py 音訊連動檢測
@@ -2629,6 +2676,7 @@ const HUE_MAJESTY_AUDIO = {
         uniform mat3 uGemInvRot;
         uniform vec3 uLightDir;
         uniform float uOpacity;
+        uniform float uCloseUp;
         uniform float uWarmth;
         uniform float uLow;
         uniform float glint;
@@ -2648,11 +2696,11 @@ const HUE_MAJESTY_AUDIO = {
           // 輕柔冰藍陰影條紋（僅提供清澈立體切面層次，不發黑）
           float coolFacet1 = smoothstep(0.28, 0.78, dot(d, normalize(vec3(-0.75, 0.12, 0.62))));
           float coolFacet2 = smoothstep(0.35, 0.82, dot(d, normalize(vec3(0.72, -0.32, -0.60))));
-          col = mix(col, vec3(0.56, 0.66, 0.80), coolFacet1 * 0.45);
-          col = mix(col, vec3(0.62, 0.70, 0.84), coolFacet2 * 0.35);
+          col = mix(col, vec3(0.58, 0.69, 0.85), coolFacet1 * 0.42);
+          col = mix(col, vec3(0.68, 0.75, 0.87), coolFacet2 * 0.31);
 
           // 純白柔光高光帶
-          float strip1 = smoothstep(0.68, 0.94, dot(d, normalize(vec3(0.45, 0.82, 0.36))));
+          float strip1 = smoothstep(0.76, 0.96, dot(d, normalize(vec3(0.45, 0.82, 0.36))));
           float strip2 = smoothstep(0.72, 0.95, dot(d, normalize(vec3(-0.58, 0.74, -0.32))));
           float strip3 = smoothstep(0.76, 0.96, abs(dot(d, normalize(vec3(0.84, 0.25, -0.45)))));
           col += vec3(0.98, 0.99, 1.0) * (strip1 * 0.65 + strip2 * 0.52 + strip3 * 0.38);
@@ -2762,10 +2810,13 @@ const HUE_MAJESTY_AUDIO = {
           color = color / (color + vec3(0.62));
           color = mix(vec3(0.84, 0.89, 0.96), color, 0.82);
           color = clamp(color * 1.18, 0.0, 1.0);
+          // 近景保留亮面透光，讓較暗切面與輪廓從白底浮現。
+          vec3 closeContrast = pow(color, vec3(1.7, 1.55, 1.32));
+          color = mix(color, closeContrast, uCloseUp * (1.0 - smoothstep(0.2, 0.8, specSharp)));
 
           // 高透明玻璃 Alpha：正面清透融入背景（~0.34），邊緣與高光面晶瑩浮現（~0.88）
           float specAlpha = clamp(specSharp * 0.55 + facetSpark * glint * 0.45, 0.0, 0.55);
-          float glassAlpha = clamp(0.32 + fresnel * 0.54 + specAlpha, 0.28, 0.92) * uOpacity;
+          float glassAlpha = clamp(0.32 + fresnel * 0.54 + specAlpha + uCloseUp * (0.12 + 0.14 * rim), 0.28, 0.94) * uOpacity;
 
           gl_FragColor = vec4(color, glassAlpha);
         }
@@ -3072,7 +3123,7 @@ const HUE_MAJESTY_AUDIO = {
           float nodeGlow = smoothstep(0.92, 1.62, latG) + waveRing * 0.45;
           latticeColor = mix(latticeColor, vec3(1.0, 0.995, 0.99), clamp(nodeGlow * 0.72, 0.0, 0.88));
 
-          float shadowTrough = smoothstep(0.55, 0.08, latG) * latticeEnv * 0.055;
+          float shadowTrough = (1.0 - smoothstep(0.08, 0.55, latG)) * latticeEnv * 0.036;
 
           // -------------------------------------------------------------------
           // 2) 中景 → 全畫面：緩慢漂浮且跟隨音波滑動明滅的柔焦微彩光斑
@@ -3089,7 +3140,7 @@ const HUE_MAJESTY_AUDIO = {
             float baseRad = 0.30 + mod(fi * 0.27 + uSpin * 0.22 + uWavePos * 0.08, 0.96) + uPulse * 0.06;
             vec2 bCenter = vec2(cos(baseAng), sin(baseAng)) * baseRad;
             vec2 bSize = vec2(0.11 + mod(fi, 3.0) * 0.045, 0.036 + mod(fi + 1.0, 2.0) * 0.018) * (1.0 + 0.18 * uPulse);
-            float breathe = 0.42 + 0.58 * sin(uTime * (0.32 + mod(fi, 3.0) * 0.09) + fi * 2.3);
+            float breathe = 0.50 + 0.50 * sin(uTime * (0.32 + mod(fi, 3.0) * 0.09) + fi * 2.3);
             float bEnv = smoothstep(0.16, 0.38, baseRad) * smoothstep(1.34, 0.76, baseRad);
             float bInt = (0.28 + 0.30 * uPulse + 0.24 * waveRing + 0.22 * uGlint) * breathe * bEnv;
             blobAccum += suncatcherBlob(delta, bCenter, baseAng + 0.38 * sin(tFlow + fi), bSize, bInt);
@@ -3106,6 +3157,8 @@ const HUE_MAJESTY_AUDIO = {
           blobCol = mix(vec3(0.96, 0.98, 1.0), blobCol, 0.58);
 
           vec3 lightCol = (latticeColor * latticeAlpha + blobCol * blobAlpha) / max(latticeAlpha + blobAlpha, 1e-4);
+          float facetGlint = smoothstep(0.68, 0.97, latMax) * latticeEnv * (0.16 + 0.36 * uGlint);
+          lightCol = mix(lightCol, vec3(0.995, 0.992, 0.98), facetGlint);
           float lightAlpha = clamp(latticeAlpha + blobAlpha * 0.82, 0.0, 0.46);
 
           vec3 finalCol = mix(vec3(0.82, 0.86, 0.92), lightCol, lightAlpha / max(lightAlpha + shadowTrough, 1e-4));
@@ -3454,6 +3507,11 @@ const HUE_MAJESTY_AUDIO = {
     // 秒數劇情：3:21–4:01「咦 咦 咦 這人生不由我」皇冠停轉微傾沉降、光網收斂冷銀；4:02「來聲皇上吉祥」昂起全開七彩光瀑！
     const constraintAmt = smooth((s.time - 200.5) / 2.5) * (1 - smooth((s.time - 240.5) / 2.2));
     const finaleAmt = smooth((s.time - 242.0) / 2.2) * (1 - smooth((s.time - 266.0) / 5.0));
+    const firstPass = smooth((s.time - 71.62) / 1.38) * (1 - smooth((s.time - 75.02) / 2.22));
+    const finalPass = smooth((s.time - 242.54) / 1.42) * (1 - smooth((s.time - 246.24) / 2.44));
+    const closeUp = s.reduced ? 0 : Math.max(firstPass, finalPass);
+    const turn = smooth((s.time - 179.17) / 0.72) * (1 - smooth((s.time - 180.46) / 1.38));
+    const closeGlint = Math.max(firstPass * 0.21, finalPass * 0.36) * (s.reduced ? 0.35 : 1);
 
     // 優雅緩慢的「旋轉＋立體漂浮」物理律動（改用物理角速度單調累積，3:21 減速煞停絕不倒轉！）
     const spinDt = r.lastSpinMs ? Math.min(0.05, Math.max(0.001, (now - r.lastSpinMs) * 0.001)) : 1 / 60;
@@ -3483,13 +3541,25 @@ const HUE_MAJESTY_AUDIO = {
     r.up.crossVectors(r.right, r.forward).normalize();
 
     const camDist = Math.max(12, camera.position.length());
-    const depth = camDist * (mobile ? 1.56 : 1.46);
-    const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * depth / (camera.zoom || 1);
+    const homeDepth = camDist * (mobile ? 1.56 : 1.46);
+    const viewSlope = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) / (camera.zoom || 1);
+    const breathe = 1 + 0.032 * s.pulse + 0.14 * finaleAmt - 0.06 * constraintAmt;
+    const heroScale = (mobile ? 0.054 : 0.066) * homeDepth * viewSlope * breathe;
+    const finalShot = finalPass > 0;
+    const maxWidth = mobile ? (finalShot ? 0.49 : 0.40) : (finalShot ? 0.60 : 0.49);
+    const bodyRadius = r.gemMesh.geometry.boundingSphere.radius * heroScale;
+    const safeDepth = Math.max(camera.near + bodyRadius * 1.4,
+      bodyRadius / (viewSlope * camera.aspect * maxWidth));
+    const nearDepth = Math.min(homeDepth, Math.max(safeDepth, homeDepth * (finalShot ? 0.19 : 0.245)));
+    const depth = homeDepth + (nearDepth - homeDepth) * closeUp;
+    const halfH = viewSlope * depth;
     const halfW = halfH * camera.aspect;
 
     // 掛點定位於畫面右上方空中並隨風漂浮（寶石再縮小一半，極致精緻典雅！）
-    const nx = (mobile ? 0.56 : 0.74) + driftX;
-    const ny = (mobile ? 0.88 : 0.86) + bobY;
+    const homeX = (mobile ? 0.56 : 0.74) + driftX;
+    const homeY = (mobile ? 0.88 : 0.86) + bobY + turn * (s.reduced ? 0.01 : 0.055);
+    const nx = homeX + ((mobile ? 0.17 : 0.34) - homeX) * closeUp;
+    const ny = homeY + ((mobile ? 0.50 : 0.55) - homeY) * closeUp;
     const gemPos = r.gem.position;
     gemPos.copy(camera.position)
       .addScaledVector(r.forward, depth)
@@ -3497,20 +3567,20 @@ const HUE_MAJESTY_AUDIO = {
       .addScaledVector(r.up, ny * halfH);
 
     // 真實 1:1:1 等比縮放（右上精巧水晶皇冠吊墜，4:02 終段微幅放大更顯皇家氣勢）
-    const breathe = 1 + 0.032 * s.pulse + 0.14 * finaleAmt - 0.06 * constraintAmt;
-    const heroScale = (mobile ? 0.054 : 0.066) * halfH * breathe;
     r.gem.scale.set(heroScale, heroScale, heroScale);
+    r.gem.userData.closeUp = closeUp;
     // 讓懸吊掛組正向面向攝影機（絲線垂直向上延伸出畫面上緣）
     const heading = Math.atan2(camera.position.x - gemPos.x, camera.position.z - gemPos.z);
     r.gem.rotation.set(0, heading, 0);
 
     // 梨形水晶繞頂端掛點 (0,0,0) 隨風緩慢輕擺與自轉
     r.gemMesh.position.set(0, 0, 0);
-    r.gemMesh.rotation.set(0.18 + swingX, spinY, swingZ);
+    r.gemMesh.rotation.set(0.18 + swingX + closeUp * (finalShot ? 0.19 : 0.10),
+      spinY + closeUp * 0.36, swingZ - 0.065 * closeUp + turn * (s.reduced ? 0.015 : 0.11));
 
     // 銀白細絲線跟著極輕微擺動
     r.stringMesh.rotation.set(0, 0, swingZ * 0.25);
-    r.stringMat.uniforms.uOpacity.value = opacity;
+    r.stringMat.uniforms.uOpacity.value = opacity * (1 - smooth(closeUp / 0.72));
     r.stringMat.uniforms.uGlint.value = s.glint;
 
     r.gem.updateMatrixWorld(true);
@@ -3529,9 +3599,10 @@ const HUE_MAJESTY_AUDIO = {
     du.uGemInvRot.value.copy(du.uGemRot.value).transpose();
     du.uLightDir.value.copy(r.lightDir);
     du.uOpacity.value = opacity;
+    du.uCloseUp.value = closeUp;
     du.uWarmth.value = s.warmth;
     du.uLow.value = s.low;
-    du.glint.value = 0.08 + s.glint * 1.45;
+    du.glint.value = 0.08 + s.glint * 1.45 + closeGlint;
     du.uTime.value = s.time;
 
     // 冠部星芒精靈輕柔閃爍
@@ -3541,11 +3612,11 @@ const HUE_MAJESTY_AUDIO = {
       const spAlpha = clamp((0.12 + s.glint * 0.88) * (0.45 + 0.55 * pulse)) * opacity;
       sp.material.opacity = spAlpha;
       const baseSz = i === 0 ? 0.62 : 0.42;
-      sp.scale.setScalar(baseSz * (0.85 + 0.45 * s.glint));
+      sp.scale.setScalar(baseSz * (0.85 + 0.45 * s.glint) * (1 - 0.26 * closeUp));
     }
 
     // 光影層 A：覆蓋整個畫面的 GPU 動態鑽石光網＋飄移捕光光斑牆面（跟隨漂浮水晶與音波脈衝同步移動！）
-    const wallDepth = depth + heroScale * 2.2;
+    const wallDepth = homeDepth + heroScale * 2.2;
     const wallHalfH = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * wallDepth / (camera.zoom || 1);
     const wallHalfW = wallHalfH * camera.aspect;
 
@@ -3565,7 +3636,7 @@ const HUE_MAJESTY_AUDIO = {
     wu.uPulse.value = s.pulse;
     wu.uWaveEnergy.value = s.waveEnergy;
     wu.uWavePos.value = s.wavePos;
-    wu.uGlint.value = clamp(s.glint * (1 - 0.55 * constraintAmt) + 0.45 * finaleAmt);
+    wu.uGlint.value = clamp(s.glint * (1 - 0.55 * constraintAmt) + 0.45 * finaleAmt + closeGlint);
     wu.uOpacity.value = opacity;
 
     // 光影層 B：CD 下方地板連動放射彩虹光影（同步緩慢漂移與音波呼吸！）
@@ -3824,7 +3895,9 @@ const HUE_FISHTANK_AUDIO = {
       dFish = smin(dFish, dDorsal, 0.035);
       dFish = smin(dFish, dVentral, 0.032);
 
-      return smoothstep(blur, -blur * 0.65, dFish);
+      float silhouette = 1.0 - smoothstep(-blur * 0.65, blur, dFish);
+      float body = 1.0 - smoothstep(-blur * 0.45, blur, dBody);
+      return mix(silhouette * 0.68, silhouette, body);
     }
 
     // 計算魚群淡雅水影 + 同色系柔焦上升泡泡（透過積分 swimDrive 實現絲滑的鼓點甩尾推進感！）
@@ -3987,8 +4060,11 @@ const HUE_FISHTANK_AUDIO = {
           float rippleShift = (vWave1 * 0.62 + vWave2 * 0.38) * vibAmp;
 
           // 直向細碎波紋明暗條紋（呈現附圖中水面微皺造成的垂直條狀光影感）
-          float barShimmer = 0.62 + 0.38 * sin(rp.x * 42.0 + sin(rp.y * 12.0 - uTime * 2.4) * 1.4 + uTime * 2.6 + uPulse * 2.5);
-          barShimmer *= 0.78 + 0.22 * cos(rp.x * 74.0 - uTime * 3.8 + uRipple * 4.0);
+          float refraction = rp.x * 42.0 + sin(rp.y * 9.0 - uTime * 1.55) * 1.7 +
+            sin(rp.x * 12.0 + rp.y * 14.0) * 0.8;
+          float rippleRidge = 0.5 + 0.5 * sin(refraction + uTime * 2.1 + uPulse * 1.8);
+          float barShimmer = 0.46 + 0.54 * pow(rippleRidge, 2.1);
+          barShimmer *= 0.86 + 0.14 * cos(rp.x * 69.0 - uTime * 2.8 + uRipple * 3.0);
 
           // 柔焦橢圓光斑包絡（隨音波震動微幅呼吸擴張）
           vec2 pSize = vec2(0.24 + 0.04 * uPulse, 0.16 + 0.05 * uPulse + 0.03 * uWaveEnergy);
@@ -4008,7 +4084,7 @@ const HUE_FISHTANK_AUDIO = {
                        :                mix(c3, c4, (specT - 0.75) * 4.0);
           // 柔和淡雅不刺眼，改為偶爾陽光斜射玻璃時才浮現再柔和退去
           float rbOccasional = smoothstep(0.45, 0.90, sin(uTime * 0.34 + 0.6));
-          specCol = mix(vec3(0.96, 0.98, 1.0), specCol, 0.84);
+          specCol = mix(vec3(0.91, 0.98, 0.98), specCol, 0.34 + 0.39 * rippleRidge);
           float patchAlpha = clamp(patchEnv * (0.36 + 0.42 * uPulse + 0.26 * uWaveEnergy + 0.24 * uRipple), 0.0, 0.72) * rbOccasional;
 
           // 合成最終顏色：淡雅水波 → 同色系柔焦魚影與泡泡 → 震動彩虹水光波紋 → 淡雅水波亮脊
@@ -4694,6 +4770,7 @@ const HUE_CONQUEST_AUDIO = {
         uPulse: { value: 0 },
         uSpark: { value: 0 },
         uOpacity: { value: 0 },
+        uViewportAspect: { value: 1 },
         uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
       },
       vertexShader: /* glsl */ `
@@ -4705,10 +4782,13 @@ const HUE_CONQUEST_AUDIO = {
         uniform float uPulse;
         uniform float uSpark;
         uniform float uPixelRatio;
+        uniform float uViewportAspect;
 
         varying float vAlpha;
         varying float vHue;
         varying float vLife;
+        varying vec2 vTrail;
+        varying float vIsSpark;
 
         void main() {
           float cycleOff = aSeed.x;
@@ -4719,6 +4799,8 @@ const HUE_CONQUEST_AUDIO = {
           vec3 p = position;
           float life = 0.0;
           float vis = 0.0;
+          vTrail = vec2(0.0, -1.0);
+          vIsSpark = 0.0;
 
           if (kind < 0.5) {
             // 緩慢飄升的赤金餘燼火星
@@ -4735,10 +4817,13 @@ const HUE_CONQUEST_AUDIO = {
             float reach = 0.85 + 0.40 * uBurst + 0.28 * uPulse;
             p.x += aVel.x * drag * reach;
             p.y += aVel.y * drag * reach - 0.14 * t * t;
+            vec2 velocity = aVel.xy * exp(-t * 1.45) * reach - vec2(0.0, 0.28 * t);
+            vTrail = normalize(velocity * vec2(uViewportAspect, -1.0) + vec2(0.0001));
+            vIsSpark = 1.0;
             // 煙火僅在副歌／高潮（uBurst 高）或高頻強爆發時清楚綻放
             float burstGate = smoothstep(0.18, 0.85, uBurst + uSpark * 0.35);
-            float env = smoothstep(0.0, 0.06, life) * smoothstep(1.0, 0.25, life);
-            float twinkle = 0.65 + 0.35 * sin(uTime * 14.0 + cycleOff * 60.0);
+            float env = smoothstep(0.0, 0.06, life) * (1.0 - smoothstep(0.25, 1.0, life));
+            float twinkle = 0.82 + 0.18 * sin(uTime * 10.0 + cycleOff * 60.0);
             vis = env * burstGate * twinkle * (0.65 + 0.45 * uPulse + 0.35 * uSpark);
           }
 
@@ -4757,6 +4842,8 @@ const HUE_CONQUEST_AUDIO = {
         varying float vAlpha;
         varying float vHue;
         varying float vLife;
+        varying vec2 vTrail;
+        varying float vIsSpark;
 
         void main() {
           vec2 c = gl_PointCoord - vec2(0.5);
@@ -4765,11 +4852,19 @@ const HUE_CONQUEST_AUDIO = {
 
           // 柔焦熾熱火點（中心純白焦金、外緣赤紅／琥珀暈開）
           float core = exp(-d * d * 24.0);
-          float halo = smoothstep(0.5, 0.05, d);
+          float halo = 1.0 - smoothstep(0.05, 0.5, d);
+          if (vIsSpark > 0.5) {
+            float along = dot(c, vTrail);
+            float across = dot(c, vec2(-vTrail.y, vTrail.x));
+            float head = length(vec2(across, along - 0.17));
+            core = 1.0 - smoothstep(0.035, 0.18, head);
+            halo = exp(-100.0 * across * across) * smoothstep(-0.44, 0.14, along) *
+              (1.0 - smoothstep(0.19, 0.32, along));
+          }
 
-          vec3 crimson = vec3(0.86, 0.15, 0.10);
-          vec3 emberGold = vec3(0.98, 0.54, 0.14);
-          vec3 champagne = vec3(1.00, 0.86, 0.56);
+          vec3 crimson = vec3(0.76, 0.30, 0.17);
+          vec3 emberGold = vec3(0.95, 0.64, 0.33);
+          vec3 champagne = vec3(1.00, 0.91, 0.73);
           vec3 baseCol = mix(crimson, emberGold, vHue);
           baseCol = mix(baseCol, champagne, core * 0.85 * (1.0 - vLife * 0.4));
 
@@ -4982,6 +5077,7 @@ const HUE_CONQUEST_AUDIO = {
       r.sparksMesh.scale.set(wallHalfW * 1.05, wallHalfH * 1.05, 1);
       const su = r.sparksMat.uniforms;
       su.uTime.value = tVal;
+      su.uViewportAspect.value = camera.aspect;
       su.uBurst.value = 0.85 + 0.15 * s.burst;
       su.uBurn.value = s.burn;
       su.uPulse.value = r.smoothPulse;
@@ -5344,12 +5440,12 @@ const HUE_WEIGHT_AUDIO = {
           float sandFlash = clamp(sandNear.y * 1.15 + sandMid.y * 0.92 + sandFar.y * 0.68, 0.0, 1.60);
 
           float sandEnv = 0.52 + 0.48 * clamp(silkField, 0.0, 1.0);
-          float grainVis = sandGrain * sandEnv * (0.48 + 0.35 * uSpark + 0.22 * uPulse + 0.25 * uFrameless);
-          float flashVis = sandFlash * (0.68 + 0.72 * uSpark + 0.38 * uPulse + 0.35 * uFrameless);
+          float grainVis = sandGrain * sandEnv * (0.37 + 0.32 * uSpark + 0.20 * uPulse + 0.22 * uFrameless);
+          float flashVis = sandFlash * (0.37 + 0.72 * uSpark + 0.34 * uPulse + 0.26 * uFrameless);
 
           // 6) 色彩合成：極淡冷霧藍底襯托「純白俐落風帶」＋「B 藍重力光環」＋「一閃一閃純銀流沙」
-          vec3 mistBg      = vec3(0.86, 0.90, 0.97); // 極淡雅冷藍薄霧（讓白色風帶與銀白星芒清晰立體）
-          vec3 haloBlue    = vec3(0.32, 0.52, 0.90); // B 藍重力光環與迴響波
+          vec3 mistBg      = vec3(0.91, 0.94, 0.98); // 冷藍薄霧襯托白色風帶
+          vec3 haloBlue    = vec3(0.35, 0.52, 0.82); // B 藍重力光環與迴響波
           vec3 pureWhite   = vec3(1.00, 1.00, 1.00); // 純白風帶
           vec3 silverMetal = vec3(0.56, 0.58, 0.62); // 純銀色流沙金屬本體（零藍偏）
           vec3 silverGlint = vec3(1.00, 1.00, 1.00); // 一閃一閃亮銀白星芒
@@ -5371,7 +5467,8 @@ const HUE_WEIGHT_AUDIO = {
           float rbGate = smoothstep(0.70, 0.94, sin(uTime * 0.44 + 0.8));
           vec3 pearlRainbow = 0.64 + 0.36 * cos(vUv.x * 5.6 + r * 6.5 - uFlowPhase * 1.4 + vec3(0.0, 2.094, 4.188));
           float rbMask = clamp((r2 * 0.65 + r3 * 0.55 + echoVis * 0.85 + haloRing * 0.35) * rbGate, 0.0, 0.72);
-          col = mix(col, pearlRainbow, rbMask * 0.72);
+          vec3 pearlEdge = mix(vec3(0.85, 0.91, 0.97), pearlRainbow, 0.47);
+          col = mix(col, pearlEdge, rbMask * 0.58);
           a = clamp(a + rbMask * 0.20, 0.0, 0.84);
 
           // 疊上純銀色流沙金屬顆粒（清楚的銀灰微粒質感）
@@ -5792,9 +5889,9 @@ const HUE_HERO_AUDIO = {
           float slashB = clamp(sl2 * 0.95 * slashGate, 0.0, 1.25);
 
           // 5) 清透高明度 RGB 三原色調色（整體淡化 50%，保留偶發彩虹流光）
-          vec3 rgbRed   = vec3(0.94, 0.22, 0.26); // R 紅
-          vec3 rgbGreen = vec3(0.16, 0.78, 0.44); // G 綠
-          vec3 rgbBlue  = vec3(0.22, 0.44, 0.96); // B 藍
+          vec3 rgbRed   = vec3(0.92, 0.36, 0.44); // R 紅
+          vec3 rgbGreen = vec3(0.28, 0.72, 0.53); // G 綠
+          vec3 rgbBlue  = vec3(0.32, 0.52, 0.90); // B 藍
 
           float wR = (stR * 0.21 + slashR * 0.18);
           float wG = (stG * 0.19 + slashG * 0.16);
@@ -5803,6 +5900,9 @@ const HUE_HERO_AUDIO = {
 
           float totalW = max(wR + wG + wB + wRain, 1e-4);
           vec3 col = (rgbRed * wR + rgbGreen * wG + rgbBlue * wB + rainbowCol * wRain) / totalW;
+          float sharedCore = min(stR, min(stG, stB));
+          float lensWhite = smoothstep(0.24, 1.18, sharedCore) * (0.44 + 0.32 * uWaveEnergy);
+          col = mix(col, vec3(0.97, 0.98, 1.0), lensWhite);
 
           float alpha = clamp(wR + wG + wB + wRain, 0.0, 0.32);
           gl_FragColor = vec4(col, alpha * bottomFade * uOpacity);
@@ -6213,23 +6313,23 @@ const HUE_PLAYDEAD_AUDIO = {
           float echoTrace = sampleMonitorTrace(vUv, baseY + 0.040, ampScale * 0.52, 1.0);
           float echoGate = smoothstep(0.18, 0.85, uEcho + uPulse * 0.28);
 
-          float lineTotal = clamp(mainTrace * 1.02 + echoTrace * 0.32 * echoGate, 0.0, 1.35);
+          float lineTotal = clamp(mainTrace * 1.08 + echoTrace * 0.21 * echoGate * (1.0 - uFlatline), 0.0, 1.35);
 
           // 5) 翡翠心電儀表配色＋有時柔和轉為流動彩虹光譜再變回翡翠綠！
           vec3 gridCol  = vec3(0.28, 0.72, 0.52);
-          vec3 emerald  = vec3(0.00, 0.64, 0.33);
-          vec3 mintGlow = vec3(0.40, 0.90, 0.68);
+          vec3 emerald  = vec3(0.05, 0.56, 0.33);
+          vec3 mintGlow = vec3(0.53, 0.86, 0.72);
 
           float rbMix = smoothstep(0.68, 0.96, sin(uTime * 0.42 + 0.5));
           vec3 rainbowLine = 0.56 + 0.44 * cos(vUv.x * 6.2831 - uTime * 1.8 + vec3(0.0, 2.094, 4.188));
           vec3 baseLineCol = mix(emerald, mintGlow, smoothstep(0.25, 0.95, lineTotal) * 0.24);
-          vec3 lineCol = mix(baseLineCol, rainbowLine, rbMix * (1.0 - uFlatline));
+          vec3 lineCol = mix(baseLineCol, rainbowLine, rbMix * (1.0 - uFlatline) * (0.22 + 0.31 * uPulse));
           // 裝死平線轉極細冷灰青；1:29.5 復活瞬間打出薄荷白電擊脈衝光暈！
           lineCol = mix(lineCol, vec3(0.56, 0.67, 0.66), uFlatline * 0.72);
           lineCol = mix(lineCol, vec3(0.92, 1.00, 0.97), clamp(uRevive * 0.85, 0.0, 0.9));
 
-          float wGrid = clamp(grid * 0.10 + refLine, 0.0, 0.14);
-          float wVeil = veilField * 0.15 * (1.0 - uFlatline * 0.55) + uRevive * 0.16 * exp(-pow((vUv.y - baseY) / 0.14, 2.0));
+          float wGrid = clamp(grid * 0.068 + refLine, 0.0, 0.11);
+          float wVeil = veilField * 0.10 * (1.0 - uFlatline * 0.55) + uRevive * 0.14 * exp(-pow((vUv.y - baseY) / 0.14, 2.0));
           float wLine = lineTotal * (0.64 - 0.16 * uFlatline + 0.26 * uRevive);
 
           float totalW = max(wGrid + wVeil + wLine, 1e-4);
@@ -6923,7 +7023,7 @@ const HUE_DEVOUR_AUDIO = {
 
           vec3 colBackA = gargantuaWarmColor(backA * 0.88, gA.z);
           vec3 colBackB = gargantuaBlueColor(backB * 0.88, gB.z);
-          vec3 colExtra = mix(dualGargantuaColor(backExtra * 0.95, doppler, blueMix), prismLensing, rbGate * 0.78);
+          vec3 colExtra = mix(dualGargantuaColor(backExtra * 0.95, doppler, blueMix), prismLensing, rbGate * 0.45);
           float wBackSum = max(backA + backB + backExtra, 1e-4);
           vec3 backCol = (colBackA * backA + colBackB * backB + colExtra * backExtra) / wBackSum;
           backCol = backCol / (vec3(0.88) + backCol * 0.22);
@@ -6946,12 +7046,13 @@ const HUE_DEVOUR_AUDIO = {
 
           vec3 colBeltA = gargantuaWarmColor(fBeltA * 0.88, gA.z);
           vec3 colBeltB = gargantuaBlueColor(fBeltB * 0.88, gB.z);
-          vec3 colRim   = mix(dualGargantuaColor(photonRing * 0.95, doppler, blueMix), prismLensing, rbGate * 0.72);
+          vec3 colRim   = mix(dualGargantuaColor(photonRing * 0.95, doppler, blueMix), prismLensing, rbGate * 0.56);
           float wFrontSum = max(fBeltA + fBeltB + photonRing * 0.85, 1e-4);
           vec3 frontCol = (colBeltA * fBeltA + colBeltB * fBeltB + colRim * photonRing * 0.85) / wFrontSum;
 
           vec3 hotWhite = mix(vec3(1.00, 0.98, 0.93), vec3(0.95, 0.99, 1.00), blueMix);
-          frontCol = mix(frontCol, hotWhite, clamp(razorLine1 * 0.56 + smoothstep(1.15, 1.85, beltEnergy) * 0.45, 0.0, 0.85));
+          float narrowCore = smoothstep(0.20, 0.91, razorLine1);
+          frontCol = mix(frontCol, hotWhite, clamp(narrowCore * 0.64 + smoothstep(1.22, 1.85, beltEnergy) * 0.34, 0.0, 0.81));
 
           float frontMix = clamp(beltEnergy * 0.68 + photonRing * 0.66, 0.0, 0.95);
           col = mix(col, frontCol, frontMix);
@@ -6960,7 +7061,7 @@ const HUE_DEVOUR_AUDIO = {
           // 獨立疊加「重拍重力震波環」（無論分開、融合中或合體成巨型黑洞，皆清晰穿透吸積光環向外擴散！）
           float shockVis = clamp(shockRing * (0.95 + 0.45 * mergeAmt), 0.0, 1.35) * (1.0 - coreMask);
           vec3 shockCol = mix(dualGargantuaColor(shockVis * 1.15, doppler, blueMix), hotWhite, 0.36);
-          shockCol = mix(shockCol, prismLensing, rbGate * 0.65);
+          shockCol = mix(shockCol, prismLensing, rbGate * 0.48);
           col = mix(col, shockCol, clamp(shockVis * 0.72, 0.0, 0.85));
           alpha = max(alpha, clamp(shockVis * 0.78, 0.0, 0.88));
 

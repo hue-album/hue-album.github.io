@@ -366,7 +366,7 @@
       if (doCenter) {
         if (isGem) {
           // 03 皇上吉祥：3D 水晶皇冠平滑降落至視覺正中央
-          oy += -0.68 * halfH * centerBlend;
+          oy += -0.68 * halfH * centerBlend * (1 - (obj.userData.closeUp || 0));
         } else if (obj.name === 'hue-conquest-sparks') {
           obj.scale.y *= 1 - 0.18 * centerBlend;
           oy += -0.44 * halfH * centerBlend;

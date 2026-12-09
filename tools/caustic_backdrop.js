@@ -413,7 +413,7 @@ const HUE_MORE_MELODY =
     ctx.fillRect(0, 0, width, height);
 
     drawTexture(ctx, textures.shadow, width * (.47 + flow * .20), floorY * (.19 + flow * .064),
-      width * 1.52, floorY * .86, clamp(.39 + opening * .23 + .12 * energy + voidEclipse * .28));
+      width * 1.43, floorY * .81, clamp(.22 + opening * .15 + .08 * energy + voidEclipse * .32));
     drawTexture(ctx, textures.mist, width * (.63 - flow * .16), floorY * (.33 + flow * .08),
       width * 1.31, floorY * .82, clamp(.14 + haze * .18 + .11 * trailingEnergy + voidEclipse * .16));
     drawTexture(ctx, textures.glow, width * (.79 + flow * .08 + melody * .17 + sway * .17), -floorY * .03,
@@ -455,8 +455,8 @@ const HUE_MORE_MELODY =
         returnBurst * .92
       ) * (1 - voidEclipse * .85);
       if (prismGate > .01 && rayIndex < 2) {
-        ctx.globalAlpha = strength * presence * transmission * prismGate * (.28 + .14 * wave + .11 * pulse);
-        ctx.drawImage(textures.prism, 0, -shaftWidth * .68, shaftLength, shaftWidth * 1.36);
+        ctx.globalAlpha = strength * presence * transmission * prismGate * (.22 + .15 * wave + .09 * pulse);
+        ctx.drawImage(textures.prism, 0, -shaftWidth * .50, shaftLength, shaftWidth * 1.16);
       }
       if (!reduced && rayIndex < 2) {
         const travel = lightTravelAt(time - delay);
@@ -466,8 +466,8 @@ const HUE_MORE_MELODY =
           const endDistance = Math.min(shaftLength, (originX - width * .13) / cosine);
           const visibleLength = Math.max(0, endDistance - entryDistance);
           const center = entryDistance + visibleLength * (.13 + .70 * travel.progress);
-          drawTexture(ctx, textures.glint, center, 0, visibleLength * (.47 + wave * .24),
-            shaftWidth * (.26 + wave * .18), travel.opacity * presence * transmission * (.65 + pulse * .17));
+          drawTexture(ctx, textures.glint, center, 0, visibleLength * (.39 + wave * .22),
+            shaftWidth * (.20 + wave * .12), travel.opacity * presence * transmission * (.79 + pulse * .14));
         }
       }
       ctx.restore();

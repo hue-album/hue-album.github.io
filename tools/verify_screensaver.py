@@ -14,7 +14,9 @@ def main():
     p.add_argument('--iris-only', action='store_true', help='Run the track 02 mobile backdrop checks')
     p.add_argument('--more-only', action='store_true', help='Run the track 01 backdrop checks on desktop and mobile')
     p.add_argument('--majesty-only', action='store_true', help='Run the track 03 desktop and mobile backdrop checks')
+    p.add_argument('--crown-flight-only', action='store_true', help='Check camera-side crown close-ups and halo alignment')
     p.add_argument('--prism-framing-only', action='store_true', help='Check all manual backdrop viewports')
+    p.add_argument('--seek-bar-only', action='store_true', help='Check pointer and keyboard seeking in the three player views')
     p.add_argument('--prism-interaction-only', action='store_true', help='Check backdrop persistence and Escape dismissal')
     p.add_argument('--playdead-audio-only', action='store_true', help='Check track 08 real audio, mute and silence')
     args = p.parse_args()
@@ -501,6 +503,166 @@ def main():
         c.call('Page.enable')
         c.call('Runtime.enable')
         c.call('Page.addScriptToEvaluateOnNewDocument', {'source': render_scale_preload() + "\ntry{localStorage.removeItem('hue_play_unlocked_v1')}catch(e){}"})
+        if args.crown_flight_only:
+            sample_crown = """(() => {
+                const { scene, camera } = hueViewer;
+                const crown = scene.getObjectByName('hue-cut-gem-body');
+                const halo = scene.getObjectByName('hue-gem-scatter');
+                if (!crown?.parent?.visible || !halo?.visible) return null;
+                const positions = crown.geometry.attributes.position;
+                const point = new THREE.Vector3();
+                const view = camera.matrixWorldInverse;
+                let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, nearest = Infinity;
+                for (let i = 0; i < positions.count; i++) {
+                    point.fromBufferAttribute(positions, i).applyMatrix4(crown.matrixWorld);
+                    nearest = Math.min(nearest, -point.clone().applyMatrix4(view).z);
+                    point.project(camera);
+                    minX = Math.min(minX, point.x); maxX = Math.max(maxX, point.x);
+                    minY = Math.min(minY, point.y); maxY = Math.max(maxY, point.y);
+                }
+                crown.geometry.computeBoundingBox();
+                const bound = crown.geometry.boundingBox;
+                const crownCenter = point.set(0,(bound.min.y + bound.max.y) / 2,0).applyMatrix4(crown.matrixWorld).project(camera);
+                const u = halo.material.uniforms;
+                const light = new THREE.Vector3(u.uGemUv.value.x - .5, u.uGemUv.value.y - .5 - u.uPrismOffsetY.value, 0)
+                    .applyMatrix4(halo.matrixWorld).project(camera);
+                return { minX, maxX, minY, maxY, fraction: (maxX-minX) / 2, nearGap: nearest - camera.near,
+                    gap: Math.hypot((light.x-crownCenter.x) * innerWidth / 2, (light.y-crownCenter.y) * innerHeight / 2),
+                    approach: crown.parent.userData.closeUp, time: u.uTime.value };
+            })()"""
+
+            def seek_crown(at, in_flight):
+                c.eval_js(f"__huePlayControls.seekToTime({at})")
+                deadline = time.monotonic() + 8
+                while True:
+                    state_now = c.eval_js(sample_crown)
+                    if state_now and abs(state_now['time'] - at) < .6 and (state_now['approach'] > .8 if in_flight else state_now['approach'] == 0):
+                        return state_now
+                    assert time.monotonic() < deadline, (at, state_now)
+                    time.sleep(.075)
+
+            for label, width, height, mobile, reduced in [
+                ('desktop', 1440, 900, False, False), ('mobile', 390, 844, True, False),
+                ('side_panel', 1063, 893, False, False), ('narrow', 320, 740, True, False),
+                ('reduced', 390, 844, True, True),
+            ]:
+                c.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': height, 'deviceScaleFactor': 1, 'mobile': mobile})
+                c.call('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': 'reduce' if reduced else 'no-preference'}]})
+                c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html'})
+                c.call('Page.bringToFront')
+                v.wait_gate_interactive(c)
+                v.wait_ready(c)
+                v.type_gate_chars(c, 'RGB')
+                v.wait_gate_hidden(c)
+                c.eval_js("document.getElementById('btnEnterMusicPlayer').click(); loadTrack(2,true); setMobileMusicView('prism');")
+                deadline = time.monotonic() + 12
+                while not c.eval_js("audioPlayer.currentSrc.includes('/03.mp3') && audioPlayer.readyState >= 2 && __hueScreensaver.prismOpacity() > .98"):
+                    assert time.monotonic() < deadline, (label, 'track 03 not ready')
+                    time.sleep(.1)
+                distant = seek_crown(68, False)
+                first = seek_crown(73.26, not reduced)
+                v.save_shot(c, str(out), label + '_first.png')
+                final = seek_crown(244.25, not reduced)
+                v.save_shot(c, str(out), label + '_final.png')
+                # Portrait lyrics sit below the crown; landscape lyrics sit to its left.
+                min_y = -.18 if mobile else -.55
+                assert distant['fraction'] < .15 and distant['gap'] < 2, (label, distant)
+                if reduced:
+                    assert final['fraction'] < distant['fraction'] * 1.25, (label, distant, final)
+                else:
+                    assert max(.145, distant['fraction'] * 2.4) < first['fraction'] < final['fraction'] <= .46, (label, distant, first, final)
+                    assert seek_crown(245.6, True)['fraction'] > first['fraction'], label
+                    for view in ('cd', 'pet'):
+                        c.eval_js(f"setMobileMusicView('{view}')")
+                        close = seek_crown(244.25, True)
+                        assert close['gap'] < 2 and min_y < close['minY'] < close['maxY'] < .92, (label, view, close)
+                for pose in (first, final):
+                    assert -.94 < pose['minX'] < pose['maxX'] < .94 and min_y < pose['minY'] < pose['maxY'] < .94, (label, pose)
+                    if not mobile:
+                        assert pose['minX'] > 0, (label, 'crown entered the lyrics half', pose)
+                    assert pose['nearGap'] > 0 and pose['gap'] < 2, (label, pose)
+                assert seek_crown(70, False)['fraction'] < .16, label
+                assert seek_crown(250, False)['fraction'] < .16, label
+                assert not [e for e in c.events if e.get('method') == 'Runtime.exceptionThrown'], label
+                print('[CROWN_FLIGHT_PASSED]', label, first['fraction'], final['fraction'], flush=True)
+            return
+        if args.seek_bar_only:
+            for mobile, width, height in [(False, 1440, 900), (True, 390, 844)]:
+                c.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': height, 'deviceScaleFactor': 1, 'mobile': mobile})
+                c.call('Emulation.setTouchEmulationEnabled', {'enabled': mobile})
+                c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html'})
+                c.call('Page.bringToFront')
+                v.wait_gate_interactive(c)
+                v.wait_ready(c)
+                v.type_gate_chars(c, 'RGB')
+                v.wait_gate_hidden(c)
+                c.eval_js("document.getElementById('btnEnterMusicPlayer').click(); loadTrack(4,true);")
+                deadline = time.monotonic() + 12
+                while not c.eval_js("audioPlayer.readyState >= 2 && audioPlayer.currentSrc.includes('/05.mp3')"):
+                    assert time.monotonic() < deadline, 'track 05 not ready'
+                    time.sleep(.1)
+                for view, ratio, offset in [('cd', .68, 0), ('pet', .29, -7), ('prism', .336, 8)]:
+                    c.eval_js(f"window.setMobileMusicView('{view}');")
+                    point = c.eval_js("""(() => {
+                        const r = document.getElementById('playerProgressSlider').parentElement.getBoundingClientRect();
+                        const x = r.left + r.width * RATIO, y = r.top + r.height / 2 + OFFSET;
+                        return {x, y, hit: document.elementFromPoint(x,y)?.id, duration: audioPlayer.duration};
+                    })()""".replace('RATIO', str(ratio)).replace('OFFSET', str(offset)))
+                    x, y = point['x'], point['y']
+                    if mobile:
+                        c.call('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y}]})
+                        c.call('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+                    else:
+                        for event in ('mousePressed', 'mouseReleased'):
+                            c.call('Input.dispatchMouseEvent', {'type': event, 'button': 'left', 'x': x, 'y': y, 'clickCount': 1})
+                    deadline = time.monotonic() + 4
+                    while True:
+                        when = c.eval_js('audioPlayer.currentTime')
+                        if abs(when - ratio * point['duration']) <= 1.4:
+                            break
+                        assert time.monotonic() < deadline, (mobile, view, point, when)
+                        time.sleep(.08)
+                deadline = time.monotonic() + 8
+                while not c.eval_js("__hueScreensaver.prismOpacity() > .98 && hueViewer.scene.getObjectByName('hue-conquest-wall')?.visible"):
+                    assert time.monotonic() < deadline, (mobile, 'track 05 backdrop did not appear')
+                    time.sleep(.1)
+                c.eval_js("window.__testedConquestWall = hueViewer.scene.getObjectByName('hue-conquest-wall'); true")
+                for view in ('prism', 'cd', 'pet'):
+                    c.eval_js(f"setMobileMusicView('{view}')")
+                    time.sleep(.25)
+                    assert c.eval_js("""__hueScreensaver.getState().prismTrack === '05' &&
+                        __testedConquestWall === hueViewer.scene.getObjectByName('hue-conquest-wall') &&
+                        __testedConquestWall.visible &&
+                        getComputedStyle(document.getElementById('playerLyricsScroll')).visibility === 'visible' &&
+                        !document.getElementById('hueConquestCaption')"""), (mobile, view)
+                    v.save_shot(c, str(out), ('mobile' if mobile else 'desktop') + f'_restored_{view}.png')
+                c.eval_js("setMobileMusicView('cd'); __huePlayControls.setPlayingState(false); __hueScreensaver.activity();")
+                rail = c.eval_js("""(() => {
+                    const r = document.getElementById('playerProgressSlider').parentElement.getBoundingClientRect();
+                    return {left:r.left, width:r.width, y:r.top + r.height / 2, duration:audioPlayer.duration};
+                })()""")
+                left, width_css, y = rail['left'], rail['width'], rail['y']
+                if mobile:
+                    for event, points in [
+                        ('touchStart', [{'x': left + width_css * .46, 'y': y, 'id': 1}]),
+                        ('touchMove', [{'x': left + width_css * .77, 'y': y - 23, 'id': 1}]),
+                        ('touchEnd', []),
+                    ]:
+                        c.call('Input.dispatchTouchEvent', {'type': event, 'touchPoints': points})
+                else:
+                    for event, ratio, dy, buttons in [
+                        ('mousePressed', .46, 0, 1), ('mouseMoved', .77, -23, 1), ('mouseReleased', .77, -23, 0),
+                    ]:
+                        c.call('Input.dispatchMouseEvent', {'type': event, 'button': 'left', 'buttons': buttons,
+                               'clickCount': 1, 'x': left + width_css * ratio, 'y': y + dy})
+                assert c.eval_js('audioPlayer.paused && Math.abs(audioPlayer.currentTime - audioPlayer.duration * .77) < 1.4')
+                c.eval_js("document.getElementById('playerProgressSlider').focus()")
+                for kind in ('keyDown', 'keyUp'):
+                    c.call('Input.dispatchKeyEvent', {'type': kind, 'key': 'Home', 'code': 'Home', 'windowsVirtualKeyCode': 36})
+                assert c.eval_js('audioPlayer.paused && audioPlayer.currentTime < .5')
+                assert not [e for e in c.events if e.get('method') == 'Runtime.exceptionThrown']
+                print('[SEEK_BAR_PASSED]', 'mobile' if mobile else 'desktop', flush=True)
+            return
         if args.playdead_audio_only:
             trace = """(() => {
                 const wall = hueViewer.scene.getObjectByName('hue-playdead-wall');

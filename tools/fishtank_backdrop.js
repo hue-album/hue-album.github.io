@@ -232,7 +232,9 @@ const HUE_FISHTANK_AUDIO = {
       dFish = smin(dFish, dDorsal, 0.035);
       dFish = smin(dFish, dVentral, 0.032);
 
-      return smoothstep(blur, -blur * 0.65, dFish);
+      float silhouette = 1.0 - smoothstep(-blur * 0.65, blur, dFish);
+      float body = 1.0 - smoothstep(-blur * 0.45, blur, dBody);
+      return mix(silhouette * 0.68, silhouette, body);
     }
 
     // 計算魚群淡雅水影 + 同色系柔焦上升泡泡（透過積分 swimDrive 實現絲滑的鼓點甩尾推進感！）
@@ -395,8 +397,11 @@ const HUE_FISHTANK_AUDIO = {
           float rippleShift = (vWave1 * 0.62 + vWave2 * 0.38) * vibAmp;
 
           // 直向細碎波紋明暗條紋（呈現附圖中水面微皺造成的垂直條狀光影感）
-          float barShimmer = 0.62 + 0.38 * sin(rp.x * 42.0 + sin(rp.y * 12.0 - uTime * 2.4) * 1.4 + uTime * 2.6 + uPulse * 2.5);
-          barShimmer *= 0.78 + 0.22 * cos(rp.x * 74.0 - uTime * 3.8 + uRipple * 4.0);
+          float refraction = rp.x * 42.0 + sin(rp.y * 9.0 - uTime * 1.55) * 1.7 +
+            sin(rp.x * 12.0 + rp.y * 14.0) * 0.8;
+          float rippleRidge = 0.5 + 0.5 * sin(refraction + uTime * 2.1 + uPulse * 1.8);
+          float barShimmer = 0.46 + 0.54 * pow(rippleRidge, 2.1);
+          barShimmer *= 0.86 + 0.14 * cos(rp.x * 69.0 - uTime * 2.8 + uRipple * 3.0);
 
           // 柔焦橢圓光斑包絡（隨音波震動微幅呼吸擴張）
           vec2 pSize = vec2(0.24 + 0.04 * uPulse, 0.16 + 0.05 * uPulse + 0.03 * uWaveEnergy);
@@ -416,7 +421,7 @@ const HUE_FISHTANK_AUDIO = {
                        :                mix(c3, c4, (specT - 0.75) * 4.0);
           // 柔和淡雅不刺眼，改為偶爾陽光斜射玻璃時才浮現再柔和退去
           float rbOccasional = smoothstep(0.45, 0.90, sin(uTime * 0.34 + 0.6));
-          specCol = mix(vec3(0.96, 0.98, 1.0), specCol, 0.84);
+          specCol = mix(vec3(0.91, 0.98, 0.98), specCol, 0.34 + 0.39 * rippleRidge);
           float patchAlpha = clamp(patchEnv * (0.36 + 0.42 * uPulse + 0.26 * uWaveEnergy + 0.24 * uRipple), 0.0, 0.72) * rbOccasional;
 
           // 合成最終顏色：淡雅水波 → 同色系柔焦魚影與泡泡 → 震動彩虹水光波紋 → 淡雅水波亮脊
