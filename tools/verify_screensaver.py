@@ -126,6 +126,54 @@ def main():
             time.sleep(.1)
         v.save_shot(c, str(out), label + f'_{track}_prism.png')
         if label in ('desktop_more', 'mobile_lyrics'):
+            assert c.eval_js("""(() => {
+                const {scene} = hueViewer;
+                const stage = scene.getObjectByName('hue-more-prism-stage');
+                const glass = scene.getObjectByName('hue-more-prism-glass');
+                const beams = scene.getObjectByName('hue-more-prism-beams');
+                const shadow = scene.getObjectByName('hue-more-prism-shadow');
+                if (!stage || !stage.visible || !glass || !beams || !shadow) return false;
+                const position = beams.geometry.getAttribute('position');
+                const kinds = beams.geometry.getAttribute('lightKind');
+                if (!kinds) return false;
+                const red = 7, violet = kinds.array.findIndex(kind => kind > 0) - 2;
+                return glass.geometry.type === 'ExtrudeGeometry' &&
+                    violet > red &&
+                    position.array.every(Number.isFinite) &&
+                    position.getX(red) > position.getX(violet) && position.getX(violet) > .5 &&
+                    position.getY(red) > 0 && position.getY(violet) > 0 &&
+                    !scene.getObjectByName('hue-more-prism-receiver');
+            })()"""), "Track 01 should render the WebGL prism and its airborne spectrum without a floor projection"
+            response = c.eval_js("""(() => {
+                const {scene, camera, renderer} = hueViewer;
+                const beams = scene.getObjectByName('hue-more-prism-beams');
+                const {power, echo, whiteEcho, cloudLight} = beams.material.uniforms;
+                function at(time) {
+                    __syncHueMorePrismScene(THREE, scene, camera, false, 0, innerWidth < 768, renderer, time);
+                    __syncHueMorePrismScene(THREE, scene, camera, true, 1, innerWidth < 768, renderer, time);
+                    return [power.value, echo.value, whiteEcho.value];
+                }
+                try {
+                    return {quiet: at(115), first: at(48.13), rainbowOnly: at(133.02), two: at(133.14),
+                        peak: at(133.40), last: at(184.32), cleared: at(134.12),
+                        mainAccent: at(133.20)[0], laterAccent: at(184.12)[0],
+                        cloud: [119.8, 132.28, 132.77, 133.2].map(time => {
+                            at(time);
+                            return cloudLight.value;
+                        })};
+                } finally {
+                    at(audioPlayer.currentTime);
+                }
+            })()""")
+            assert response["quiet"][1:] == [0, 0] and response["cleared"][1:] == [0, 0], response
+            assert response["first"][1] > .3 and response["first"][2] == 0, response
+            assert response["rainbowOnly"][0] > .45 and response["rainbowOnly"][1:] == [0, 0], response
+            assert response["two"][1] > .3 and response["two"][2] == 0, response
+            assert min(response["peak"][1:] + response["last"][1:]) > .3, response
+            assert response["peak"][0] > response["quiet"][0] + .25, response
+            assert response["mainAccent"] > response["laterAccent"], response
+            shade, before_open, opening, bright = response["cloud"]
+            assert shade < .4 and opening > before_open and bright >= opening and bright > .9, response
             for position, cue in ((23, 'mist'), (44.8, 'light'), (54, 'wake'), (77, 'reach'), (111, 'void'),
                                   (121, 'ember'), (138, 'return'), (206, 'embrace'), (217, 'afterglow')):
                 c.eval_js(f'window.__huePlayControls.seekToTime({position})')
@@ -137,136 +185,56 @@ def main():
                     v.save_shot(c, str(out), label + '_' + cue + '.png')
             response = c.eval_js("""(() => {
                 const canvas = document.createElement('canvas');
-                canvas.width = 224; canvas.height = 380;
                 const ctx = canvas.getContext('2d');
                 const event = HUE_MORE_BASS_EVENTS.find(([at, strength]) => at > 7600 && at < 8000 && strength >= 80);
-                if (!event) return [];
-                const time = event[0] / 100 + .22;
-                const drawImage = ctx.drawImage;
-                let rays, glints, beatRays, cloudRays, angles;
-                ctx.drawImage = function(img, x, y, width, height) {
-                    if ([144, 160, 192, 256].includes(img.width)) {
-                        const transform = this.getTransform();
-                        angles.push(-transform.b / transform.a);
-                    }
-                    if (img.width === 256 && img.height === 96) {
-                        const transform = this.getTransform();
-                        rays.push({width: height, reach: width, alpha: this.globalAlpha, x: transform.e, y: transform.f,
-                            dx: transform.a, dy: transform.b, viewport: canvas.width});
-                    }
-                    if (img.width === 160 && img.height === 64) beatRays.push(this.globalAlpha);
-                    if (img.width === 144 && img.height === 56) {
-                        const transform = this.getTransform();
-                        cloudRays.push({x: (transform.e + transform.a * width * .35) / canvas.width,
-                            opacity: this.globalAlpha});
-                    }
-                    if (img.width === 96 && img.height === 96 && width > 0 && this.globalAlpha > .12) {
-                        const transform = this.getTransform();
-                        glints.push(transform.e + transform.a * (x + width / 2));
-                    }
-                    return drawImage.call(this, img, x, y, width, height);
-                };
-                const draw = (at, reduced) => {
-                    rays = [];
-                    glints = [];
-                    beatRays = [];
-                    cloudRays = [];
-                    angles = [];
-                    __drawHueCaustic(ctx, canvas.width, canvas.height, at, 0, reduced);
-                    return rays;
-                };
-                const middleLightCoverage = () => {
-                    let mostLit = 0;
-                    for (const sample of [21, 24, 27, 31, 34, 39, 55, 77, 139]) {
-                        draw(sample, false);
-                        const strip = ctx.getImageData(0, Math.floor(canvas.height * .45), canvas.width,
-                            Math.max(1, Math.floor(canvas.height * .05))).data;
-                        let lit = 0;
-                        for (let i = 0; i < strip.length; i += 4) {
-                            if (strip[i] >= 214 && strip[i] - strip[i + 2] >= 7) lit++;
+                const at = event[0] / 100 + .20;
+                const draw = (time, reduced = false) => {
+                    const cue = __drawHueCaustic(ctx, canvas.width, canvas.height, time, 0, reduced);
+                    const image = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+                    const stats = { cue, light: 0, spectral: [0, 0, 0], bottomWhite: true };
+                    for (let i = 0; i < image.length; i += 4) {
+                        const [r,g,b] = [image[i], image[i+1], image[i+2]];
+                        const chroma = Math.max(r,g,b) - Math.min(r,g,b);
+                        if (chroma >= 18) {
+                            if (r > b + 13 && r > g + 8) { stats.spectral[0]++; stats.light += chroma; }
+                            if (g > r + 9 && g > b + 5) { stats.spectral[1]++; stats.light += chroma; }
+                            if (b > r + 12 && b > g + 8) stats.spectral[2]++;
                         }
-                        mostLit = Math.max(mostLit, lit * 4 / strip.length);
+                        if (i / (4 * canvas.width) > canvas.height * .92) {
+                            stats.bottomWhite = stats.bottomWhite && r === 255 && g === 255 && b === 255 && image[i+3] === 255;
+                        }
                     }
-                    return mostLit;
+                    return { image, stats };
                 };
-                const portraitCoverage = middleLightCoverage();
-                const normal = draw(time, false);
-                const sampledSlopes = [...angles];
-                const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-                let maxChroma = 0, darkest = 255;
-                for (let i = 0; i < pixels.length; i += 4) {
-                    maxChroma = Math.max(maxChroma,
-                        Math.max(pixels[i], pixels[i+1], pixels[i+2]) - Math.min(pixels[i], pixels[i+1], pixels[i+2]));
-                    darkest = Math.min(darkest, pixels[i]);
-                }
-                const reduced = draw(time, true);
-                const intro = draw(0, false);
-                const ember = draw(122, false);
-                canvas.width = 480; canvas.height = 270;
-                const desktop = draw(time, false);
-                sampledSlopes.push(...angles);
-                const landscapeCoverage = middleLightCoverage();
-                canvas.width = 224; canvas.height = 380;
-                const saved = HUE_MORE_BASS_EVENTS.splice(0);
-                try {
-                    const baseline = draw(time, false);
-                    const reducedBaseline = draw(time, true);
-                    // Isolate the continuous waveform in the intro by removing all bass events.
-                    const introLevels = [], introGlints = [], introBeatRays = [], introCloudRays = [];
-                    for (let centisecond = 2000; centisecond < 4000; centisecond += 25) {
-                        introLevels.push(draw(centisecond / 100, false)[0]);
-                        introGlints.push(...glints);
-                        introBeatRays.push(Math.max(0, ...beatRays));
-                        introCloudRays.push(...cloudRays);
-                        sampledSlopes.push(...angles);
+                const pixelDelta = (a,b) => a.reduce((sum,value,i) => sum + Math.abs(value - b[i]), 0);
+                return [[480, 270], [224, 380]].map(([width,height]) => {
+                    canvas.width = width; canvas.height = height;
+                    const onBeat = draw(at);
+                    const reduced = draw(at, true);
+                    const eclipse = draw(119.8);
+                    const returned = draw(135.0);
+                    const motion = pixelDelta(draw(at + .75).image, onBeat.image);
+                    const saved = HUE_MORE_BASS_EVENTS.splice(0);
+                    try {
+                        const quietBeat = draw(at);
+                        const quietReduced = draw(at, true);
+                        return { viewport: [width,height], cue: onBeat.stats.cue,
+                            spectrum: onBeat.stats.spectral, motion,
+                            normalBeat: pixelDelta(onBeat.image, quietBeat.image),
+                            reducedBeat: pixelDelta(reduced.image, quietReduced.image),
+                            eclipse: eclipse.stats.light, returned: returned.stats.light,
+                            bottomWhite: onBeat.stats.bottomWhite && returned.stats.bottomWhite };
+                    } finally {
+                        HUE_MORE_BASS_EVENTS.push(...saved);
                     }
-                    const entries = introLevels.map(ray => ray.x / canvas.width);
-                    const clearRays = introLevels.filter(ray => ray.alpha > .35).length;
-                    const coveredRays = introLevels.filter(ray => ray.alpha < .14).length;
-                    const cloudRayXs = introCloudRays.filter(ray => ray.opacity >= .20).map(ray => ray.x);
-                    const quietEntries = [];
-                    for (let time = 218; time <= 221; time += .125)
-                        quietEntries.push(draw(time, false)[0].x / canvas.width);
-                    const accentsVisible = introBeatRays.filter(opacity => opacity > .35).length;
-                    const accentsHidden = introBeatRays.filter(opacity => opacity === 0).length;
-                    introLevels.sort((a, b) => a.width - b.width);
-                    return [normal, reduced, baseline, reducedBaseline, intro, ember, desktop,
-                        introLevels[0], introLevels.at(-1), {
-                            frames: introGlints.length, left: Math.min(...introGlints) / canvas.width,
-                            right: Math.max(...introGlints) / canvas.width, maxChroma, darkest,
-                            entryTravel: Math.max(...entries) - Math.min(...entries),
-                            quietTravel: Math.max(...quietEntries) - Math.min(...quietEntries), accentsVisible, accentsHidden,
-                            coveredRays, clearRays, cloudBreaks: cloudRayXs.length,
-                            cloudBreakTravel: Math.max(...cloudRayXs) - Math.min(...cloudRayXs),
-                            slopes: [Math.min(...sampledSlopes), Math.max(...sampledSlopes)], portraitCoverage, landscapeCoverage
-                        }];
-                } finally {
-                    HUE_MORE_BASS_EVENTS.push(...saved);
-                }
+                });
             })()""")
-            normal, reduced, baseline, reduced_baseline, intro, ember, desktop, quiet, loud, glints = response
-            assert len(intro) == len(normal) == 3 and len(desktop) == 5 and len(ember) == 1, response
-            for ray in intro + normal + desktop + ember:
-                assert ray['y'] < 0 or ray['x'] > ray['viewport'], ray
-                assert ray['dx'] < 0 and ray['dy'] > 0, ray
-            for dimension in ('width', 'reach'):
-                assert reduced[0][dimension] > reduced_baseline[0][dimension], response
-                assert normal[0][dimension] - baseline[0][dimension] > reduced[0][dimension] - reduced_baseline[0][dimension], response
-            assert normal[0]['width'] > baseline[0]['width'] * 1.27, response
-            assert loud['width'] > quiet['width'] * 1.80 and loud['reach'] > quiet['reach'] * 1.35, (quiet, loud)
-            assert normal[0]['alpha'] > baseline[0]['alpha'], response
-            assert glints['coveredRays'] >= 5 and glints['clearRays'] >= 5, glints
-            assert glints['cloudBreaks'] >= 5 and glints['cloudBreakTravel'] > .16, glints
-            assert glints['frames'] >= 10 and .10 < glints['left'] < glints['right'] < .94, glints
-            assert glints['right'] - glints['left'] >= .22, glints
-            # Check visible separation between the subtle warm/cool rays and occasional atmospheric prism halo.
-            assert 16 <= glints['maxChroma'] <= 125 and 190 <= glints['darkest'] < 230, glints
-            assert glints['slopes'] and all(.12 < slope < .41 for slope in glints['slopes']), glints
-            assert glints['portraitCoverage'] >= .06 and glints['landscapeCoverage'] >= .06, glints
-            assert glints['entryTravel'] >= .32 and glints['quietTravel'] >= .13, glints
-            assert glints['accentsVisible'] >= 4 and glints['accentsHidden'] >= 4, glints
-            print('[MORE_MEASURED_BASS_AND_WAVEFORM]', {'beat': normal[0], 'without_beat': baseline[0],
-                  'soft_intro': quiet, 'loud_intro': loud, 'traveling_intro_light': glints}, flush=True)
+            for probe in response:
+                assert probe["cue"] == "reach" and probe["bottomWhite"], probe
+                assert min(probe["spectrum"]) >= 12, probe
+                assert probe["motion"] > 6500 and probe["normalBeat"] > probe["reducedBeat"] > 800, probe
+                assert probe["returned"] > probe["eclipse"] * 1.25, probe
+            print('[MORE_GLASS_PRISM_WAVEFORM]', response, flush=True)
         if label == 'mobile_iris':
             for position, cue in ((53, 'distance'), (90, 'field'), (172, 'thorn'), (212, 'absence'), (343, 'garden')):
                 c.eval_js(f'window.__huePlayControls.seekToTime({position})')

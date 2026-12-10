@@ -681,6 +681,11 @@ const HUE_FISHTANK_AUDIO = {
     return __wrappedDrawCache[track];
   };
   window.__syncHueBackdropScene = function (THREE, scene, camera, floor, envMap, trackNum, opacity, mobile, renderer) {
+    if (window.__syncHueMorePrismScene) {
+      const audio = window.audioPlayer;
+      const playbackTime = audio && audio.readyState >= 1 ? audio.currentTime : undefined;
+      window.__syncHueMorePrismScene(THREE, scene, camera, trackNum === '01', opacity, mobile, renderer, playbackTime);
+    }
     if (window.__syncHueMajestyScene) window.__syncHueMajestyScene(THREE, scene, camera, floor, envMap, trackNum === '03', trackNum === '03' ? opacity : 0, mobile, renderer);
     if (window.__syncHueFishtankScene) window.__syncHueFishtankScene(THREE, scene, camera, floor, trackNum === '04', trackNum === '04' ? opacity : 0, mobile);
     if (window.__syncHueConquestScene) window.__syncHueConquestScene(THREE, scene, camera, floor, trackNum === '05', trackNum === '05' ? opacity : 0, mobile);
