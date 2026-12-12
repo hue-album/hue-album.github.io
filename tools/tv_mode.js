@@ -100,50 +100,62 @@
     seekTip.hidden = true;
     progressSlider.parentElement.appendChild(seekTip);
 
-    function seekAtPointer(event) {
-      var rail = progressSlider.parentElement.getBoundingClientRect();
-      if (!rail.width) return;
-      var ratio = Math.max(0, Math.min(1, (event.clientX - rail.left) / rail.width));
-      if (seekPointer !== null) {
-        var duration = (window.audioPlayer && window.audioPlayer.duration) || (window.__hueCurrentTrack && window.__hueCurrentTrack.duration);
-        if (isFinite(duration) && duration > 0) {
-          var seconds = Math.floor(duration * ratio);
-          seekTip.textContent = Math.floor(seconds / 60) + ':' + ('0' + seconds % 60).slice(-2);
-          seekTip.style.left = Math.max(27, Math.min(rail.width - 27, rail.width * ratio)) + 'px';
-          seekTip.hidden = false;
-        }
-      }
-      var value = String(Math.round(ratio * Number(progressSlider.max)));
-      if (progressSlider.value === value) return;
-      progressSlider.value = value;
-      progressSlider.dispatchEvent(new Event('input', { bubbles: true }));
+    // Leave the range input available to keyboard and assistive technology.
+    // A separate hit surface prevents native touch scrubbing from seeking twice.
+    var hit = document.createElement('span');
+    hit.setAttribute('aria-hidden','true');
+    hit.style.cssText='position:absolute;left:0;right:0;top:50%;height:32px;transform:translateY(-50%);touch-action:none;cursor:pointer;z-index:2';
+    progressSlider.parentElement.appendChild(hit);
+    progressSlider.style.pointerEvents = 'none';
+    var seekTrack;
+    var playerProgressFill = document.getElementById('playerProgressFill');
+    function pointerRatio(event) {
+      var rail = hit.getBoundingClientRect();
+      if (!rail.width) return null;
+      return Math.max(0,Math.min(1,(event.clientX-rail.left)/rail.width));
     }
-
-    progressSlider.addEventListener('pointerdown', function (event) {
-      if (event.button !== 0 || seekPointer !== null) return;
-      event.preventDefault();
-      seekPointer = event.pointerId;
-      progressSlider.parentElement.classList.add('is-seeking');
-      progressSlider.focus({ preventScroll: true });
-      progressSlider.setPointerCapture(event.pointerId);
-      seekAtPointer(event);
-    });
-    progressSlider.addEventListener('pointermove', function (event) {
-      if (event.pointerId === seekPointer) seekAtPointer(event);
-    });
-    progressSlider.addEventListener('pointerup', function (event) {
-      if (event.pointerId !== seekPointer) return;
-      clearSeekPointer(event);
-      seekAtPointer(event);
-    });
+    function previewSeek(event) {
+      var ratio = pointerRatio(event);
+      var duration = window.audioPlayer.duration || (seekTrack && seekTrack.duration);
+      if (ratio === null || !isFinite(duration) || duration <= 0) return;
+      var seconds = Math.floor(duration*ratio);
+      seekTip.textContent = Math.floor(seconds/60)+':'+('0'+seconds%60).slice(-2);
+      var width = hit.getBoundingClientRect().width;
+      seekTip.style.left = Math.max(27,Math.min(width-27,width*ratio))+'px';
+      seekTip.hidden = false;
+      playerProgressFill.style.width = (100*ratio)+'%';
+    }
     function clearSeekPointer(event) {
-      if (event.pointerId !== seekPointer) return;
+      if (seekPointer === null || (event.pointerId != null && event.pointerId !== seekPointer)) return;
       seekPointer = null;
       seekTip.hidden = true;
       progressSlider.parentElement.classList.remove('is-seeking');
+      playerProgressFill.style.width = (100*progressSlider.value/progressSlider.max)+'%';
     }
-    progressSlider.addEventListener('pointercancel', clearSeekPointer);
-    progressSlider.addEventListener('lostpointercapture', clearSeekPointer);
+    hit.addEventListener('pointerdown',function(event) {
+      if (event.button !== 0 || seekPointer !== null) return;
+      event.preventDefault();
+      seekTrack = window.__hueCurrentTrack;
+      seekPointer = event.pointerId;
+      progressSlider.parentElement.classList.add('is-seeking');
+      progressSlider.focus({preventScroll:true});
+      hit.setPointerCapture(event.pointerId);
+      previewSeek(event);
+    });
+    hit.addEventListener('pointermove',function(event) {
+      if (event.pointerId === seekPointer) previewSeek(event);
+    });
+    hit.addEventListener('pointerup',function(event) {
+      if (event.pointerId !== seekPointer) return;
+      var ratio = pointerRatio(event);
+      clearSeekPointer(event);
+      if (ratio === null || seekTrack !== window.__hueCurrentTrack) return;
+      progressSlider.value = String(Math.round(ratio*progressSlider.max));
+      progressSlider.dispatchEvent(new Event('input',{bubbles:true}));
+    });
+    hit.addEventListener('pointercancel',clearSeekPointer);
+    hit.addEventListener('lostpointercapture',clearSeekPointer);
+    window.addEventListener('blur',clearSeekPointer);
   }
 
   var wmEl = document.createElement('div');

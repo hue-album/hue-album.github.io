@@ -1099,7 +1099,7 @@ html body #btnPlayerToggleTracks:focus-visible {
 }
 #dotShuffleActive, #dotRepeatActive { visibility: hidden; }
 </style>
-<script defer src="assets/play-ui-4028b2c54958.js"></script>
+<script defer src="assets/play-ui-bd08ff3b3776.js"></script>
 </head>
 <body class="gate-locked h-[100dvh] w-screen overflow-hidden flex flex-col bg-white text-slate-100 select-none">
 
@@ -1167,7 +1167,7 @@ html body #btnPlayerToggleTracks:focus-visible {
         </button>
       </div>
     </div>
-    <small id="hueGateVersion">v3d1afd19</small>
+    <small id="hueGateVersion">va9034a27</small>
   </div>
   <script id="hueGatePrepaint">
     (function () {
@@ -7647,6 +7647,10 @@ addCdAnnulus(58, 59.5, cdMirrorMat, z);
         const h = container.clientHeight || 520;
         camera.aspect = w / h;
         camera.zoom = !document.body.classList.contains('music-mode') && (w <= 430 || (w < 768 && h <= 680)) ? (w <= 360 || h <= 680 ? 0.86 : 0.9) : 1;
+        if (w > h && h <= 480 && !document.body.classList.contains('music-mode')) {
+          camera.zoom = Math.max(.36, Math.min(.84, (h - 216) / (.69 * h)));
+          camera.setViewOffset(w, h, 0, 34, w, h);
+        } else if (camera.view && camera.view.enabled) camera.clearViewOffset();
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
       }
@@ -12031,7 +12035,7 @@ if (uMusicOpticMix > 0.001) {
         if (sliderEl && sliderEl.getAttribute('aria-valuetext') !== accessibleTime) sliderEl.setAttribute('aria-valuetext', accessibleTime);
         const ratio = Math.max(0, Math.min(1, currentTimeSec / Math.max(1, durationSec)));
         if (sliderEl) sliderEl.value = Math.round(ratio * 1000);
-        if (progressFillEl) progressFillEl.style.width = (ratio * 100).toFixed(2) + '%';
+        if (progressFillEl && !progressFillEl.parentElement.classList.contains('is-seeking')) progressFillEl.style.width = (ratio * 100).toFixed(2) + '%';
         if (timeCurEl) timeCurEl.textContent = formatTime(currentTimeSec);
       }
 
@@ -12119,7 +12123,7 @@ if (uMusicOpticMix > 0.001) {
         if (track.audio) {
           __pendingAudioUrl = track.audio;
           if (!document.body.classList.contains('gate-locked') || autoPlay) {
-            if (__loadedAudioUrl === track.audio && audioEl.src) {
+            if (__loadedAudioUrl === track.audio && audioEl.src && !audioEl.error) {
               __skippedDuplicateLoads++;
               audioEl._loadToken = myToken;
               try { audioEl.currentTime = 0; } catch (e) {}
@@ -12201,7 +12205,11 @@ if (uMusicOpticMix > 0.001) {
           usingRealAudio = true;
           durationSec = audioEl.duration;
           if (timeTotEl) timeTotEl.textContent = formatTime(durationSec);
-          if (currentTimeSec > 0.25 && currentTimeSec < durationSec - 0.05) {
+          if (pendingSeek && pendingSeek.token === audioLoadToken) {
+            const requested = pendingSeek.ratio == null ? pendingSeek.seconds : pendingSeek.ratio * durationSec;
+            pendingSeek = null;
+            seekToTime(requested);
+          } else if (currentTimeSec > 0.25 && currentTimeSec < durationSec - 0.05) {
             try { audioEl.currentTime = currentTimeSec; } catch (e) {}
           }
           updateProgressUI();
@@ -12215,6 +12223,7 @@ if (uMusicOpticMix > 0.001) {
         if (audioEl._loadToken !== audioLoadToken) return;
         audioErrored = true;
         usingRealAudio = false;
+        if (isPlaying) setPlayingState(false);
       });
 
       audioEl.addEventListener('ended', function () {
@@ -12234,7 +12243,11 @@ if (uMusicOpticMix > 0.001) {
         updatePlayIcons();
         window.__hueIsMusicPlaying = !!isPlaying;
         if (isPlaying) {
-          if (__pendingAudioUrl && (!audioEl.src || __loadedAudioUrl !== __pendingAudioUrl)) {
+          if (__pendingAudioUrl && (audioErrored || audioEl.error)) {
+            audioErrored = false;
+            usingRealAudio = false;
+            __ensureCurrentAudioLoaded(true);
+          } else if (__pendingAudioUrl && (!audioEl.src || __loadedAudioUrl !== __pendingAudioUrl)) {
             __ensureCurrentAudioLoaded(false);
           }
           if (!audioErrored && audioEl.src) {
@@ -12251,11 +12264,13 @@ if (uMusicOpticMix > 0.001) {
         if (typeof window.__wakeHue3D === 'function') window.__wakeHue3D(1400);
       }
 
-      function seekToTime(targetSec) {
+      let pendingSeek = null;
+      function seekToTime(targetSec, ratio) {
         const realLoaded = !audioErrored && audioEl.readyState >= 1 && audioEl.duration && isFinite(audioEl.duration);
         const totalDur = realLoaded ? audioEl.duration : durationSec;
         const clampedSec = Math.max(0, Math.min(Math.max(0, totalDur - 0.05), targetSec || 0));
         currentTimeSec = clampedSec;
+        pendingSeek = realLoaded ? null : {token:audioLoadToken, seconds:targetSec, ratio:ratio};
         if (realLoaded) {
           usingRealAudio = true;
           durationSec = audioEl.duration;
@@ -12269,7 +12284,7 @@ if (uMusicOpticMix > 0.001) {
         const clamped = Math.max(0, Math.min(1, ratio));
         const realLoaded = !audioErrored && audioEl.readyState >= 1 && audioEl.duration && isFinite(audioEl.duration);
         const totalDur = realLoaded ? audioEl.duration : durationSec;
-        seekToTime(clamped * totalDur);
+        seekToTime(clamped * totalDur, clamped);
       }
 
       window.scrubMusicByDeltaSec = function (deltaSec) {
@@ -12381,7 +12396,7 @@ if (uMusicOpticMix > 0.001) {
             if (audioCtx && audioCtx.state === 'suspended') {
               audioCtx.resume().catch(function () {});
             }
-          } else {
+          } else if (!curTrack.audio) {
             currentTimeSec += dt;
             if (currentTimeSec >= durationSec) {
               nextTrackAuto();
@@ -12440,6 +12455,9 @@ if (uMusicOpticMix > 0.001) {
         const nextState = (enable !== undefined) ? !!enable : !isCurrentlyActive;
         if (nextState === isCurrentlyActive) return;
 
+        if (!nextState && document.body.classList.contains('hue-prism-only')) {
+          window.setMobileMusicView('cd');
+        }
         document.body.classList.toggle('music-mode', nextState);
         window.dispatchEvent(new Event('resize'));
         if (window.enterMusicShowcase3D) {
@@ -13022,6 +13040,10 @@ if (!isMob) {
 const curActive = document.body.classList.contains("hue-prism-only") ? "prism" : (window.__mobileMusicView || "cd");
 syncMusicViewButtons(curActive);
 setMusicViewShelfOpen(true);
+if (e.detail === 0) {
+const selected = switcherEl.querySelector('[aria-pressed="true"]') || switcherEl.querySelector('button');
+if (selected) selected.focus({preventScroll:true});
+}
 return;
 }
 // 手機版維持單手 1-Tap 三段循環：CD → 歌詞本 → 背景特效 → CD
@@ -13038,8 +13060,13 @@ const drawer = document.getElementById("playerTrackListDrawer");
 if (drawer) drawer.classList.add("hidden");
 window.setMobileMusicView(btn.getAttribute("data-view"));
 clearTimeout(viewCloseTimer);
-if (matchMedia("(prefers-reduced-motion: reduce)").matches) setMusicViewShelfOpen(false);
-else viewCloseTimer = setTimeout(() => setMusicViewShelfOpen(false), 230);
+const finishSelection = () => {
+const restoreFocus = e.detail === 0 && switcherEl.contains(document.activeElement);
+setMusicViewShelfOpen(false);
+if (restoreFocus) viewHandle.focus({preventScroll:true});
+};
+if (matchMedia("(prefers-reduced-motion: reduce)").matches) finishSelection();
+else viewCloseTimer = setTimeout(finishSelection, 230);
 }
 });
 }

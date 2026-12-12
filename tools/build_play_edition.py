@@ -2413,6 +2413,10 @@ def build_play_runtime_js():
           const curActive = document.body.classList.contains("hue-prism-only") ? "prism" : (window.__mobileMusicView || "cd");
           syncMusicViewButtons(curActive);
           setMusicViewShelfOpen(true);
+          if (e.detail === 0) {{
+            const selected = switcherEl.querySelector('[aria-pressed="true"]') || switcherEl.querySelector('button');
+            if (selected) selected.focus({{preventScroll:true}});
+          }}
           return;
         }}
         // 手機版維持單手 1-Tap 三段循環：CD → 歌詞本 → 背景特效 → CD
@@ -2429,8 +2433,13 @@ def build_play_runtime_js():
             if (drawer) drawer.classList.add("hidden");
             window.setMobileMusicView(btn.getAttribute("data-view"));
             clearTimeout(viewCloseTimer);
-            if (matchMedia("(prefers-reduced-motion: reduce)").matches) setMusicViewShelfOpen(false);
-            else viewCloseTimer = setTimeout(() => setMusicViewShelfOpen(false), 230);
+            const finishSelection = () => {{
+              const restoreFocus = e.detail === 0 && switcherEl.contains(document.activeElement);
+              setMusicViewShelfOpen(false);
+              if (restoreFocus) viewHandle.focus({{preventScroll:true}});
+            }};
+            if (matchMedia("(prefers-reduced-motion: reduce)").matches) finishSelection();
+            else viewCloseTimer = setTimeout(finishSelection, 230);
           }}
         }});
       }}
@@ -3634,6 +3643,11 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     html = html.replace(projection, projection + (
         "        camera.zoom = !document.body.classList.contains('music-mode') && (w <= 430 || (w < 768 && h <= 680))"
         " ? (w <= 360 || h <= 680 ? 0.86 : 0.9) : 1;\n"
+        # Reserve the RGB hint and transport rows on short landscape covers.
+        "        if (w > h && h <= 480 && !document.body.classList.contains('music-mode')) {\n"
+        "          camera.zoom = Math.max(.36, Math.min(.84, (h - 216) / (.69 * h)));\n"
+        "          camera.setViewOffset(w, h, 0, 34, w, h);\n"
+        "        } else if (camera.view && camera.view.enabled) camera.clearViewOffset();\n"
     ), 1)
 
     # Leave room above the transport for the tall, extended sleeve in portrait.
@@ -4476,7 +4490,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         if (track.audio) {
           __pendingAudioUrl = track.audio;
           if (!document.body.classList.contains('gate-locked') || autoPlay) {
-            if (__loadedAudioUrl === track.audio && audioEl.src) {
+            if (__loadedAudioUrl === track.audio && audioEl.src && !audioEl.error) {
               __skippedDuplicateLoads++;
               audioEl._loadToken = myToken;
               try { audioEl.currentTime = 0; } catch (e) {}
@@ -4512,7 +4526,11 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
 
     set_playing_new = """        window.__hueIsMusicPlaying = !!isPlaying;
         if (isPlaying) {
-          if (__pendingAudioUrl && (!audioEl.src || __loadedAudioUrl !== __pendingAudioUrl)) {
+          if (__pendingAudioUrl && (audioErrored || audioEl.error)) {
+            audioErrored = false;
+            usingRealAudio = false;
+            __ensureCurrentAudioLoaded(true);
+          } else if (__pendingAudioUrl && (!audioEl.src || __loadedAudioUrl !== __pendingAudioUrl)) {
             __ensureCurrentAudioLoaded(false);
           }
           if (!audioErrored && audioEl.src) {
@@ -5057,6 +5075,35 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         pattern = rf'(<button[^>]*\bdata-mode="{mode}"[^>]*>\s*<svg[^>]*><path[^>]*\bd=")[^"]+'
         html, count = re.subn(pattern, lambda match: match.group(1) + path, html)
         assert count == 1, (mode, count)
+
+    # View-only hiding belongs to the player, not the album home.
+    for old, new in (
+        ("document.body.classList.toggle('music-mode', nextState);",
+         """if (!nextState && document.body.classList.contains('hue-prism-only')) {
+          window.setMobileMusicView('cd');
+        }
+        document.body.classList.toggle('music-mode', nextState);"""),
+        ("if (progressFillEl) progressFillEl.style.width =",
+         "if (progressFillEl && !progressFillEl.parentElement.classList.contains('is-seeking')) progressFillEl.style.width ="),
+        # While a real track buffers, only its media clock and ended event
+        # may advance the track. The demo clock is for tracks without audio.
+        ("} else {\n            currentTimeSec += dt;", "} else if (!curTrack.audio) {\n            currentTimeSec += dt;"),
+        ("audioErrored = true;\n        usingRealAudio = false;", """audioErrored = true;
+        usingRealAudio = false;
+        if (isPlaying) setPlayingState(false);"""),
+        ("function seekToTime(targetSec) {", "let pendingSeek = null;\n      function seekToTime(targetSec, ratio) {"),
+        ("seekToTime(clamped * totalDur);", "seekToTime(clamped * totalDur, clamped);"),
+        ("currentTimeSec = clampedSec;", """currentTimeSec = clampedSec;
+        pendingSeek = realLoaded ? null : {token:audioLoadToken, seconds:targetSec, ratio:ratio};"""),
+        ("if (currentTimeSec > 0.25 && currentTimeSec < durationSec - 0.05) {",
+         """if (pendingSeek && pendingSeek.token === audioLoadToken) {
+            const requested = pendingSeek.ratio == null ? pendingSeek.seconds : pendingSeek.ratio * durationSec;
+            pendingSeek = null;
+            seekToTime(requested);
+          } else if (currentTimeSec > 0.25 && currentTimeSec < durationSec - 0.05) {"""),
+    ):
+        assert html.count(old) == 1, old
+        html = html.replace(old, new, 1)
 
     # Noncritical player modules are deferred and content-addressed.
     guide_js = "\n".join(

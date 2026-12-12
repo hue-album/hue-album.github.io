@@ -144,6 +144,15 @@ def run(resources):
         time.sleep(2.3)
         assert state()['active'] is None and state()['records']['rgb']['shown']==3
         report['limit']=state()
+        # A deliberate cover drag introduces the dock without covering the transport.
+        for kind,x,buttons in [('mousePressed',320,1),('mouseMoved',390,1),('mouseReleased',390,0)]:
+            c.call('Input.dispatchMouseEvent',{'type':kind,'button':'left','buttons':buttons,'x':x,'y':250,'clickCount':1})
+        wait("window.__hueGuides.getState().active==='shelf'")
+        time.sleep(.65)
+        v.save_shot(c,str(out),'home_shelf_hint.png')
+        click('#btnBottomShelfToggle')
+        wait("window.__hueGuides.getState().records.shelf.done")
+        assert state()['active'] is None
         # An interrupted guide is not marked learned or counted as a full reminder.
         c.eval_js("sessionStorage.setItem('hue_test_interrupt_guide','1')")
         navigate(record={})
@@ -182,6 +191,10 @@ def run(resources):
         click('#btnEnterMusicPlayer')
         wait("document.body.classList.contains('music-mode')")
         assert state()['active'] is None
+        wait("window.__hueGuides.getState().active==='view'")
+        time.sleep(.55)
+        v.save_shot(c,str(out),'view_hint.png')
+        assert c.eval_js("getComputedStyle(document.querySelector('.hue-action-guide.show')).pointerEvents==='none'")
         labels=c.eval_js("['btnPlayerShuffle','btnPlayerPrev','btnPlayerPlayPause','btnPlayerNext','btnPlayerRepeat','btnPlayerToggleTracks','playerProgressSlider'].map(id=>({id,label:document.getElementById(id).getAttribute('aria-label')}))")
         assert all(x['label'] for x in labels),labels
         report['accessible_names']=labels
@@ -225,9 +238,12 @@ def run(resources):
         assert c.eval_js("hueVolumePanel.hidden && document.activeElement === btnPlayerVolume")
         click('#btnPlayerPlayPause')
         assert c.eval_js("audioPlayer.paused && document.getElementById('btnPlayerPlayPause').getAttribute('aria-label')==='播放'")
-        click('#btnMusicViewHandle')
-        click('#mobileViewSwitcher [data-view=pet]')
-        assert c.eval_js('audioPlayer.paused')
+        # Mobile cycles directly. Never click the hidden desktop menu.
+        for expected in ('pet', 'prism', 'cd', 'pet'):
+            click('#btnMusicViewHandle')
+            wait(f"""(document.body.classList.contains('hue-prism-only') ? 'prism' :
+                 window.__mobileMusicView) === '{expected}' && mobileViewSwitcher.inert""")
+            assert c.eval_js('audioPlayer.paused && !window.__hueIsMusicPlaying'), expected
         time.sleep(1.5)
         key('Tab','Tab',9)
         c.eval_js("document.getElementById('btnPlayerRepeat').focus()")

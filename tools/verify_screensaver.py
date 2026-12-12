@@ -774,6 +774,20 @@ def run(resources):
                 while not c.eval_js("__hueScreensaver.prismOpacity() > .98 && hueViewer.scene.getObjectByName('hue-conquest-wall')?.visible"):
                     assert time.monotonic() < deadline, (mobile, 'track 05 backdrop did not appear')
                     time.sleep(.1)
+                # A successful wall shader can mask an asynchronous GLB failure.
+                deadline = time.monotonic() + 20
+                while not c.eval_js("""(() => {
+                    const stage = hueViewer.scene.getObjectByName('hue-conquest-orbit');
+                    if (!stage || !stage.visible) return false;
+                    let ready = 0;
+                    stage.traverseVisible(mesh => {
+                        if (mesh.name.startsWith('hue-conquest-glass-body') &&
+                            mesh.userData.portraitReady && mesh.geometry.attributes.position.count > 100) ready++;
+                    });
+                    return ready === 3;
+                })()"""):
+                    assert time.monotonic() < deadline, (mobile, 'missing Conquest sculptures')
+                    time.sleep(.1)
                 c.eval_js("window.__testedConquestWall = hueViewer.scene.getObjectByName('hue-conquest-wall'); true")
                 for view in ('prism', 'cd', 'pet'):
                     c.eval_js(f"setMobileMusicView('{view}')")
@@ -809,6 +823,44 @@ def run(resources):
                     c.call('Input.dispatchKeyEvent', {'type': kind, 'key': 'Home', 'code': 'Home', 'windowsVirtualKeyCode': 36})
                 assert c.eval_js('audioPlayer.paused && audioPlayer.currentTime < .5')
                 assert not [e for e in c.events if e.get('method') == 'Runtime.exceptionThrown']
+                c.eval_js("setMobileMusicView('prism');window.__seekCount=0;audioPlayer.addEventListener('seeking',()=>window.__seekCount++)")
+                time.sleep(.45)
+                for ratio in (.86, .56, .94):
+                    x = left + ratio * width_css
+                    if mobile:
+                        c.call('Input.dispatchTouchEvent', {'type':'touchStart','touchPoints':[{'x':x,'y':y}]})
+                        c.call('Input.dispatchTouchEvent', {'type':'touchEnd','touchPoints':[]})
+                    else:
+                        for kind in ('mousePressed','mouseReleased'):
+                            c.call('Input.dispatchMouseEvent', {'type':kind,'button':'left','x':x,'y':y,'clickCount':1})
+                    deadline = time.monotonic() + 5
+                    while not c.eval_js(f'!audioPlayer.seeking && Math.abs(audioPlayer.currentTime-audioPlayer.duration*{ratio})<.6'):
+                        assert time.monotonic() < deadline, (mobile, ratio)
+                        time.sleep(.05)
+                assert c.eval_js('audioPlayer.paused && window.__seekCount===3'), c.eval_js('window.__seekCount')
+                c.eval_js('btnBackToAlbumHome.click()')
+                assert c.eval_js("!document.body.matches('.music-mode,.hue-prism-only') && audioPlayer.paused")
+                # A near-end seek during buffering must not start the next song
+                # until the requested track actually plays through to ended.
+                c.call('Network.enable')
+                c.call('Network.setCacheDisabled', {'cacheDisabled': True})
+                conditions = dict(offline=False, downloadThroughput=-1, uploadThroughput=-1)
+                try:
+                    c.call('Network.emulateNetworkConditions', dict(conditions, latency=1800))
+                    c.eval_js('''window.__endedTracks=[];
+                        audioPlayer.addEventListener('ended',()=>__endedTracks.push(true),{once:true});
+                        loadTrack(6,true);
+                        playerProgressSlider.value=999;
+                        playerProgressSlider.dispatchEvent(new Event('input',{bubbles:true}))''')
+                    time.sleep(.85)
+                    assert c.eval_js("__hueCurrentTrackIdx===6 && playerProgressSlider.value==='999'"), mobile
+                    deadline = time.monotonic() + 20
+                    while not c.eval_js('__endedTracks.length && __hueCurrentTrackIdx===7 && !audioPlayer.paused && audioPlayer.readyState>=2'):
+                        assert time.monotonic() < deadline, (mobile, 'buffered seek or natural end')
+                        time.sleep(.1)
+                finally:
+                    c.call('Network.emulateNetworkConditions', dict(conditions, latency=0))
+                    c.call('Network.setCacheDisabled', {'cacheDisabled': False})
                 print('[SEEK_BAR_PASSED]', 'mobile' if mobile else 'desktop', flush=True)
             return
         if args.playdead_audio_only:

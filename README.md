@@ -66,13 +66,11 @@
 git clone https://github.com/hue-album/hue-album.github.io.git
 cd hue-album.github.io
 
-# 使用任意靜態伺服器開啟
-npx serve .
-# 或使用 Python
-python -m http.server 8080
+# 使用支援 MP3 分段下載的預覽伺服器
+python tools/preview_album.py --open
 ```
 
-開啟瀏覽器前往 `http://localhost:8080` 即可預覽。
+Windows 也可雙擊 `本機預覽.bat` 開啟 `http://127.0.0.1:8080/`。測試進度條時請使用此預覽伺服器，讓瀏覽器可直接讀取音檔後段。
 
 ---
 

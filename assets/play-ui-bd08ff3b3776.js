@@ -6,11 +6,48 @@
   const tilt = document.getElementById('mobileCoverTiltHint');
   const align = document.getElementById('rgbLightboxHint');
   const drawer = document.getElementById('playerTrackListDrawer');
-  const els = {rgb, tilt, align}, classes = {rgb:'rgb-discover-visible',tilt:'is-visible',align:'is-visible'};
+  const viewButton = document.getElementById('btnMusicViewHandle');
+  const shelfButton = document.getElementById('btnBottomShelfToggle');
+  const guideStyle = document.createElement('style');
+  guideStyle.textContent = `
+    .hue-action-guide{position:fixed;left:50%;bottom:calc(var(--hue-shelf-handle-center) + 21px);
+      transform:translateX(-50%);display:none;align-items:center;justify-content:center;
+      z-index:61;pointer-events:none;color:#475569;filter:drop-shadow(0 1px 3px white)}
+    .hue-action-guide.show{display:flex;animation:hueGuideFade 2.4s ease both}
+    .hue-action-guide svg{width:22px;height:22px;overflow:visible;fill:none;stroke:currentColor;
+      stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+    .hue-action-guide.show .top{animation:hueGuideLift 2.4s ease both}
+    .hue-action-guide.show .next{animation:hueGuideSwap 2.4s ease both}
+    .hue-action-guide.show .first{animation:hueGuideSwap 2.4s ease reverse both}
+    @keyframes hueGuideLift{0%,100%{transform:translateY(0)}40%,65%{transform:translateY(-4px)}}
+    @keyframes hueGuideSwap{0%,42%{opacity:0;transform:translateY(3px)}58%,100%{opacity:1;transform:none}}
+    @keyframes hueGuideFade{0%,100%{opacity:0}16%,82%{opacity:1}}
+    @media(prefers-reduced-motion:reduce){
+      .hue-action-guide.show,.hue-action-guide.show svg *{animation:none!important}
+      .hue-action-guide .first{display:none}
+    }`;
+  document.head.appendChild(guideStyle);
+  function hint(paths) {
+    const node = document.createElement('span');
+    node.className = 'hue-action-guide';
+    node.setAttribute('aria-hidden','true');
+    node.innerHTML = '<svg viewBox="0 0 24 24">'+paths+'</svg>';
+    body.appendChild(node);
+    return node;
+  }
+  const shelf = hint('<path class="top" d="M3 8l9-5 9 5-9 5z"/><path d="M3 12l9 5 9-5"/><path d="M3 16l9 5 9-5"/>');
+  const view = hint('<g class="first"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2"/><path d="M7 11a5 5 0 0 1 4-4"/></g><path class="next" d="M12 6Q7 3 2 6v13q5-3 10 0 5-3 10 0V6q-5-3-10 0v13"/>');
+  const els = {rgb, tilt, align, shelf, view}, classes = {rgb:'rgb-discover-visible',tilt:'is-visible',align:'is-visible',shelf:'show',view:'show'};
+  let rotated = false, drag = null, musicSince = null;
+  function canHint() {
+    return document.hasFocus() && !document.hidden && innerHeight >= 520 &&
+      !body.matches('.gate-locked,.gate-revealing,.hue-idle-ui,.rgb-lightbox-open,.top-bar-open,.bottom-bar-open') &&
+      (!drawer || drawer.classList.contains('hidden')) && !document.querySelector('#hueVolumeControl.is-open');
+  }
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (_) {}
   const records = {};
-  ['rgb','tilt'].forEach(k => {
+  ['rgb','tilt','shelf','view'].forEach(k => {
     const r = saved[k] || {};
     records[k] = {done:r.done === true, shown:Math.max(0,Math.min(LIMIT,Number(r.shown)||0))};
   });
@@ -38,7 +75,7 @@
     if (name === 'tilt') window.__coverTiltHintShownAt = active.start;
     els[name].classList.add(classes[name]);
     active.count = setTimeout(count,1000);
-    active.end = setTimeout(() => { stop(); plan(400); },MS);
+    active.end = setTimeout(() => { stop(); plan(400); },name === 'view' || name === 'shelf' ? 2400 : MS);
   }
   function complete(name) {
     if (!records[name] || records[name].done) return;
@@ -88,15 +125,44 @@
     if (unlocked && unlockAt === null) unlockAt = performance.now();
     const lightbox = unlocked && document.hasFocus() && !document.hidden && body.classList.contains('rgb-lightbox-open');
     // Start tilt only on the cover; automatic rotation must not shorten its eight seconds.
-    if (active && (active.name === 'align' ? !lightbox : !isHome())) stop();
+    const music = body.classList.contains('music-mode');
+    if (!music) musicSince = null;
+    else if (musicSince === null) musicSince = performance.now();
+    if (body.classList.contains('bottom-bar-open')) complete('shelf');
+    const viewOpen = viewButton.getAttribute('aria-expanded') === 'true';
+    if (music && (body.classList.contains('hue-prism-only') || window.__mobileMusicView === 'pet')) complete('view');
+    if (active && active.name === 'shelf' && !canHint()) stop();
+    if (active && (active.name === 'align' ? !lightbox :
+        active.name === 'view' ? !music || viewOpen || !canHint() : !isHome())) stop();
     if (active) return;
     if (lightbox) { if (!offered.align) start('align'); return; }
+    if (music && !viewOpen && !heldPointers.size && canHint() && !offered.view && !records.view.done && records.view.shown < 1) {
+      const delay = Math.max(musicSince+1800,quietUntil)-performance.now();
+      if (delay > 0) plan(delay);
+      else if (innerWidth < 768 || viewButton.matches(':hover,:focus-visible')) start('view');
+      return;
+    }
     if (!isHome() || heldPointers.size || unlockAt === null) return;
     const delay = Math.max(unlockAt+2000,quietUntil)-performance.now();
     if (delay > 0) { plan(delay); return; }
     if (!offered.rgb && !records.rgb.done && records.rgb.shown < LIMIT) { start('rgb'); return; }
-    if (!offered.tilt && !records.tilt.done && records.tilt.shown < LIMIT && front()) start('tilt');
+    if (!offered.tilt && !records.tilt.done && records.tilt.shown < LIMIT && front()) { start('tilt'); return; }
+    if (rotated && canHint() && !records.shelf.done && records.shelf.shown < 1 && !offered.shelf &&
+        !(offered.rgb && offered.tilt) && shelfButton.getClientRects().length) start('shelf');
   }
+  const views = document.getElementById('mobileViewSwitcher');
+  new MutationObserver(refresh).observe(views,{subtree:true,attributes:true,attributeFilter:['aria-pressed']});
+  viewButton.addEventListener('pointerenter',refresh);
+  viewButton.addEventListener('focus',refresh);
+  new MutationObserver(refresh).observe(viewButton,{attributes:true,attributeFilter:['aria-expanded']});
+  addEventListener('pointerdown',e => {
+    drag = isHome() && e.target === (window.hueViewer && window.hueViewer.renderer.domElement) ?
+      {x:e.clientX,y:e.clientY,id:e.pointerId} : null;
+  },true);
+  addEventListener('pointerup',e => {
+    if (drag && drag.id===e.pointerId && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>24) rotated=true;
+    drag=null;
+  },true);
   function activity(e) {
     if (e.type === 'keydown' && ['Shift','Control','Alt','Meta'].includes(e.key)) return;
     quietUntil = performance.now()+1200;
@@ -614,50 +680,62 @@
     seekTip.hidden = true;
     progressSlider.parentElement.appendChild(seekTip);
 
-    function seekAtPointer(event) {
-      var rail = progressSlider.parentElement.getBoundingClientRect();
-      if (!rail.width) return;
-      var ratio = Math.max(0, Math.min(1, (event.clientX - rail.left) / rail.width));
-      if (seekPointer !== null) {
-        var duration = (window.audioPlayer && window.audioPlayer.duration) || (window.__hueCurrentTrack && window.__hueCurrentTrack.duration);
-        if (isFinite(duration) && duration > 0) {
-          var seconds = Math.floor(duration * ratio);
-          seekTip.textContent = Math.floor(seconds / 60) + ':' + ('0' + seconds % 60).slice(-2);
-          seekTip.style.left = Math.max(27, Math.min(rail.width - 27, rail.width * ratio)) + 'px';
-          seekTip.hidden = false;
-        }
-      }
-      var value = String(Math.round(ratio * Number(progressSlider.max)));
-      if (progressSlider.value === value) return;
-      progressSlider.value = value;
-      progressSlider.dispatchEvent(new Event('input', { bubbles: true }));
+    // Leave the range input available to keyboard and assistive technology.
+    // A separate hit surface prevents native touch scrubbing from seeking twice.
+    var hit = document.createElement('span');
+    hit.setAttribute('aria-hidden','true');
+    hit.style.cssText='position:absolute;left:0;right:0;top:50%;height:32px;transform:translateY(-50%);touch-action:none;cursor:pointer;z-index:2';
+    progressSlider.parentElement.appendChild(hit);
+    progressSlider.style.pointerEvents = 'none';
+    var seekTrack;
+    var playerProgressFill = document.getElementById('playerProgressFill');
+    function pointerRatio(event) {
+      var rail = hit.getBoundingClientRect();
+      if (!rail.width) return null;
+      return Math.max(0,Math.min(1,(event.clientX-rail.left)/rail.width));
     }
-
-    progressSlider.addEventListener('pointerdown', function (event) {
-      if (event.button !== 0 || seekPointer !== null) return;
-      event.preventDefault();
-      seekPointer = event.pointerId;
-      progressSlider.parentElement.classList.add('is-seeking');
-      progressSlider.focus({ preventScroll: true });
-      progressSlider.setPointerCapture(event.pointerId);
-      seekAtPointer(event);
-    });
-    progressSlider.addEventListener('pointermove', function (event) {
-      if (event.pointerId === seekPointer) seekAtPointer(event);
-    });
-    progressSlider.addEventListener('pointerup', function (event) {
-      if (event.pointerId !== seekPointer) return;
-      clearSeekPointer(event);
-      seekAtPointer(event);
-    });
+    function previewSeek(event) {
+      var ratio = pointerRatio(event);
+      var duration = window.audioPlayer.duration || (seekTrack && seekTrack.duration);
+      if (ratio === null || !isFinite(duration) || duration <= 0) return;
+      var seconds = Math.floor(duration*ratio);
+      seekTip.textContent = Math.floor(seconds/60)+':'+('0'+seconds%60).slice(-2);
+      var width = hit.getBoundingClientRect().width;
+      seekTip.style.left = Math.max(27,Math.min(width-27,width*ratio))+'px';
+      seekTip.hidden = false;
+      playerProgressFill.style.width = (100*ratio)+'%';
+    }
     function clearSeekPointer(event) {
-      if (event.pointerId !== seekPointer) return;
+      if (seekPointer === null || (event.pointerId != null && event.pointerId !== seekPointer)) return;
       seekPointer = null;
       seekTip.hidden = true;
       progressSlider.parentElement.classList.remove('is-seeking');
+      playerProgressFill.style.width = (100*progressSlider.value/progressSlider.max)+'%';
     }
-    progressSlider.addEventListener('pointercancel', clearSeekPointer);
-    progressSlider.addEventListener('lostpointercapture', clearSeekPointer);
+    hit.addEventListener('pointerdown',function(event) {
+      if (event.button !== 0 || seekPointer !== null) return;
+      event.preventDefault();
+      seekTrack = window.__hueCurrentTrack;
+      seekPointer = event.pointerId;
+      progressSlider.parentElement.classList.add('is-seeking');
+      progressSlider.focus({preventScroll:true});
+      hit.setPointerCapture(event.pointerId);
+      previewSeek(event);
+    });
+    hit.addEventListener('pointermove',function(event) {
+      if (event.pointerId === seekPointer) previewSeek(event);
+    });
+    hit.addEventListener('pointerup',function(event) {
+      if (event.pointerId !== seekPointer) return;
+      var ratio = pointerRatio(event);
+      clearSeekPointer(event);
+      if (ratio === null || seekTrack !== window.__hueCurrentTrack) return;
+      progressSlider.value = String(Math.round(ratio*progressSlider.max));
+      progressSlider.dispatchEvent(new Event('input',{bubbles:true}));
+    });
+    hit.addEventListener('pointercancel',clearSeekPointer);
+    hit.addEventListener('lostpointercapture',clearSeekPointer);
+    window.addEventListener('blur',clearSeekPointer);
   }
 
   var wmEl = document.createElement('div');
@@ -7973,7 +8051,6 @@ const HUE_CONQUEST_AUDIO = {
   ];
 
   const modelGeometry = new Map();
-  const playGlassMelt = false;
   // The strongest low-band onset at 3:38 in the shipped track is at 218.31 s.
   const sliceImpact = 218.31;
   const sliceSweepTime = .150;
@@ -8026,21 +8103,6 @@ const HUE_CONQUEST_AUDIO = {
     { head: [-.118,2.440,.259], side: [-1,.13,.56], limb: [.124,1.048,.213], span: [.21,.26,.24], start: 235.19 },
     { head: [.095,2.403,.871], side: [-1,.19,.63], limb: [-.348,1.088,.786], span: [.19,.24,.235], start: 236.49 },
   ];
-
-  const venusFaceCue = { sag: 236.82, gather: 239.08, release: 242.02, impact: 242.91, clear: 243.95,
-    transfer: 240.29, liquidEnd: 243.47 };
-  const venusRunoffCues = {
-    shoulder: [[137.04,4.8],[165.16,4.5],[193.49,4.6],[219.01,4.9],[241.96,2.49]],
-    skirt: [[183.49,5.3],[209.61,4.7],[229.99,4.4],[244.40,2.82]],
-  };
-
-  function venusRunoffPhase(seconds, cues) {
-    for (let i=cues.length-1; i>=0; i--) {
-      const [start,duration] = cues[i];
-      if (seconds >= start) return (seconds-start)/duration;
-    }
-    return -1;
-  }
 
   const venusBodyShape = `
     uniform vec3 uVenusBody;
@@ -8618,810 +8680,6 @@ const HUE_CONQUEST_AUDIO = {
     }
     uniforms.uFractureKick.value = kick;
     uniforms.uFractureSpectrum.value = spectrum;
-  }
-
-  const glassRunoffFragment = `
-    uniform float uAlpha,uRefraction;
-    uniform sampler2D uBackdrop;
-    uniform vec3 uGlassColor;
-    varying vec3 vNormal,vView;
-    varying vec4 vClip;
-    varying float vShow,vBody;
-    void main() {
-      if (vShow<.015) discard;
-      vec3 n=normalize(vNormal), v=normalize(vView);
-      float rim=pow(1.-max(0.,dot(n,v)),1.62);
-      vec3 reflection=reflect(-v,n);
-      float glint=pow(max(0.,dot(reflection,normalize(vec3(-.54,.69,.52)))),24.);
-      float soft=pow(max(0.,dot(reflection,normalize(vec3(.68,.36,.59)))),8.);
-      vec2 uv=clamp(.5+.5*vClip.xy/vClip.w+n.xy*(.018+.024*rim),vec2(.003),vec2(.997));
-      vec3 wall=mix(vec3(.96,.99,.96),texture2D(uBackdrop,uv).rgb,uRefraction);
-      vec3 tint=mix(uGlassColor,vec3(.88,.94,.98),.22);
-      vec3 glass=mix(wall,tint,.48+.35*rim);
-      glass=mix(glass,vec3(1.,.99,.91),clamp(glint*.92+soft*.26,0.,.9));
-      gl_FragColor=vec4(glass,uAlpha*vShow*(.54+.20*vBody+.20*rim));
-    }
-  `;
-
-  function buildGlassThreads(THREE, uniforms, deformGlass, origin = '') {
-    const positions = [], indices = [];
-    const rings = 27, sides = 10;
-    // Each route has a tapered tube and a rounded drop. The shader positions
-    // them from absolute song time so seeking reconstructs the same shape.
-    for (let part = 0; part < 4; part++) {
-      for (let i = 0; i < rings; i++) {
-        for (let side = 0; side <= sides; side++) {
-          const index = positions.length / 3;
-          positions.push(i / (rings - 1), side / sides, part);
-          if (i > 0 && side < sides) {
-            const previous = index - sides - 1;
-            indices.push(previous, previous+1, index, previous+1, index+1, index);
-          }
-        }
-      }
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geometry.setIndex(indices);
-    const material = new THREE.ShaderMaterial({
-      uniforms, transparent: true, depthWrite: false,
-      vertexShader: `
-        uniform float uMelt;
-        uniform vec3 uStrandProgress, uStrandRoots[2], uDropLanding[2];
-        varying vec3 vNormal,vView;
-        varying vec4 vClip;
-        varying float vShow, vBody;
-        ${origin ? `
-          uniform float uForm;
-          uniform vec3 uMeltStages;
-          ${sculptureSupportTilt}
-          ${venusFaceShape}
-          ${venusBodyShape}
-        ` : deformGlass}
-        void main() {
-          ${origin ? `
-          bool first=position.z<2.;
-          bool bead=mod(position.z,2.)>.5;
-          ${origin === 'face' ? `
-            float f=first?uVenusFace.z:uVenusFace.w;
-            vec3 root=first?vec3(-.278,2.334,.349):vec3(-.249,2.268,.291);
-            vec3 landing=first?vec3(-.222,1.77,.202):vec3(-.265,1.89,.228);
-          ` : `
-            float f=first?uVenusRunoff.x:uVenusRunoff.y;
-            vec3 root=first?vec3(-.342,1.925,.222):vec3(-.175,1.131,.238);
-            vec3 landing=first?vec3(-.233,1.46,.184):vec3(-.071,.575,.276);
-          `}
-          vec3 originPoint=${origin === 'face' ? 'sagVenusFace(root)' : 'sagVenusBody(root,root)'};
-          vec3 anchor=tiltSculptureSupport(originPoint,root.y);
-          vec3 suspended=anchor+(first?vec3(.036,-.249,.035):vec3(-.019,-.135,.026));
-          vec3 contact=tiltSculptureSupport(sagVenusBody(landing,landing),landing.y);
-          float pull=smoothstep(.02,.76,f);
-          float fall=clamp((f-.76)/.24,0.,1.);
-          vec3 tip=mix(anchor+vec3(.0,-.014,.009),suspended,pull);
-          float spread=smoothstep(.985,1.13,f);
-          vec3 drop=mix(tip,contact,fall*fall)+vec3(0.,-.050*spread,.001);
-          float u=position.x, theta=position.y*6.2831853;
-          float radius=${origin === 'face' ? 'first?.025:.013' :
-            '(first?.030:.024)*mix(.48,1.,smoothstep(.24,.58,first?uVenusBody.x:uVenusBody.z))'};
-          vec3 tangent=normalize(tip-anchor+vec3(0.,-.001,0.));
-          vec3 side=normalize(cross(vec3(0.,0.,1.),tangent));
-          vec3 radial=side*cos(theta)+cross(tangent,side)*sin(theta);
-          vec3 p;
-          float bulk=smoothstep(.06,.66,f);
-          if (bead) {
-            float pole=cos(u*3.1415927);
-            vec3 round=radial*sin(u*3.1415927)+vec3(0.,pole,0.);
-            p=drop+radius*mix(.46,1.,bulk)*(radial*sin(u*3.1415927)*(1.-.22*pole)*
-              vec3(mix(1.,1.34,spread),1.,mix(1.,.38,spread))+
-              vec3(0.,pole*mix(mix(1.56,1.13,fall),1.44,spread),0.));
-            vNormal=normalMatrix*round;
-            vShow=smoothstep(.27,.62,f)*(1.-smoothstep(1.08,1.21,f));
-            vBody=1.;
-          } else {
-            float snap=smoothstep(.76,.84,f);
-            float waist=smoothstep(.45,.78,f)*exp(-pow((u-.79)*4.8,2.));
-            float thickness=mix(radius*1.07,radius*.33,u)*(1.-.81*waist);
-            p=mix(anchor,mix(tip,anchor+vec3(0.,-.055,.013),snap),u);
-            p+=radial*thickness+vec3(.037,0.,.026)*sin(u*3.1415927)*pull*(1.-snap);
-            vNormal=normalMatrix*radial;
-            vShow=smoothstep(-.02,.21,f)*(1.-smoothstep(.77,.87,f));
-            vBody=.78;
-          }
-          ` : `
-          bool first=position.z<2.;
-          bool bead=mod(position.z,2.)>.5;
-          float f=first?uStrandProgress.x:uStrandProgress.y;
-          vec3 anchor=deform(first?uStrandRoots[0]:uStrandRoots[1],uMelt);
-          vec3 landing=first?uDropLanding[0]:uDropLanding[1];
-          float radius=first?.057:.037;
-          vec3 drift=first?vec3(.072,0.,.081):vec3(.042,0.,.078);
-          float stretch=smoothstep(0.,.78,f);
-          vec3 suspended=mix(anchor+vec3(0.,-.023,.010),landing,.62*stretch)+drift*stretch;
-          float broken=clamp((f-.81)/.19,0.,1.);
-          float separation=broken*(.34+.66*broken);
-          vec3 drop=mix(suspended,landing+vec3(0.,radius*.82,0.),separation);
-          vec3 threadEnd=mix(suspended+vec3(0.,radius*.54,0.),anchor+vec3(0.,-.036,.0),smoothstep(.80,.94,f));
-          float u=position.x, theta=position.y*6.2831853;
-          vec3 axis=bead?vec3(0.,-1.,0.):normalize(threadEnd-anchor+vec3(0.,-.001,0.));
-          vec3 side=normalize(cross(vec3(0.,0.,1.),axis));
-          vec3 radial=side*cos(theta)+cross(axis,side)*sin(theta);
-          float neckDistance=(u-.72)*5.7;
-          float neck=smoothstep(.47,.83,f)*exp(-neckDistance*neckDistance);
-          float taper=mix(.040,.011,stretch)*(1.-.60*neck);
-          taper*=first?1.:.68;
-          float swell=smoothstep(.04,.63,f);
-          float squash=smoothstep(.90,1.,f);
-          float beadR=radius*(.50+.50*swell);
-          float pole=cos(u*3.1415927);
-          vec3 p;
-          if (bead) {
-            p=drop+vec3(0.,pole*beadR*mix(1.26,.70,squash),0.);
-            p+=radial*sin(u*3.1415927)*beadR*mix(.87,1.23,squash)*(1.-.19*pole);
-            vNormal=normalMatrix*(radial*sin(u*3.1415927)+vec3(0.,pole,0.));
-            vShow=smoothstep(.06,.24,f)*(1.-smoothstep(.988,1.035,f));
-            vBody=1.;
-          } else {
-            p=mix(anchor,threadEnd,u)+radial*taper;
-            p+=drift*sin(u*3.1415927)*stretch*(1.-smoothstep(.80,.94,f));
-            vNormal=normalMatrix*radial;
-            vShow=smoothstep(0.,.11,f)*(1.-smoothstep(.84,.94,f));
-            vBody=.63;
-          }
-          `}
-          vec4 view=modelViewMatrix*vec4(p,1.);
-          vView=-view.xyz;
-          vClip=projectionMatrix*view;
-          gl_Position=vClip;
-        }
-      `,
-      fragmentShader: glassRunoffFragment,
-    });
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.frustumCulled = false;
-    return mesh;
-  }
-
-  const venusLiquidData = new Map();
-  function loadVenusLiquid(region) {
-    if (!venusLiquidData.has(region)) {
-      const request = fetch(new URL('assets/conquest-venus-'+region+'.fluid',document.baseURI))
-        .then(response => {
-          if (!response.ok) throw new Error('Venus liquid HTTP '+response.status);
-          return response.arrayBuffer();
-        }).then(buffer => {
-          const data = new DataView(buffer);
-          if (data.byteLength < 8) throw new Error('Incomplete Venus liquid mesh');
-          const format = data.getUint32(0);
-          const distinctDrops = format === 0x48464c32;
-          if (!distinctDrops && format !== 0x48464c31) throw new Error('Invalid Venus liquid mesh');
-          const frameHeader = distinctDrops ? 6 : 4;
-          const count = data.getUint16(4,true), fps = data.getUint16(6,true);
-          if (!count || !fps) throw new Error('Empty Venus liquid mesh');
-          const frames = [];
-          let offset = 8, vertexCapacity = 0, indexCapacity = 0;
-          for (let i=0; i<count; i++) {
-            if (offset+frameHeader > data.byteLength) throw new Error('Incomplete Venus liquid frame '+i);
-            const vertices = data.getUint16(offset,true), indices = data.getUint16(offset+2,true);
-            const filmVertices = distinctDrops ? data.getUint16(offset+4,true) : vertices;
-            const next = offset + frameHeader + vertices*9 + indices*2;
-            if (!vertices || filmVertices>vertices || indices%3 !== 0 || !indices || next > data.byteLength) {
-              throw new Error('Invalid Venus liquid frame '+i);
-            }
-            frames.push({offset:offset+frameHeader,vertices,indices,filmVertices});
-            vertexCapacity = Math.max(vertexCapacity,vertices);
-            indexCapacity = Math.max(indexCapacity,indices);
-            offset = next;
-          }
-          if (offset !== data.byteLength) throw new Error('Unexpected Venus liquid data length');
-          return {data,frames,fps,vertexCapacity,indexCapacity,distinctDrops};
-        }).catch(error => {
-          venusLiquidData.delete(region);
-          throw error;
-        });
-      venusLiquidData.set(region,request);
-    }
-    return venusLiquidData.get(region);
-  }
-
-  function buildVenusLiquid(THREE, uniforms, clip, name, lowerEdge) {
-    const geometry = new THREE.BufferGeometry();
-    const positions = new THREE.BufferAttribute(new Float32Array(clip.vertexCapacity*3),3).setUsage(THREE.DynamicDrawUsage);
-    const normals = new THREE.BufferAttribute(new Float32Array(clip.vertexCapacity*3),3).setUsage(THREE.DynamicDrawUsage);
-    const indices = new THREE.BufferAttribute(new Uint16Array(clip.indexCapacity),1).setUsage(THREE.DynamicDrawUsage);
-    geometry.setAttribute('position',positions);
-    geometry.setAttribute('normal',normals);
-    geometry.setIndex(indices);
-    geometry.setDrawRange(0,0);
-    if (clip.distinctDrops) geometry.setAttribute('freeDrop',
-      new THREE.BufferAttribute(new Uint8Array(clip.vertexCapacity),1).setUsage(THREE.DynamicDrawUsage));
-    const strength = {value:0};
-    const mesh = new THREE.Mesh(geometry,new THREE.ShaderMaterial({
-      uniforms: { ...uniforms, uLiquidStrength: strength },
-      transparent:true, depthWrite:false,
-      vertexShader:`
-        uniform float uForm,uLiquidStrength;
-        uniform vec3 uMeltStages,uVenusBody;
-        ${clip.distinctDrops ? 'attribute float freeDrop;' : ''}
-        varying vec3 vNormal,vView;
-        varying vec4 vClip;
-        varying float vShow,vBody;
-        ${sculptureSupportTilt}
-        void main() {
-          vec3 samplePosition=position;
-          ${clip.distinctDrops ? 'samplePosition+=vec3(.09,-.034,-.031)*uVenusBody.x;' : ''}
-          vec3 p=tiltSculptureSupport(samplePosition,position.y);
-          vNormal=normalMatrix*(tiltSculptureSupport(samplePosition+normal,position.y)-p);
-          vec4 view=modelViewMatrix*vec4(p,1.);
-          vView=-view.xyz;
-          vClip=projectionMatrix*view;
-          // Fade at the lower edge of the local fluid domain as runoff
-          // continues on the shoulder surface.
-          vShow=uLiquidStrength*smoothstep(${lowerEdge.toFixed(2)},${(lowerEdge+.17).toFixed(2)},position.y);
-          vBody=.68;
-          ${clip.distinctDrops ? `
-            // The coherent wet film stays at the shoulder. Only the beads
-            // and their thinning neck travel through the open space below.
-            vShow*=mix(.92*smoothstep(1.77,1.90,position.y),1.,freeDrop);
-            vBody=mix(.42,.94,freeDrop);
-          ` : ''}
-          gl_Position=vClip;
-        }
-      `,
-      fragmentShader: glassRunoffFragment,
-    }));
-    mesh.name = name;
-    mesh.renderOrder = 4;
-    mesh.frustumCulled = false;
-    mesh.visible = false;
-    return {mesh,strength,clip,frame:-1};
-  }
-
-  function syncVenusLiquid(liquid, progress, opacity) {
-    const { mesh,clip,strength } = liquid;
-    mesh.visible = opacity > .002;
-    if (!mesh.visible) return;
-    strength.value = opacity;
-    const index = Math.min(clip.frames.length-1,Math.floor(clamp(progress)*clip.frames.length));
-    if (index === liquid.frame) return;
-    const {offset,vertices,indices,filmVertices} = clip.frames[index];
-    const {data} = clip;
-    const geometry = mesh.geometry;
-    const positions = geometry.getAttribute('position'), normals = geometry.getAttribute('normal');
-    const elements = geometry.index;
-    const normalStart = offset+vertices*6, indexStart = normalStart+vertices*3;
-    for (let i=0; i<vertices*3; i++) {
-      positions.array[i] = data.getInt16(offset+i*2,true)/12000;
-      normals.array[i] = data.getInt8(normalStart+i)/127;
-    }
-    for (let i=0; i<indices; i++) elements.array[i] = data.getUint16(indexStart+i*2,true);
-    if (clip.distinctDrops) {
-      const drops = geometry.getAttribute('freeDrop');
-      drops.array.fill(0,0,filmVertices);
-      drops.array.fill(1,filmVertices,vertices);
-      drops.needsUpdate = true;
-    }
-    positions.needsUpdate = normals.needsUpdate = elements.needsUpdate = true;
-    geometry.setDrawRange(0,indices);
-    liquid.frame = index;
-    mesh.userData.frame = index;
-  }
-
-  const thermalRoot = new URL('assets/',document.baseURI);
-  let venusThermalManifest;
-  function fetchThermal(file) {
-    return fetch(new URL(file,thermalRoot)).then(response => {
-      if (!response.ok) throw new Error('Venus thermal cache HTTP '+response.status);
-      return response;
-    });
-  }
-
-  function loadVenusThermal() {
-    if (!venusThermalManifest) {
-      venusThermalManifest = fetchThermal('conquest-venus-thermal.melt').then(response => response.json());
-    }
-    return venusThermalManifest;
-  }
-
-  function readRunoffTimeline(buffer, clip) {
-    const data = new DataView(buffer);
-    const count = data.getUint16(4,true), rays = data.getUint16(6,true);
-    if (data.getUint32(0)!==0x48525031 || count!==clip.frames || rays!==40) {
-      throw new Error('Invalid Venus runoff timeline');
-    }
-    const outlineEnd = 8+2*count*(rays+3);
-    const pool = new Int16Array(buffer,8,count*(rays+3));
-    const counts = new Uint8Array(buffer,outlineEnd,count);
-    const starts = new Uint32Array(count+1);
-    for (let i=0; i<count; i++) starts[i+1] = starts[i]+counts[i];
-    const beadStart = outlineEnd+count;
-    if (beadStart+24*starts[count]!==buffer.byteLength) throw new Error('Invalid Venus runoff length');
-    return {pool,rays,counts,starts,beads:new Int16Array(buffer,beadStart),slots:Math.max(...counts)};
-  }
-
-  function buildRunoffProxy(THREE, timeline, glass, uniforms, group) {
-    const { rays,slots } = timeline;
-    const material = glass.clone();
-    const blend = {value:0};
-    material.uniforms = {...uniforms, uThermalAge:{value:0}, uThermalRunoff:{value:1}, uThermalFlowAlpha:blend};
-    material.vertexShader = material.vertexShader.replace('vec3 samplePosition=position+thermalVelocity*(uThermalAge/46.);',`
-      float taper=1.-smoothstep(-.56,.98,position.y)*.46;
-      vec3 dropPosition=vec3(position.x*taper,position.y,position.z*taper);
-      dropPosition.x+=.18*position.y*position.y;
-      vec3 samplePosition=(instanceMatrix*vec4(dropPosition,1.)).xyz;
-      vec3 beadScale=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
-      vec3 beadNormal=normalize(normal/max(beadScale,vec3(.0001)));
-    `).replace('abs(normal.y)', 'abs(beadNormal.y)')
-      .replace('cross(normal,vec3', 'cross(beadNormal,vec3').replace('cross(normal,tangent)', 'cross(beadNormal,tangent)');
-    material.defaultAttributeValues.thermalWet = [1];
-    material.defaultAttributeValues.thermalVelocity = [0,0,0];
-    const droplets = new THREE.InstancedMesh(new THREE.SphereGeometry(1,10,8),material,slots);
-    droplets.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    droplets.frustumCulled = false;
-    droplets.name = 'hue-conquest-venus-runoff-beads';
-    droplets.renderOrder = 4;
-    droplets.visible = false;
-    group.add(droplets);
-
-    const surface = new THREE.BufferGeometry();
-    surface.setAttribute('position',new THREE.BufferAttribute(new Float32Array((1+rays*3)*3),3).setUsage(THREE.DynamicDrawUsage));
-    surface.setAttribute('rim',new THREE.BufferAttribute(Float32Array.from({length:1+rays*3},(_,i) =>
-      i===0 ? 0 : [.25,.84,1][Math.floor((i-1)/rays)]),1));
-    const indices = [];
-    for (let i=0; i<rays; i++) {
-      const next = (i+1)%rays;
-      indices.push(0,1+next,1+i);
-      for (let ring=0; ring<2; ring++) {
-        const a=1+rays*ring+i, b=1+rays*ring+next;
-        indices.push(a,b,a+rays, b,b+rays,a+rays);
-      }
-    }
-    surface.setIndex(indices);
-    const floor = new THREE.Mesh(surface,new THREE.ShaderMaterial({
-      transparent:true,depthWrite:false,
-      uniforms:{uAlpha:uniforms.uAlpha,uGlassColor:uniforms.uGlassColor,uBlend:blend,
-        uClock:{value:0},uRipples:{value:[new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()]}},
-      vertexShader:`
-        attribute float rim;
-        varying float vRim;
-        varying vec2 vFloor;
-        void main(){
-          vRim=rim;
-          vFloor=position.xz;
-          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-        }
-      `,
-      fragmentShader:`
-        uniform float uAlpha,uBlend,uClock;
-        uniform vec3 uGlassColor,uRipples[3];
-        varying float vRim;
-        varying vec2 vFloor;
-        void main(){
-          float wave=0.;
-          for(int i=0;i<3;i++){
-            vec3 hit=uRipples[i];
-            float d=length(vFloor-hit.xy)-(.013+max(0.,hit.z)*.36);
-            wave+=exp(-d*d*11000.)*exp(-max(0.,hit.z)*5.)*step(0.,hit.z);
-          }
-          float lip=smoothstep(.72,.96,vRim);
-          float glaze=.45+.28*sin(vFloor.x*13.+vFloor.y*8.+uClock*.45);
-          vec3 color=mix(uGlassColor,vec3(.88,1.,.91),.55+.26*glaze);
-          color=mix(color,vec3(.94,1.,.95),min(.89,wave*.44+lip*.36));
-          float alpha=(.44+.18*lip+.16*min(1.,wave))*(1.-smoothstep(.95,1.,vRim));
-          gl_FragColor=vec4(color,alpha*uBlend*uAlpha);
-        }
-      `,
-    }));
-    floor.frustumCulled = false;
-    floor.renderOrder = .25;
-    floor.visible = false;
-    floor.name = 'hue-conquest-venus-runoff-pool';
-    group.add(floor);
-    return { timeline,droplets,floor,blend,matrix:new THREE.Matrix4() };
-  }
-
-  function syncRunoffProxy(proxy, time, blend) {
-    const { timeline,droplets,floor,matrix } = proxy;
-    const { pool,rays,counts,starts,beads } = timeline;
-    const frame = Math.floor(time), fraction = time-frame;
-    proxy.blend.value = blend;
-    droplets.visible = floor.visible = false;
-    if (blend<=.001 || frame<0) return;
-    const next = Math.min(counts.length-1,frame+1), n = counts[frame];
-    const base = starts[frame]*12;
-    const hits = floor.material.uniforms.uRipples.value;
-    for (const hit of hits) hit.set(0,0,6);
-    let impacts = 0, drawn = 0;
-    for (let i=0; i<n; i++) {
-      const from = base+i*12, to = from+6;
-      const x = lerp(beads[from],beads[to],fraction)/4096;
-      const y = lerp(beads[from+1],beads[to+1],fraction)/4096;
-      const z = lerp(beads[from+2],beads[to+2],fraction)/4096;
-      const sx = lerp(beads[from+3],beads[to+3],fraction)/4096;
-      const sy = lerp(beads[from+4],beads[to+4],fraction)/4096;
-      const sz = lerp(beads[from+5],beads[to+5],fraction)/4096;
-      if (Math.min(sx,sy,sz)>.002) {
-        // Larger sections represent the wet sheet, so make them tapered
-        // vertical lengths. Keep nearly round geometry for the small pearls.
-        const sheet = ramp(Math.max(sx,sz),.022,.082);
-        const fall = ramp((beads[from+1]-beads[to+1])/4096,.016,.125);
-        const narrow = 1-.51*sheet;
-        matrix.makeScale(sx*narrow,Math.min(.19,sy*(1+.63*sheet+.37*fall)),sz*narrow);
-        matrix.setPosition(x,y,z);
-        droplets.setMatrixAt(drawn++,matrix);
-      }
-      if (impacts<hits.length && y-sy<.13 && beads[from+1]>beads[to+1]+12) {
-        hits[impacts++].set(x,z,fraction*.2);
-      }
-    }
-    droplets.count = drawn;
-    droplets.visible = drawn>0;
-    if (drawn) droplets.instanceMatrix.needsUpdate = true;
-    const first = frame*(rays+3), last = next*(rays+3);
-    const outlineAt = i => lerp(pool[first+i],pool[last+i],fraction)/4096;
-    const weight = lerp(pool[first+2] ? 1 : 0,pool[last+2] ? 1 : 0,fraction);
-    if (weight<=.001) return;
-    const center = i => pool[first+2] && pool[last+2] ? outlineAt(i) : pool[(pool[first+2] ? first : last)+i]/4096;
-    const x = center(0), z = center(1), top = Math.max(.048,center(2));
-    const position = floor.geometry.getAttribute('position');
-    position.setXYZ(0,x,top,z);
-    for (let ring=0; ring<3; ring++) {
-      for (let i=0; i<rays; i++) {
-        const angle = i*6.283185307179586/rays;
-        const radius = outlineAt(3+i)*[.35,.84,1][ring];
-        position.setXYZ(1+ring*rays+i,x+Math.cos(angle)*radius,[top,lerp(top,.039,.35),.039][ring],z+Math.sin(angle)*radius);
-      }
-    }
-    position.needsUpdate = true;
-    floor.material.uniforms.uClock.value = time*.2;
-    floor.visible = true;
-  }
-
-  function unpackThermalChunk(buffer) {
-    const data = new DataView(buffer);
-    const bytes = new Uint8Array(buffer);
-    if (bytes.length < 8) throw new Error('Incomplete Venus thermal chunk');
-    const format = data.getUint32(0);
-    if (format === 0x564d5431 || format === 0x564d5432) return buffer;
-    const count = data.getUint32(4,true);
-    if (count < 1 || count > 64) throw new Error('Invalid Venus chunk frame count');
-    const mass = format === 0x564d5331;
-    if (!mass && format !== 0x564d4631) throw new Error('Unknown Venus cache packing');
-    if (bytes.length < (mass ? 12 : 8+count*16)) throw new Error('Truncated Venus cache header');
-    const length = mass ? data.getUint32(8,true) : bytes.length;
-    if (length < 8+count*16 || length > 64*1024*1024) throw new Error('Invalid Venus unpacked size');
-
-    const out = new ArrayBuffer(length);
-    const target = new DataView(out);
-    const output = new Uint8Array(out);
-    target.setUint32(0,0x564d5432);
-    target.setUint32(4,count,true);
-    let cursor = mass ? 12 : 8, dest = 8;
-    function reserve(size) {
-      const start = cursor;
-      cursor += size;
-      if (cursor > bytes.length) throw new Error('Truncated Venus packed field');
-      return start;
-    }
-    function frameHeader() {
-      const start = reserve(16);
-      const vertices = data.getUint32(start,true), indices = data.getUint32(start+4,true);
-      if (vertices>65535 || indices%3 || (vertices===0)!==(indices===0) ||
-          dest+16+13*vertices+2*indices>length) throw new Error('Invalid Venus packed frame');
-      output.set(bytes.subarray(start,start+16),dest);
-      dest += 16;
-      return [vertices,indices];
-    }
-
-    if (!mass) {
-      let vertexCount = 0, indexCount = 0;
-      for (let frame=0; frame<count; frame++) {
-        vertexCount += data.getUint32(8+16*frame,true);
-        indexCount += data.getUint32(12+16*frame,true);
-      }
-      const fields = 8+count*16;
-      const elementFields = fields+13*vertexCount;
-      if (elementFields+2*indexCount !== length) throw new Error('Bad Venus column size');
-      let vertexStart = 0, indexStart = 0;
-      for (let frame=0; frame<count; frame++) {
-        const [vertices,indices] = frameHeader();
-        for (let lane=0; lane<13; lane++) {
-          const stride = lane<6 ? 6 : lane===9 ? 1 : 3;
-          const base = lane<6 ? dest+lane : lane<9 ? dest+6*vertices+lane-6 :
-            lane===9 ? dest+9*vertices : dest+10*vertices+lane-10;
-          const offset = fields+lane*vertexCount+vertexStart;
-          for (let i=0; i<vertices; i++) output[base+i*stride] = bytes[offset+i];
-        }
-        dest += 13*vertices;
-        for (let lane=0; lane<2; lane++) {
-          const offset = elementFields+lane*indexCount+indexStart;
-          for (let i=0; i<indices; i++) output[dest+i*2+lane] = bytes[offset+i];
-        }
-        dest += 2*indices;
-        vertexStart += vertices;
-        indexStart += indices;
-      }
-      cursor = bytes.length;
-    } else {
-      let oldPositions = new Int16Array(0), oldNormals = new Uint8Array(0);
-      let oldSpeeds = new Uint8Array(0), oldIndices = new Uint16Array(0);
-      function references(size, width, limit) {
-        if (width!==2 && width!==4) throw new Error('Invalid Venus reference width');
-        const start = reserve(size*width);
-        const result = new Int32Array(size);
-        let previous=0, missing=0;
-        for (let i=0; i<size; i++) {
-          const lower = bytes[start+i] | bytes[start+size+i]<<8;
-          const value = width===2 ? lower : (lower | bytes[start+2*size+i]<<16 | bytes[start+3*size+i]<<24)>>>0;
-          let index = -1;
-          if (value) {
-            if (width===2) {
-              const zigzag = value-1;
-              index = previous+1+((zigzag>>>1)^-(zigzag&1));
-            } else {
-              index = value-1;
-            }
-            if (index<0 || index>=limit) throw new Error('Missing Venus cache reference');
-            previous = index;
-          } else {
-            missing++;
-          }
-          result[i] = index;
-        }
-        return [result,missing];
-      }
-      for (let frame=0; frame<count; frame++) {
-        const [vertices,indices] = frameHeader();
-        const sizes = reserve(2);
-        const [vertexRef,missingVertices] = references(vertices,bytes[sizes],oldPositions.length/3);
-        const rawPositions = reserve(missingVertices*6);
-        const normalField = reserve(vertices*3), wetField = reserve(vertices), speedField = reserve(vertices*3);
-        const [triRef,missingTris] = references(indices/3,bytes[sizes+1],oldIndices.length/3);
-        const indexField = reserve(missingTris*6);
-        const positions = new Int16Array(vertices*3), normals = new Uint8Array(vertices*3);
-        const speed = new Uint8Array(vertices*3), elements = new Uint16Array(indices);
-        const inverse = new Int32Array(oldPositions.length/3).fill(-1);
-        const last = new Int16Array(3);
-        let next = 0;
-        for (let i=0; i<vertices; i++) {
-          const ref = vertexRef[i];
-          if (ref>=0) inverse[ref] = i;
-          for (let axis=0; axis<3; axis++) {
-            const p = i*3+axis;
-            if (ref>=0) {
-              positions[p] = oldPositions[ref*3+axis];
-            } else {
-              const base = rawPositions+2*axis*missingVertices+next;
-              const delta = bytes[base] | bytes[base+missingVertices]<<8;
-              positions[p] = last[axis]+delta;
-            }
-            target.setInt16(dest+p*2,positions[p]-last[axis],true);
-            last[axis] = positions[p];
-            normals[p] = bytes[normalField+axis*vertices+i]+(ref>=0 ? oldNormals[ref*3+axis] : 0);
-            speed[p] = bytes[speedField+axis*vertices+i]+(ref>=0 ? oldSpeeds[ref*3+axis] : 0);
-          }
-          if (ref<0) next++;
-        }
-        output.set(normals,dest+6*vertices);
-        output.set(bytes.subarray(wetField,wetField+vertices),dest+9*vertices);
-        output.set(speed,dest+10*vertices);
-        dest += 13*vertices;
-        let lastIndex = 0, nextTri = 0;
-        for (let tri=0; tri<indices/3; tri++) {
-          const ref = triRef[tri];
-          for (let corner=0; corner<3; corner++) {
-            const index = tri*3+corner;
-            if (ref>=0) {
-              const mapped = inverse[oldIndices[3*ref+corner]];
-              if (mapped<0) throw new Error('Missing Venus triangle vertex');
-              elements[index] = mapped;
-            } else {
-              const base = indexField+corner*2*missingTris+nextTri;
-              const delta = bytes[base] | bytes[base+missingTris]<<8;
-              elements[index] = lastIndex+delta;
-            }
-            target.setUint16(dest+index*2,elements[index]-lastIndex,true);
-            lastIndex = elements[index];
-          }
-          if (ref<0) nextTri++;
-        }
-        dest += 2*indices;
-        oldPositions=positions;
-        oldNormals=normals;
-        oldSpeeds=speed;
-        oldIndices=elements;
-      }
-    }
-    if (cursor!==bytes.length || dest!==length) throw new Error('Venus packing ended at the wrong offset');
-    return out;
-  }
-
-  let thermalDecoder, thermalDecodeId = 0;
-  const thermalDecodes = new Map();
-  function decodeThermalAsync(buffer) {
-    if (!thermalDecoder && typeof Worker === 'function') {
-      try {
-        const program = 'const unpack = ('+unpackThermalChunk.toString()+');'+`
-          self.onmessage = ({data}) => {
-            try {
-              const decoded = unpack(data.buffer);
-              self.postMessage({id:data.id,decoded},[decoded]);
-            } catch (error) {
-              self.postMessage({id:data.id,error:error.message});
-            }
-          };
-        `;
-        const url = URL.createObjectURL(new Blob([program],{type:'text/javascript'}));
-        try {
-          thermalDecoder = new Worker(url);
-        } finally {
-          URL.revokeObjectURL(url);
-        }
-        thermalDecoder.onmessage = ({data}) => {
-          const task = thermalDecodes.get(data.id);
-          if (!task) return;
-          thermalDecodes.delete(data.id);
-          if (data.error) task.reject(new Error(data.error));
-          else task.resolve(data.decoded);
-        };
-        thermalDecoder.onerror = event => {
-          for (const task of thermalDecodes.values()) task.reject(new Error(event.message || 'Venus worker failed'));
-          thermalDecodes.clear();
-          thermalDecoder.terminate();
-          thermalDecoder = null;
-        };
-      } catch (_) {
-        return Promise.resolve().then(() => unpackThermalChunk(buffer));
-      }
-    }
-    if (!thermalDecoder) return Promise.resolve().then(() => unpackThermalChunk(buffer));
-    return new Promise((resolve,reject) => {
-      const id = ++thermalDecodeId;
-      thermalDecodes.set(id,{resolve,reject});
-      thermalDecoder.postMessage({id,buffer},[buffer]);
-    });
-  }
-
-  function thermalChunk(thermal, index) {
-    const file = thermal.clip.files[index];
-    if (!file || thermal.chunks.has(index)) return;
-    thermal.chunks.set(index,null);
-    fetchThermal(file).then(response => {
-      const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
-      return new Response(stream).arrayBuffer();
-    }).then(decodeThermalAsync).then(buffer => {
-      // A seek may have evicted this pending chunk.
-      if (!thermal.chunks.has(index)) return;
-      const data = new DataView(buffer);
-      if (data.byteLength<8) throw new Error('Incomplete Venus thermal chunk');
-      const format = data.getUint32(0), delta = format===0x564d5432;
-      if (!delta && format!==0x564d5431) throw new Error('Invalid Venus thermal chunk');
-      const count = data.getUint32(4,true), frames = [];
-      let offset = 8;
-      for (let i=0; i<count; i++) {
-        if (offset+16>data.byteLength) throw new Error('Truncated Venus thermal frame');
-        const vertices = data.getUint32(offset,true), indices = data.getUint32(offset+4,true);
-        const solid = data.getUint32(offset+8,true), liquid = data.getUint32(offset+12,true);
-        const end = offset+16+(delta ? 13 : 10)*vertices+2*indices;
-        if (vertices>65535 || (vertices===0)!==(indices===0) || indices%3 || end>data.byteLength) {
-          throw new Error('Invalid Venus thermal geometry');
-        }
-        frames.push({vertices,indices,solid,liquid,offset:offset+16});
-        offset = end;
-      }
-      if (!count || offset!==data.byteLength) throw new Error('Invalid Venus thermal chunk length');
-      thermal.chunks.set(index,{data,frames,delta});
-      if (window.__wakeHue3D) window.__wakeHue3D(1500);
-    }).catch(error => {
-      thermal.chunks.delete(index);
-      thermal.failed = true;
-      console.warn('Venus thermal mesh could not load',error);
-    });
-  }
-
-  function sampleThermal(THREE, stream, seconds) {
-    const { clip,chunks } = stream;
-    const time = (seconds-clip.start)/clip.step;
-    const frame = Math.min(clip.frames-1,Math.max(0,Math.floor(time+1e-7)));
-    const key = Math.floor(frame/clip.chunk), entry = frame%clip.chunk;
-    for (const stored of chunks.keys()) {
-      if (stored<key-1 || stored>key+1) chunks.delete(stored);
-    }
-    thermalChunk(stream,key);
-    if (entry>=clip.chunk-Math.max(4,Math.ceil(2.5/clip.step))) thermalChunk(stream,key+1);
-    const chunk = chunks.get(key);
-    stream.age = 0;
-    if (time<0 || stream.failed || !chunk) return;
-    stream.age = .125*clip.step*clamp(time-frame);
-    if (stream.frame===frame) return;
-    const { data,frames,delta } = chunk;
-    const { vertices,indices,solid,liquid,offset } = frames[entry];
-    stream.frame = frame;
-    stream.solid = solid;
-    stream.liquid = liquid;
-    let geometry = stream.geometry;
-    if (!vertices) {
-      if (geometry) geometry.setDrawRange(0,0);
-      return;
-    }
-    if (!geometry || geometry.getAttribute('position').count<vertices || geometry.index.count<indices) {
-      if (geometry) geometry.dispose();
-      geometry = new THREE.BufferGeometry();
-      const capacity = Math.min(65535,2**Math.ceil(Math.log2(vertices)));
-      const indexCapacity = 2**Math.ceil(Math.log2(indices));
-      geometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array(capacity*3),3).setUsage(THREE.DynamicDrawUsage));
-      geometry.setAttribute('normal',new THREE.BufferAttribute(new Float32Array(capacity*3),3).setUsage(THREE.DynamicDrawUsage));
-      geometry.setAttribute('thermalWet',new THREE.BufferAttribute(new Uint8Array(capacity),1).setUsage(THREE.DynamicDrawUsage));
-      geometry.setAttribute('thermalVelocity',new THREE.BufferAttribute(new Int8Array(capacity*3),3).setUsage(THREE.DynamicDrawUsage));
-      geometry.setIndex(new THREE.BufferAttribute(new Uint16Array(indexCapacity),1).setUsage(THREE.DynamicDrawUsage));
-      stream.geometry = geometry;
-    }
-    const positions = geometry.getAttribute('position'), normals = geometry.getAttribute('normal');
-    const wetness = geometry.getAttribute('thermalWet'), speeds = geometry.getAttribute('thermalVelocity');
-    const pos = positions.array, norm = normals.array, wet = wetness.array;
-    const velocity = speeds.array, elements = geometry.index.array;
-    const normalStart = offset+6*vertices, wetStart = normalStart+3*vertices;
-    const velocityStart = wetStart+vertices, indexStart = velocityStart+(delta ? 3*vertices : 0);
-    const carry = new Int16Array(3);
-    for (let i=0; i<vertices*3; i++) {
-      const axis = i%3, value = data.getInt16(offset+i*2,true);
-      carry[axis] = delta ? carry[axis]+value : value;
-      pos[i] = carry[axis]/11200;
-      norm[i] = data.getInt8(normalStart+i)/127;
-      if (delta) velocity[i] = data.getInt8(velocityStart+i);
-    }
-    for (let i=0; i<vertices; i++) wet[i] = data.getUint8(wetStart+i);
-    let previous = 0;
-    for (let i=0; i<indices; i++) {
-      const value = data.getUint16(indexStart+i*2,true);
-      previous = delta ? (previous+value)&65535 : value;
-      elements[i] = previous;
-    }
-    geometry.setDrawRange(0,indices);
-    for (const [attribute,size] of [[positions,vertices*3],[normals,vertices*3],
-      [wetness,vertices],[speeds,vertices*3],[geometry.index,indices]]) {
-      attribute.updateRange.offset = 0;
-      attribute.updateRange.count = size;
-      attribute.needsUpdate = true;
-    }
-  }
-
-  function syncVenusThermal(THREE, sculpture, seconds) {
-    const { thermal,body,depthMask,originalGeometry,uniforms } = sculpture;
-    const { clip,runoff,flowMesh } = thermal;
-    if (!originalGeometry) return;
-    if (seconds >= clip.start-8) {
-      sampleThermal(THREE,thermal,seconds);
-      if (runoff) sampleThermal(THREE,runoff,seconds);
-    }
-    const requested = Math.min(clip.frames-1,Math.max(0,Math.floor((seconds-clip.start)/clip.step+1e-7)));
-    const hot = seconds>=clip.start && clip.remaining[requested]!==clip.initial &&
-      thermal.geometry && thermal.solid!==clip.initial;
-    body.geometry = depthMask.geometry = hot ? thermal.geometry : originalGeometry;
-    body.userData.thermalFrame = hot ? thermal.frame : -1;
-    body.userData.thermalSolid = hot ? thermal.solid : clip.initial;
-    body.userData.thermalLiquid = hot ? thermal.liquid : 0;
-    uniforms.uThermalAge.value = hot ? thermal.age : 0;
-    if (flowMesh) {
-      const {clip:flowClip,proxy} = runoff;
-      const flowTime = Math.min(flowClip.frames-1,(seconds-flowClip.start)/flowClip.step);
-      const flowLag = flowTime-runoff.frame;
-      const chunkIndex = Math.floor(flowTime/flowClip.chunk);
-      const offset = (flowTime-chunkIndex*flowClip.chunk)*flowClip.step;
-      const transition = .48;
-      const fromProxy = flowClip.files[chunkIndex-1] ? 1 : ramp(offset,0,transition);
-      const toProxy = flowClip.files[chunkIndex+1] ? 1 :
-        1-ramp(offset,flowClip.chunk*flowClip.step-transition,flowClip.chunk*flowClip.step);
-      const detail = !flowClip.proxy ? 1 : flowClip.files[chunkIndex] ? Math.min(fromProxy,toProxy) : 0;
-      const ready = hot && flowLag>=-.001 && flowLag<5 &&
-        !!runoff.geometry && runoff.geometry.drawRange.count>0;
-      const weight = ready ? detail : 0;
-      flowMesh.visible = weight>.001;
-      if (flowMesh.visible) flowMesh.geometry = runoff.geometry;
-      flowMesh.material.uniforms.uThermalFlowAlpha.value = weight;
-      flowMesh.material.uniforms.uThermalAge.value = runoff.age || 0;
-      flowMesh.userData.thermalFrame = flowMesh.visible ? runoff.frame : -1;
-      if (proxy) syncRunoffProxy(proxy,flowTime,hot ? 1-weight : 0);
-    }
   }
 
   // Build the lobed relief into David's indexed mesh before depth and
@@ -10237,6 +9495,7 @@ const HUE_CONQUEST_AUDIO = {
     depthMask.visible = false;
     group.add(depthMask);
 
+    const sculpture = { model, group, uniforms, body, depthMask };
     loadSculpture(THREE, model.id).then(geometry => {
       body.geometry.dispose();
       if (model.id==='david') geometry=withFigRelief(THREE,geometry);
@@ -10282,159 +9541,20 @@ const HUE_CONQUEST_AUDIO = {
       if (window.__wakeHue3D) window.__wakeHue3D(1500);
     }).catch(error => console.warn('Conquest sculpture could not load', error));
 
-    const surfaceVertex = `
-      varying vec2 vUv;
-      void main() {
-        vUv=uv;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-      }
-    `;
-    const pool = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-      uniforms, transparent: true, depthWrite: false, vertexShader: surfaceVertex,
-      fragmentShader: `
-        uniform float uAlpha,uMelt,uHeat,uPhase,uImpactAge,uSecondImpactAge,uPoolCenter,uPoolSpan,uPoolDepth,uPoolHold;
-        uniform vec3 uGlassColor, uPoolDropLanding[2];
-        varying vec2 vUv;
-        vec2 impactRing(vec2 delta, float age) {
-          float distanceFromRing=length(delta)-(.025+age*.52);
-          vec2 edges=vec2(distanceFromRing,distanceFromRing+.037)*vec2(34.,38.);
-          return exp(-edges*edges)*exp(-age*1.8);
-        }
-        void main() {
-          vec2 p=(vUv-.5)*2.;
-          float a=atan(p.y,p.x), d=length(p);
-          float edge=.45+.10*sin(a*3.+.8)+.045*sin(a*7.-1.1);
-          float wet=1.-smoothstep(edge-.02,edge+.075,d);
-          float rim=smoothstep(edge-.16,edge-.04,d)*wet;
-          float flow= .5+.5*sin(18.*d+2.2*a+.9*sin(a*3.)+uPhase*.45);
-          vec3 spectrum=.6+.4*cos(6.283*(.47*d+.11*sin(a)+vec3(.07,.36,.65)));
-          vec3 glaze=mix(uGlassColor,spectrum,.20+rim*.28);
-          glaze=mix(glaze,vec3(1.,.73,.47),uHeat*.42);
-          glaze=mix(glaze,vec3(1.,.99,.95),rim*flow*.85);
-          // The plane's local y points toward negative stage z.
-          vec2 origin=vec2(uPoolCenter,uPoolDepth);
-          vec2 scale=uPoolSpan*vec2(.84,-.66);
-          vec2 a=(uPoolDropLanding[0].xz-origin)/scale;
-          vec2 b=(uPoolDropLanding[1].xz-origin)/scale;
-          vec2 wave=max(impactRing(p-a,uImpactAge),.73*impactRing(p-b,uSecondImpactAge))*wet;
-          glaze=mix(glaze,uGlassColor*.64,wave.y*.78);
-          glaze=mix(glaze,vec3(1.,.95,.82),wave.x*.87);
-          float contact=(1.-smoothstep(.12,.88,d))*.17;
-          float ringAlpha=max(.55*wave.x,.54*wave.y);
-          gl_FragColor=vec4(glaze,uAlpha*(contact + smoothstep(.13,.95,uMelt)*wet*(.37+.28*rim+.13*flow)+ringAlpha)*(1.-uPoolHold*.68));
-        }
-      `,
-    }));
-    pool.name = 'hue-conquest-glass-pool-' + model.id;
-    pool.renderOrder = 0;
-    pool.rotation.x = -Math.PI * .5;
-    pool.position.set(.03,.018,.01);
-    group.add(pool);
-
-    const drips = buildGlassThreads(THREE, uniforms, deformGlass);
-    drips.name = 'hue-conquest-glass-drips';
-    drips.renderOrder = 4;
-    group.add(drips);
-    const faceDrips = playGlassMelt && model.id === 'venus' ?
-      buildGlassThreads(THREE, uniforms, deformGlass, 'face') : null;
-    let bodyDrips = null;
-    if (faceDrips) {
-      faceDrips.name = 'hue-conquest-venus-face-drips';
-      faceDrips.renderOrder = 4;
-      faceDrips.visible = false;
-      group.add(faceDrips);
-      bodyDrips = buildGlassThreads(THREE, uniforms, deformGlass, 'body');
-      bodyDrips.name = 'hue-conquest-venus-body-drips';
-      bodyDrips.renderOrder = 4;
-      bodyDrips.visible = false;
-      group.add(bodyDrips);
-    }
-
-    const sculpture = { model, group, uniforms, body, depthMask, pool, drips,
-      faceDrips, bodyDrips, liquidChoice:null };
-    if (faceDrips && typeof DecompressionStream === 'function') {
-      loadVenusThermal().then(clip => {
-        const thermal = {clip,chunks:new Map(),frame:-1,geometry:null,failed:false};
-        if (clip.flow) {
-          thermal.runoff = {clip:clip.flow,chunks:new Map(),frame:-1,geometry:null,failed:false};
-          const material = glass.clone();
-          material.uniforms = { ...uniforms, uThermalAge:{value:0}, uThermalRunoff:{value:1}, uThermalFlowAlpha:{value:1} };
-          material.defaultAttributeValues.thermalWet = [0];
-          material.defaultAttributeValues.thermalVelocity = [0,0,0];
-          const flowMesh = new THREE.Mesh(new THREE.BufferGeometry(),material);
-          flowMesh.name = 'hue-conquest-venus-thermal-flow';
-          flowMesh.renderOrder = 4;
-          flowMesh.frustumCulled = false;
-          flowMesh.visible = false;
-          group.add(flowMesh);
-          thermal.flowMesh = flowMesh;
-          if (clip.flow.proxy) {
-            fetchThermal(clip.flow.proxy).then(response =>
-              new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
-            ).then(buffer => {
-              const timeline = readRunoffTimeline(buffer,clip.flow);
-              thermal.runoff.proxy = buildRunoffProxy(THREE,timeline,glass,uniforms,group);
-              if (window.__wakeHue3D) window.__wakeHue3D(1500);
-            }).catch(error => console.warn('Venus runoff timeline could not load',error));
-          }
-        }
-        sculpture.thermal = thermal;
-        uniforms.uVenusVolume.value = 1;
-        if (window.__wakeHue3D) window.__wakeHue3D(1500);
-      }).catch(error => console.warn('Venus thermal timeline could not load',error));
-    } else if (faceDrips) {
-      loadVenusLiquid('face').then(clip => {
-        sculpture.liquid = buildVenusLiquid(THREE,uniforms,clip,'hue-conquest-venus-flip',1.45);
-        group.add(sculpture.liquid.mesh);
-        if (window.__wakeHue3D) window.__wakeHue3D(1500);
-      }).catch(error => console.warn('Venus liquid cache could not load',error));
-      loadVenusLiquid('shoulder').then(clip => {
-        sculpture.shoulderLiquid = buildVenusLiquid(THREE,uniforms,clip,'hue-conquest-venus-shoulder-flip',1.16);
-        group.add(sculpture.shoulderLiquid.mesh);
-        if (window.__wakeHue3D) window.__wakeHue3D(1500);
-      }).catch(error => console.warn('Venus shoulder liquid cache could not load',error));
-    }
     return sculpture;
   }
 
   function syncGlassSculpture(r, sculpture, opacity, state, seconds) {
-    const { model, group, uniforms, body, depthMask, pool, drips } = sculpture;
+    const { model, group, uniforms, body, depthMask } = sculpture;
     const t = seconds;
-    const igniteAt = model.slot === -1 ? HUE_CONQUEST_EVENTS.words.ignite2 : model.ignite;
-    const memory = .10 * model.first * ramp(t, 79, 95) + .17 * ramp(t, model.bridge, model.bridge + 12);
-    const softening = clamp(memory + .77 * ramp(t, igniteAt + 1, model.drop - .42));
-    const slump = .13 * softening + .38 * ramp(t, model.release + .72, model.finish);
     const accent = attackAt(t, heatAttacks, .24);
-    const secondDrop = model.drop + model.secondDropDelay;
-    const secondRelease = model.release + .78;
-    uniforms.uStrandProgress.value.set(
-      (t - model.release) / (model.drop - model.release),
-      (t - secondRelease) / (secondDrop - secondRelease), -1
-    );
-    uniforms.uImpactAge.value = t >= model.drop ? Math.min(6, t - model.drop) : 6;
-    uniforms.uSecondImpactAge.value = t >= secondDrop ? Math.min(6, t - secondDrop) : 6;
-    uniforms.uMeltStages.value.set(
-      ramp(t, igniteAt + .82, model.drop - .51),
-      .84*ramp(t, model.release - 1.65, secondDrop + .65),
-      .30*ramp(t, secondDrop + .20, model.finish - .22)
-    ).multiplyScalar(playGlassMelt ? 1 : 0);
     uniforms.uAlpha.value = opacity;
-    uniforms.uMelt.value = playGlassMelt ? slump : 0;
     uniforms.uPulse.value = clamp(r.smoothPulse * .68 + accent * .48);
     uniforms.uPhase.value = r.flamePhase;
     uniforms.uGlassTime.value = state.reduced ? t * .56 : t;
 
     body.visible = body.userData.portraitReady === true;
     depthMask.visible = body.visible;
-    const spread = .59 + .37 * slump;
-    pool.scale.set(spread * .84, spread * .66, 1);
-    pool.position.x = model.landing;
-    pool.position.z = uniforms.uPoolDepth.value;
-    uniforms.uPoolCenter.value = pool.position.x;
-    uniforms.uPoolSpan.value = spread;
-    pool.visible = playGlassMelt && t >= model.drop - .34;
-
-    drips.visible = playGlassMelt && t > model.release && t < secondDrop + .43;
     group.visible = true;
   }
 
@@ -10725,16 +9845,14 @@ const HUE_CONQUEST_AUDIO = {
     const sliceGlint=buildSliceGlint(THREE);
     scene.add(sliceGlint);
     for (const sculpture of models) {
-      const { model, group, body, depthMask, drips } = sculpture;
+      const { model, group, body, depthMask } = sculpture;
       const angle = model.angle;
       group.position.set(Math.sin(angle) * stageRadius, model.perch, Math.cos(angle) * stageRadius);
       group.rotation.y = angle;
       group.scale.setScalar(model.height / davidHeight);
-      sculpture.pool.position.y = (.018 - model.perch) / group.scale.y;
       for (const point of sculpture.uniforms.uDropLanding.value) point.y = (.021 - model.perch) / group.scale.y;
       body.rotation.y = model.yaw;
       depthMask.rotation.y = model.yaw;
-      drips.rotation.y = model.yaw;
       stage.add(group);
     }
 
@@ -10784,32 +9902,6 @@ const HUE_CONQUEST_AUDIO = {
         exposed.renderOrder=.8;
         body.add(exposed);
         sculpture.exposedSlice=exposed;
-        if (playGlassMelt && id === 'venus') {
-          const head = buildGlassBones(THREE,venusHeadGeometry(THREE,geometry),uniforms,true);
-          head.name = 'hue-conquest-venus-exposed-skull';
-          head.renderOrder = .75;
-          // The glass depth pass occludes the skull until its surface opens.
-          body.add(head);
-          sculpture.exposedHead = head;
-          if (typeof DecompressionStream === 'function') {
-            loadVenusThermal().then(clip => fetchThermal(clip.core)).then(response => response.arrayBuffer())
-              .then(buffer => {
-                const core = new THREE.BufferGeometry();
-                for (const name of ['position','normal','boneCavity']) {
-                  const attribute = geometry.getAttribute(name);
-                  if (attribute) core.setAttribute(name,attribute);
-                }
-                core.setIndex(new THREE.BufferAttribute(new Uint16Array(buffer),1));
-                const frame = buildGlassBones(THREE,core,uniforms,true,true);
-                frame.name = 'hue-conquest-venus-thermal-core';
-                frame.renderOrder = .75;
-                frame.visible = false;
-                body.add(frame);
-                sculpture.thermalCore = frame;
-                if (window.__wakeHue3D) window.__wakeHue3D(1500);
-              }).catch(error => console.warn('Venus thermal core could not load',error));
-          }
-        }
         if (window.__wakeHue3D) window.__wakeHue3D(1500);
       }).catch(error => console.warn('Conquest skeleton could not load',error));
     }
@@ -11044,7 +10136,9 @@ const HUE_CONQUEST_AUDIO = {
 
     // Frame the close orbit by height across portrait and desktop screens.
     const openingScale=closePortrait ? .92 : Math.min(.99,camera.aspect*1.20);
-    const ringSize=halfHeight*(closeFinale ? .92 : Math.min(.62,camera.aspect*.54));
+    // Leave room for the gap between the two standing torsos on narrow screens.
+    const portraitRing=Math.min(.92,1.55*camera.aspect);
+    const ringSize=halfHeight*(closeFinale ? (mobile ? portraitRing : .92) : Math.min(.62,camera.aspect*.54));
     const initialSize=halfHeight*lerp(Math.min(.69,camera.aspect*.70),openingScale,opening);
     const stageSize=lerp(lerp(initialSize,trioSize,settleFraming),ringSize,orbitReturn);
     const pivotHeight=lerp(lerp(lerp(mobile ? 1.82 : 2.12,closePortrait ? 2.68 : (mobile ? 2.39 : 2.65),opening),1.59,settleFraming),closeFinale ? 2.64 : (mobile ? 1.79 : 2.04),orbitReturn);
@@ -11058,7 +10152,10 @@ const HUE_CONQUEST_AUDIO = {
     const seated=.5+.5*Math.cos(phase+2*Math.PI/3);
     const finalePan=closeFinale ? orbitReturn*(-.48*Math.sin(3*phase)+.24*Math.pow(seated,5)) : 0;
     const desktopPan=.16*finalePan/camera.aspect;
-    const finaleLift=closeFinale ? orbitReturn*((mobile ? -.39 : -.10)+(mobile ? .52 : .41)*Math.pow(seated,4)) : 0;
+    // The seated figure passes between the standing silhouettes in the back.
+    // Keep its head above the lyric band during that narrow-screen handoff.
+    const rearLift=closePortrait ? .77*Math.pow(1-seated,6) : 0;
+    const finaleLift=closeFinale ? orbitReturn*((mobile ? -.20 : -.10)+(mobile ? .40 : .41)*Math.pow(seated,4)+rearLift) : 0;
     const aim=r.portraitAim.set(0,pivotHeight,0).multiplyScalar(stageSize).applyQuaternion(r.stage.quaternion);
     r.stage.position.copy(camera.position).addScaledVector(r.forward,stageDepth)
       .addScaledVector(r.right,halfHeight*camera.aspect*(mobile ? finalePan-.39*Math.sin(3*orbitAngle)*opening : lerp(.21,.085,orbitReturn)+desktopPan))
@@ -11101,66 +10198,6 @@ const HUE_CONQUEST_AUDIO = {
       sculpture.uniforms.uScanSpot.value = scanFocus*(lit ? 1 : -.72);
       syncSculptureScan(sculpture,lit ? scan : null,seconds);
       syncSculptureFracture(sculpture,seconds,s,mobile);
-      const boneReady = r.boneGeometries.has(sculpture.model.id);
-      const cutStart = finaleCuts[i].start;
-      sculpture.uniforms.uFinalCut.value.set(
-        playGlassMelt && boneReady ? ramp(seconds,cutStart+.7,cutStart+5.9) : 0,
-        playGlassMelt && boneReady ? ramp(seconds,cutStart,cutStart+6.1) : 0
-      );
-      if (sculpture.thermal) {
-        syncVenusThermal(THREE,sculpture,seconds);
-        sculpture.uniforms.uFinalCut.value.set(0,0);
-        sculpture.drips.visible = false;
-        sculpture.pool.visible = false;
-        if (sculpture.thermalCore) sculpture.thermalCore.visible = sculpture.body.userData.thermalFrame>=0;
-      } else if (sculpture.faceDrips) {
-        const cue = venusFaceCue;
-        if (seconds < cue.transfer) sculpture.liquidChoice = null;
-        else if (sculpture.liquidChoice === null) sculpture.liquidChoice = !!sculpture.liquid;
-        const baked = sculpture.liquidChoice === true;
-        const primary = seconds < cue.release
-          ? .76*clamp((seconds-cue.gather)/(cue.release-cue.gather))
-          : .76+.24*(seconds-cue.release)/(cue.impact-cue.release);
-        const secondary = .76+(seconds-cue.release-.27)*.38;
-        // Preserve the baked face handoff. The earlier change stays limited
-        // to gradual softening until the final face opening takes over.
-        const earlySag = .29*ramp(seconds,167.30,238.7);
-        const finaleSag = ramp(seconds,cue.sag,cue.release);
-        const sag = lerp(earlySag,finaleSag,ramp(seconds,238.72,239.48));
-        const open = boneReady ? ramp(seconds,cue.release+.05,cue.impact+.23) : 0;
-        sculpture.uniforms.uVenusFace.value.set(sag,open,primary,secondary);
-        sculpture.uniforms.uVenusTransfer.value = baked ? ramp(seconds,cue.transfer,cue.transfer+.26) : 0;
-        if (sculpture.liquid) {
-          const faceProgress = (seconds-cue.transfer)/(cue.liquidEnd-cue.transfer);
-          const faceOpacity = baked ? ramp(seconds,cue.transfer,cue.transfer+.20)*
-            (1-ramp(seconds,cue.liquidEnd-.22,cue.liquidEnd)) : 0;
-          syncVenusLiquid(sculpture.liquid,faceProgress,faceOpacity);
-        }
-        const shoulder = venusRunoffPhase(seconds,venusRunoffCues.shoulder);
-        const skirt = venusRunoffPhase(seconds,venusRunoffCues.skirt);
-        const shoulderSoftening = .48*ramp(seconds,126.20,184.0);
-        const ribSoftening = .46*ramp(seconds,145.0,208.0);
-        const skirtSoftening = .53*ramp(seconds,165.0,234.0);
-        sculpture.uniforms.uVenusBody.value.set(
-          lerp(shoulderSoftening,1,ramp(seconds,241.86,245.08)),
-          lerp(ribSoftening,1,ramp(seconds,243.12,246.68)),
-          lerp(skirtSoftening,1,ramp(seconds,244.05,248.20))
-        );
-        // Let the first part collect on the cast, then run the falling
-        // section of the cache faster so gravity remains apparent.
-        const shoulderProgress = .35*clamp(shoulder/.58)+.65*clamp((shoulder-.58)/.42);
-        const shoulderOpacity = ramp(shoulder,0,.16)*(1-ramp(shoulder,.87,1.08));
-        const shoulderBaked = !!sculpture.shoulderLiquid && seconds < venusRunoffCues.shoulder[venusRunoffCues.shoulder.length-1][0];
-        if (sculpture.shoulderLiquid) {
-          syncVenusLiquid(sculpture.shoulderLiquid,shoulderProgress,shoulderBaked ? shoulderOpacity : 0);
-        }
-        const shoulderFallback = shoulderBaked ? -1 : shoulder;
-        sculpture.uniforms.uVenusRunoff.value.set(shoulderFallback,skirt);
-        sculpture.bodyDrips.visible = (shoulderFallback>=0 && shoulderFallback<1.21) || (skirt>=0 && skirt<1.21);
-        sculpture.uniforms.uFinalCut.value.x = boneReady ? ramp(seconds,cue.impact+.12,cue.clear) : 0;
-        const fallback = sculpture.liquidChoice === false || !sculpture.liquid;
-        sculpture.faceDrips.visible = fallback && seconds >= cue.gather && (primary<1.21 || secondary<1.21);
-      }
       const noteEnergy = Math.max(performanceCues.guitar,performanceCues.band,performanceCues.voice);
       const musicGate = isPlaying ? Math.max(r.smoothIgnition,noteEnergy*.34) : r.smoothIgnition;
       const musicMask = musicGate*(.57+.43*Math.max(0,Math.cos(orbitAngle+sculpture.model.angle)));
