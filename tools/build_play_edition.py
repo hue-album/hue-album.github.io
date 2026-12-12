@@ -25,7 +25,6 @@ import subprocess
 import sys
 import tempfile
 import urllib.parse
-import xml.etree.ElementTree as ET
 from PIL import Image
 
 TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -511,76 +510,46 @@ def apply_safe_dom_guards(html):
     return html
 
 
-def _render_svg_path_attrs(el):
-    """序列化 SVG <path> 必要幾何屬性（transform、d、fill-rule），交由外部 CSS 控制 fill。"""
-    parts = []
-    for attr in ("transform", "d", "fill-rule"):
-        val = el.attrib.get(attr)
-        if val:
-            parts.append(f'{attr}="{html_lib.escape(val, quote=True)}"')
-    return " ".join(parts)
 
 
-def build_inline_gate_logo_svg(src_html):
-    """從母版抽取 #hueLogoImg 原始 SVG，依藍／綠／紅圖層輸出內嵌分層 <svg id="rgbGateLogo">。"""
-    m = (
-        re.search(r'<img[^>]*\bid="hueLogoImg"[^>]*\bsrc="(data:image/svg\+xml[^"]+)"', src_html)
-        or re.search(r'<img[^>]*\bsrc="(data:image/svg\+xml[^"]+)"[^>]*\bid="hueLogoImg"', src_html)
-    )
-    assert m is not None, "找不到 #hueLogoImg SVG 資料 URI"
-    data_uri = m.group(1)
-    if ";base64," in data_uri:
-        svg_text = base64.b64decode(data_uri.split(";base64,", 1)[1]).decode("utf-8")
-    else:
-        svg_text = urllib.parse.unquote(data_uri.split(",", 1)[1])
-
-    root = ET.fromstring(svg_text)
-    view_box = root.attrib.get("viewBox")
-    assert view_box, "SVG 缺少 viewBox"
-
-    clip_paths = []
-    for cp in root.iter():
-        if cp.tag.endswith("clipPath"):
-            for p in cp:
-                if p.tag.endswith("path"):
-                    clip_paths.append(f"<path {_render_svg_path_attrs(p)} />")
-    assert clip_paths, "SVG 缺少 clipPath 幾何"
-
-    b_paths, g_paths, r_paths = [], [], []
-    for child in root:
-        tag = child.tag.split("}")[-1]
-        if tag in ("defs", "title", "desc"):
-            continue
-        for el in child.iter():
-            if el.tag.split("}")[-1] != "path":
-                continue
-            fill_val = el.attrib.get("fill", "").replace(" ", "")
-            path_tag = f"<path {_render_svg_path_attrs(el)} />"
-            if "11.398" in fill_val or "52.899" in fill_val:
-                b_paths.append(path_tag)
-            elif "59.598" in fill_val or "26.698" in fill_val:
-                g_paths.append(path_tag)
-            elif "89.799" in fill_val or "7.098" in fill_val:
-                r_paths.append(path_tag)
-            else:
-                raise AssertionError(f"非預期之 SVG 路徑色彩 fill={fill_val!r}")
-
-    assert len(b_paths) == 1 and len(g_paths) == 21 and len(r_paths) == 1, (
-        f"RGB 分層數量不符合預期: b={len(b_paths)}, g={len(g_paths)}, r={len(r_paths)}"
-    )
-
-    return (
-        f'<svg id="rgbGateLogo" class="hue-gate-logo" xmlns="http://www.w3.org/2000/svg" '
-        f'viewBox="{html_lib.escape(view_box, quote=True)}" preserveAspectRatio="xMidYMid meet" '
-        f'role="img" aria-label="hue">\n'
-        f'        <defs><clipPath id="hueGateLogoClip">{"".join(clip_paths)}</clipPath></defs>\n'
-        f'        <g clip-path="url(#hueGateLogoClip)">\n'
-        f'          <g class="hue-logo-ch hue-logo-b">{"".join(b_paths)}</g>\n'
-        f'          <g class="hue-logo-ch hue-logo-g">{"".join(g_paths)}</g>\n'
-        f'          <g class="hue-logo-ch hue-logo-r">{"".join(r_paths)}</g>\n'
-        f'        </g>\n'
-        f'      </svg>'
-    )
+def build_inline_gate_logo_svg():
+    """Play-only Bézier tracing of the hue signature. Share the contour across all layers."""
+    return """
+      <svg id="rgbGateLogo" class="hue-gate-logo" xmlns="http://www.w3.org/2000/svg"
+           viewBox="43 97 1135 454.45" preserveAspectRatio="xMidYMid meet" role="img" aria-label="hue">
+        <defs>
+          <linearGradient id="hueGlass" x2="94%" y2="31%">
+            <stop stop-color="#898989"/><stop offset=".24" stop-color="#c4c4c4"/>
+            <stop offset=".36" stop-color="#969696"/><stop offset=".49" stop-color="#cdcdcd"/>
+            <stop offset=".62" stop-color="#929292"/><stop offset=".8" stop-color="#c2c2c2"/>
+            <stop offset="1" stop-color="#959595"/>
+          </linearGradient>
+          <path id="hueSignature" fill-rule="evenodd" d="
+            M49 534 C112 522 213 401 306 327 C353 289 406 246 453 218
+            C462 213 466 220 459 227 C380 306 295 421 263 487
+            C281 470 298 454 310 447 C318 442 323 447 319 454
+            C313 465 298 486 311 480 C348 464 440 399 455 396
+            C463 394 463 401 459 409 C451 425 456 426 467 419
+            C488 406 509 384 516 383 C523 382 522 388 519 396
+            C517 400 517 401 523 398 C568 379 618 354 657 334
+            C661 316 679 304 693 311 C706 318 686 333 664 340
+            C660 367 667 367 690 355 C812 292 1060 156 1152 106
+            Q1165 100 1174 100 Q1168 106 1154 112
+            C1035 177 817 298 689 363 C662 377 652 372 656 343
+            C608 367 566 389 522 407 C511 411 504 408 509 396
+            C494 410 470 435 452 435 C441 435 442 422 448 409
+            C412 429 338 484 307 492 C287 497 288 482 303 461
+            C282 477 263 501 254 510 C247 517 242 511 246 501
+            C274 433 365 315 436 238 C392 267 350 301 310 335
+            C208 419 111 534 52 546 Q42 547 49 534 Z
+            M666 331 C673 317 686 315 689 318 Q692 322 666 331 Z"/>
+        </defs>
+        <use class="hue-glass" href="#hueSignature" fill="url(#hueGlass)"/>
+        <g class="hue-logo-ch hue-logo-b"><use href="#hueSignature" y="5"/></g>
+        <g class="hue-logo-ch hue-logo-g"><use href="#hueSignature"/></g>
+        <g class="hue-logo-ch hue-logo-r"><use href="#hueSignature" y="-5"/></g>
+      </svg>
+    """
 
 
 def build_head_css():
@@ -975,7 +944,7 @@ def build_head_css():
       cursor: pointer;
       flex-shrink: 0;
       overflow: hidden;
-      transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.24s ease, border-color 0.22s ease, opacity 0.22s ease;
+      transition: transform .28s cubic-bezier(.22,1.45,.4,1), box-shadow .18s ease, border-color .18s ease, opacity .18s ease;
     }
     .rgb-lb-dot::before {
       content: "";
@@ -1003,7 +972,7 @@ def build_head_css():
       pointer-events: none;
     }
     .rgb-lb-dot:hover { transform: translateY(-1.5px) scale(1.08); }
-    .rgb-lb-dot:active { transform: scale(0.92); }
+    .rgb-lb-dot:active { transform: scale(.92); transition-duration:.09s; }
     .rgb-lb-dot[data-rgb="r"] {
       background: radial-gradient(circle at 34% 28%, rgba(255, 196, 200, 0.88) 0%, rgba(240, 20, 42, 0.72) 48%, rgba(190, 0, 18, 0.86) 100%);
       box-shadow: 0 6px 14px -3px rgba(228, 0, 18, 0.42), inset 0 1px 2px rgba(255, 255, 255, 0.68);
@@ -1089,19 +1058,19 @@ def build_head_css():
       width: 22px;
       height: 22px;
       border-radius: 9999px;
-      border: 2.5px solid rgba(255, 255, 255, 0.92);
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.24);
+      border: 2px solid #fff;
+      box-shadow: 0 2px 7px rgba(15, 23, 42, 0.15);
       padding: 0;
       cursor: pointer;
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.22s ease, transform 0.22s ease, background-color 0.2s ease;
+      transition: transform .28s cubic-bezier(.22,1.45,.4,1);
     }
     .rgb-lb-switch-dot::after { content: ""; position: absolute; inset: -14px; }
     body.rgb-lightbox-open .rgb-lb-switch-dot[data-rgb="r"],
     body.rgb-lightbox-open .rgb-lb-switch-dot[data-rgb="g"],
     body.rgb-lightbox-open .rgb-lb-switch-dot[data-rgb="b"] {
-      opacity: 0.92;
+      opacity: 1;
       pointer-events: auto;
     }
     .rgb-lb-switch-dot[data-rgb="r"] { background: #ff0000; }
@@ -1109,19 +1078,19 @@ def build_head_css():
     .rgb-lb-switch-dot[data-rgb="b"] { background: #0000ff; }
     .rgb-lb-switch-dot.is-slot-a { left: 28px; top: 50%; transform: translateY(-50%); }
     .rgb-lb-switch-dot.is-slot-b { right: 28px; top: 50%; transform: translateY(-50%); }
-    .rgb-lb-switch-dot:active { transform: translateY(-50%) scale(0.90); }
+    .rgb-lb-switch-dot:active { transform: translateY(-50%) scale(.92); transition-duration:.09s; }
 
     #rgbLightboxHint {
       position: fixed;
       left: 50%;
       top: 50%;
-      transform: translate(-50%, -50%) scale(0.95);
+      transform: translate(-50%, -50%) scale(.98);
       z-index: 204;
       pointer-events: none;
       opacity: 0;
       color: rgba(255, 255, 255, 0.94);
-      filter: drop-shadow(0 6px 20px rgba(0, 0, 0, 0.22));
-      transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1), transform 0.6s cubic-bezier(0.22, 1, 0.36, 1), color 0.25s ease;
+      filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.14));
+      transition: opacity .48s ease-in-out, transform .48s ease-out;
     }
     #rgbLightboxOverlay[data-color="g"] #rgbLightboxHint {
       color: rgba(15, 23, 42, 0.82);
@@ -1135,27 +1104,28 @@ def build_head_css():
     @media (max-width: 767px) {
       #rgbLightboxHint svg { width: 96px; height: 82px; }
     }
-    #rgbLightboxHint.is-visible .lb-hint-card {
+    body.rgb-lightbox-open #rgbLightboxHint .lb-hint-card {
       transform-box: fill-box;
       transform-origin: center;
-      animation: hueLbCardAlign 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+      animation: hueLbCardAlign 3.1s cubic-bezier(.38,0,.22,1) infinite;
     }
-    #rgbLightboxHint.is-visible .lb-hint-lines { animation: hueLbLyricsReveal 2.8s ease-in-out infinite; }
-    #rgbLightboxHint.is-visible .lb-hint-screen-glow { animation: hueLbScreenGlow 2.8s ease-in-out infinite; }
-    #rgbLightboxHint.is-visible .lb-hint-arrow { animation: hueLbArrowPulse 2.8s ease-in-out infinite; }
+    body.rgb-lightbox-open #rgbLightboxHint .lb-hint-lines { animation: hueLbLyricsReveal 3.1s ease-in-out infinite; }
+    body.rgb-lightbox-open #rgbLightboxHint .lb-hint-screen-glow { animation: hueLbScreenGlow 3.1s ease-in-out infinite; }
+    body.rgb-lightbox-open #rgbLightboxHint .lb-hint-arrow { animation: hueLbArrowPulse 3.1s ease-in-out infinite; }
+    body.rgb-lightbox-open #rgbLightboxHint:not(.is-visible) [class^="lb-hint-"] { animation-play-state: paused; }
     @keyframes hueLbCardAlign {
-      0%, 16% { transform: translate(24px, -6px) rotate(8deg); }
-      42%, 74% { transform: translate(0px, 0px) rotate(0deg); }
-      92%, 100% { transform: translate(24px, -6px) rotate(8deg); }
+      0%, 10%, 96%, 100% { transform: translate(25px, -7px) rotate(7deg); }
+      38% { transform: translate(-.8px, .4px) rotate(-.5deg); }
+      46%, 73% { transform: translate(0, 0) rotate(0deg); }
     }
     @keyframes hueLbLyricsReveal {
-      0%, 22% { opacity: 0.22; }
-      44%, 74% { opacity: 1; }
+      0%, 32% { opacity: 0.22; }
+      48%, 73% { opacity: 1; }
       92%, 100% { opacity: 0.22; }
     }
     @keyframes hueLbScreenGlow {
-      0%, 22% { opacity: 0.06; }
-      44%, 74% { opacity: 0.22; }
+      0%, 32% { opacity: 0.06; }
+      48%, 73% { opacity: 0.22; }
       92%, 100% { opacity: 0.06; }
     }
     @keyframes hueLbArrowPulse {
@@ -1164,11 +1134,12 @@ def build_head_css():
       94%, 100% { opacity: 0.88; transform: translate(0, 0); }
     }
     @media (prefers-reduced-motion: reduce) {
-      /* Keep this finite instructional cue legible with less travel and no rotation. */
-      #rgbLightboxHint.is-visible .lb-hint-card { animation: hueLbCardAlignReduced 3.6s ease-in-out infinite; }
-      #rgbLightboxHint.is-visible .lb-hint-lines { animation: hueLbLyricsReveal 3.6s ease-in-out infinite; }
-      #rgbLightboxHint.is-visible .lb-hint-screen-glow { animation: hueLbScreenGlow 3.6s ease-in-out infinite; }
-      #rgbLightboxHint.is-visible .lb-hint-arrow { animation: hueLbArrowReduced 3.6s ease-in-out infinite; }
+      .rgb-lb-switch-dot,.rgb-lb-dot { transition: none !important; }
+      #rgbLightboxHint { transition: opacity .4s ease; transform: translate(-50%,-50%); }
+      body.rgb-lightbox-open #rgbLightboxHint .lb-hint-card { animation: hueLbCardAlignReduced 3.1s ease-in-out infinite; }
+      body.rgb-lightbox-open #rgbLightboxHint .lb-hint-lines { animation: hueLbLyricsReveal 3.1s ease-in-out infinite; }
+      body.rgb-lightbox-open #rgbLightboxHint .lb-hint-screen-glow { animation: hueLbScreenGlow 3.1s ease-in-out infinite; }
+      body.rgb-lightbox-open #rgbLightboxHint .lb-hint-arrow { animation: hueLbArrowReduced 3.1s ease-in-out infinite; }
     }
     @keyframes hueLbCardAlignReduced {
       0%, 16%, 92%, 100% { transform: translate(6px, 0); }
@@ -1402,7 +1373,6 @@ def build_head_css():
       .ig-lyric-line.active { font-size: 18.5px !important; transform: none !important; }
       #musicModeBottomBar { width: calc(100vw - 32px) !important; }
       .music-mode #canvas-container::before, .music-mode #canvas-container::after { display: none !important; }
-      .rgb-aura-blob { filter: blur(18px); opacity: 0.35; }
       #btnTopShelfToggle, #btnBottomShelfToggle, #rgbLightboxBar, #floatingDock, #btnMobileDockToggle,
       #mobileViewSwitcher, #musicModeBottomBar,
       #btnPlayerTrackToggle, #btnPlayGateAction, #btnResetRgbCode, #playerTrackListDrawer {
@@ -1416,7 +1386,7 @@ def build_head_css():
       .rgb-lb-switch-dot { width: 24px; height: 24px; }
       .rgb-lb-switch-dot.is-slot-a { top: max(22px, env(safe-area-inset-top)); left: 50%; right: auto; bottom: auto; transform: translateX(-50%); }
       .rgb-lb-switch-dot.is-slot-b { bottom: max(22px, env(safe-area-inset-bottom)); top: auto; left: 50%; right: auto; transform: translateX(-50%); }
-      .rgb-lb-switch-dot:active { transform: translateX(-50%) scale(0.90); }
+      .rgb-lb-switch-dot:active { transform: translateX(-50%) scale(.92); transition-duration:.09s; }
       #mobileCoverTiltHint {
         position: fixed;
         left: 50%;
@@ -1513,9 +1483,9 @@ def build_head_css():
       top: -16%; right: -16%; bottom: -16%; left: -16%;
       background:
         radial-gradient(ellipse at 50% 49%, #fff 8%, transparent 60%),
-        radial-gradient(ellipse 48% 58% at 12% 23%, rgba(255,65,121,.57), transparent 100%),
-        radial-gradient(ellipse 57% 51% at 39% 97%, rgba(38,232,158,.55), transparent 100%),
-        radial-gradient(ellipse 49% 63% at 90% 54%, rgba(57,120,255,.59), transparent 100%);
+        radial-gradient(ellipse 48% 58% at 12% 23%, rgba(152,152,152,.17), transparent 100%),
+        radial-gradient(ellipse 57% 51% at 39% 97%, rgba(177,177,177,.14), transparent 100%),
+        radial-gradient(ellipse 49% 63% at 90% 54%, rgba(135,135,135,.15), transparent 100%);
       animation: hueGateDrift 5.5s cubic-bezier(.28,.25,.72,.86) 6 alternate both;
     }
     @keyframes hueGateDrift {
@@ -1527,63 +1497,34 @@ def build_head_css():
       #rgbGateAura::before { animation: none; }
     }
     .rgb-aura-blob {
-      position: absolute;
-      top: -16%; right: -16%; bottom: -16%; left: -16%;
-      opacity: 0;
-      pointer-events: none;
-      filter: blur(44px);
-      will-change: opacity;
-      transition: opacity 0.78s cubic-bezier(0.22, 1, 0.36, 1);
+      position:absolute;left:50%;top:43%;width:74%;height:68%;
+      opacity:0;transition:transform .85s cubic-bezier(.2,.72,.26,1),opacity .52s;
+      background:radial-gradient(ellipse closest-side,currentColor,transparent);
     }
-    .rgb-aura-blob.aura-r { background: radial-gradient(circle at 28% 44%, rgba(228, 0, 18, 0.24) 0%, rgba(228, 0, 18, 0.10) 32%, transparent 64%); }
-    .rgb-aura-blob.aura-g { background: radial-gradient(circle at 50% 48%, rgba(0, 151, 68, 0.22) 0%, rgba(0, 151, 68, 0.09) 34%, transparent 66%); }
-    .rgb-aura-blob.aura-b { background: radial-gradient(circle at 72% 44%, rgba(37, 99, 235, 0.25) 0%, rgba(37, 99, 235, 0.11) 32%, transparent 64%); }
-    .rgb-aura-blob.is-active { opacity: 1; }
-    #hueRgbGate.is-remembered .rgb-aura-blob.is-active { opacity: .25; }
-
-    #rgbRippleStage { position: fixed; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; overflow: hidden; z-index: 1; }
-    .rgb-ripple-ring {
-      position: fixed;
-      width: 64px;
-      height: 64px;
-      margin-left: -32px;
-      margin-top: -32px;
-      border-radius: 9999px;
-      border: 3px solid currentColor;
-      background: radial-gradient(circle, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.10) 48%, transparent 72%);
-      box-shadow: 0 0 22px 6px currentColor, inset 0 0 18px 4px currentColor;
-      filter: blur(8px);
-      opacity: 0;
-      pointer-events: none;
-      will-change: transform, opacity, filter;
-      animation: hueRgbRingExpand 1.05s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    .aura-r {color:#ff4469;transform:translate(-106%,-86%)}
+    .aura-g {color:#32e39e;transform:translate(-58%,24%)}
+    .aura-b {color:#467fff;transform:translate(10%,-42%)}
+    .rgb-aura-blob.is-active {opacity:.34;transform:translate(-50%,-50%)}
+    .aura-r.is-active {transform:translate(-76%,-48%)}
+    .aura-b.is-active {transform:translate(-24%,-52%)}
+    #hueRgbGate.is-remembered .rgb-aura-blob.is-active {opacity:.42}
+    #hueRgbGate.is-remembered .aura-r {transform:translate(-98%,-84%) scale(1.55)}
+    #hueRgbGate.is-remembered .aura-g {transform:translate(-60%,18%) scale(1.6)}
+    #hueRgbGate.is-remembered .aura-b {transform:translate(5%,-42%) scale(1.65)}
+    #hueRgbGate.is-fusing .rgb-aura-blob.is-active {transform:translate(-50%,-50%) scale(.55);transition-duration:.38s}
+    #rgbGateAura::after {
+      content:"";position:absolute;top:0;right:0;bottom:0;left:0;opacity:0;
+      background:radial-gradient(ellipse at 50% 44%,#fff 12%,rgba(255,255,255,.85) 46%,transparent 87%);
     }
-    @keyframes hueRgbRingExpand {
-      0% { transform: scale(0.42); opacity: 0.54; filter: blur(5px); }
-      35% { opacity: 0.38; filter: blur(12px); }
-      100% { transform: scale(6.8); opacity: 0; filter: blur(26px); }
+    .is-fusing #rgbGateAura::after {animation:hueGateWhite .68s ease-out both}
+    @keyframes hueGateWhite {from{opacity:0;transform:scale(.42)}to{opacity:1;transform:scale(1.25)}}
+    .is-fusing #rgbGateLogo .hue-logo-ch {animation:hueSplit .68s ease-in-out both}
+    .hue-logo-r {--split:-3px}
+    .hue-logo-b {--split:3px}
+    @keyframes hueSplit {
+      38% {transform:translateY(var(--split,0px))}
+      85%,100% {transform:translateY(0);opacity:.32}
     }
-    .rgb-prism-burst {
-      position: fixed;
-      left: 50%;
-      top: 50%;
-      width: 180px;
-      height: 180px;
-      margin-left: -90px;
-      margin-top: -90px;
-      border-radius: 9999px;
-      background: radial-gradient(circle, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.56) 24%, rgba(228, 0, 18, 0.22) 42%, rgba(0, 151, 68, 0.18) 56%, rgba(37, 99, 235, 0.16) 70%, rgba(37, 99, 235, 0) 100%);
-      filter: blur(26px);
-      pointer-events: none;
-      will-change: transform, opacity, filter;
-      animation: hueRgbPrismBurst 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    }
-    @keyframes hueRgbPrismBurst {
-      0% { transform: scale(0.35); opacity: 0.88; filter: blur(20px); }
-      45% { opacity: 0.62; filter: blur(36px); }
-      100% { transform: scale(13.5); opacity: 0; filter: blur(56px); }
-    }
-
     .rgb-gate-card {
       position: relative;
       z-index: 2;
@@ -1603,17 +1544,16 @@ def build_head_css():
       overflow: visible;
       transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), filter 0.65s ease;
     }
-    .hue-logo-ch { transition: filter 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.55s ease; }
-    .hue-logo-ch path { transition: fill 0.52s cubic-bezier(0.22, 1, 0.36, 1); }
-    .hue-logo-b path { fill: rgba(15, 23, 42, 0.08); }
-    .hue-logo-g path { fill: rgba(15, 23, 42, 0.12); }
-    .hue-logo-r path { fill: rgba(15, 23, 42, 0.17); }
-    #rgbGateLogo.lit-r .hue-logo-r path { fill: rgb(89.8%, 0%, 7.1%); }
+    .hue-glass {opacity:.85;filter:drop-shadow(0 -1px 1px white) drop-shadow(0 1px 2px rgba(0,0,0,.1));transition:opacity .28s}
+    #rgbGateLogo.lit-r .hue-glass,#rgbGateLogo.lit-g .hue-glass,#rgbGateLogo.lit-b .hue-glass {opacity:0}
+    .hue-logo-ch {fill:transparent;transition:fill .36s,filter .36s}
+    #rgbGateLogo.lit-r .hue-logo-r {fill:#e50012}
     #rgbGateLogo.lit-r .hue-logo-r { filter: drop-shadow(0 0 8px rgba(228, 0, 18, 0.28)) drop-shadow(0 0 22px rgba(228, 0, 18, 0.20)); }
-    #rgbGateLogo.lit-g .hue-logo-g path { fill: rgb(0%, 59.6%, 26.7%); }
+    #rgbGateLogo.lit-g .hue-logo-g { fill: rgb(0%, 59.6%, 26.7%); }
     #rgbGateLogo.lit-g .hue-logo-g { filter: drop-shadow(0 0 8px rgba(0, 151, 68, 0.26)) drop-shadow(0 0 22px rgba(0, 151, 68, 0.19)); }
-    #rgbGateLogo.lit-b .hue-logo-b path { fill: rgb(11.4%, 12.5%, 52.9%); }
+    #rgbGateLogo.lit-b .hue-logo-b { fill: rgb(11.4%, 12.5%, 52.9%); }
     #rgbGateLogo.lit-b .hue-logo-b { filter: drop-shadow(0 0 10px rgba(29, 78, 216, 0.30)) drop-shadow(0 0 24px rgba(37, 99, 235, 0.22)); }
+    #rgbGateLogo.lit-r.lit-g.lit-b .hue-logo-ch {filter:none}
     #rgbGateLogo.is-fused {
       transform: scale(1.018);
       filter: drop-shadow(0 0 24px rgba(255, 255, 255, 0.92)) drop-shadow(0 12px 32px rgba(15, 23, 42, 0.10));
@@ -1649,17 +1589,13 @@ def build_head_css():
     .rgb-slots-wrap.is-error .rgb-slot { color: #e11d48; }
     .rgb-slots-wrap.is-error .rgb-slot::after { height: 2.5px; background: rgba(244, 63, 94, 0.85); box-shadow: 0 0 16px rgba(244, 63, 94, 0.38); }
     @keyframes hueRgbShake {
-      0%, 100% { transform: translateX(0); }
-      20% { transform: translateX(-8px); }
-      40% { transform: translateX(8px); }
-      60% { transform: translateX(-6px); }
-      80% { transform: translateX(6px); }
+      20% {transform:translateX(-4px)} 42% {transform:translateX(3px)} 68% {transform:translateX(-1px)}
     }
     @keyframes hueSlitCaret {
-      0%, 100% { opacity: 0.15; transform: scaleY(0.86); }
-      50% { opacity: 0.78; transform: scaleY(1); }
+      0%,100% {opacity:.32;transform:scaleY(.86)}
+      50% {opacity:1;transform:scaleY(1)}
     }
-
+    @keyframes hueLineIn {from{transform:scaleX(.28);opacity:.24}to{transform:scaleX(1);opacity:1}}
     .rgb-slot {
       position: relative;
       width: clamp(50px, 11vw, 66px);
@@ -1700,15 +1636,15 @@ def build_head_css():
       border-radius: 9999px;
       background: rgba(15, 23, 42, 0.38);
       bottom: 20px;
-      animation: hueSlitCaret 1.35s ease-in-out infinite;
+      box-shadow:0 0 6px #fff,0 0 9px rgba(100,133,189,.45);animation: hueSlitCaret 1.8s ease-in-out infinite;
     }
     .rgb-slot.is-current::after { height: 2px; background: rgba(15, 23, 42, 0.56); }
-    .rgb-slot.is-r { color: #e40012; font-weight: 600; text-shadow: 0 0 20px rgba(228, 0, 18, 0.32); transform: translateY(-3px) scale(1.06); }
-    .rgb-slot.is-r::after { height: 2.5px; background: linear-gradient(90deg, transparent 0%, rgba(228, 0, 18, 0.45) 22%, #e40012 50%, rgba(228, 0, 18, 0.45) 78%, transparent 100%); box-shadow: 0 0 18px rgba(228, 0, 18, 0.44), 0 4px 14px rgba(228, 0, 18, 0.18); filter: blur(0.45px); }
-    .rgb-slot.is-g { color: #009744; font-weight: 600; text-shadow: 0 0 20px rgba(0, 151, 68, 0.30); transform: translateY(-3px) scale(1.06); }
-    .rgb-slot.is-g::after { height: 2.5px; background: linear-gradient(90deg, transparent 0%, rgba(0, 151, 68, 0.45) 22%, #009744 50%, rgba(0, 151, 68, 0.45) 78%, transparent 100%); box-shadow: 0 0 18px rgba(0, 151, 68, 0.42), 0 4px 14px rgba(0, 151, 68, 0.18); filter: blur(0.45px); }
-    .rgb-slot.is-b { color: #1d4ed8; font-weight: 600; text-shadow: 0 0 20px rgba(37, 99, 235, 0.32); transform: translateY(-3px) scale(1.06); }
-    .rgb-slot.is-b::after { height: 2.5px; background: linear-gradient(90deg, transparent 0%, rgba(37, 99, 235, 0.45) 22%, #2563eb 50%, rgba(37, 99, 235, 0.45) 78%, transparent 100%); box-shadow: 0 0 18px rgba(37, 99, 235, 0.44), 0 4px 14px rgba(37, 99, 235, 0.18); filter: blur(0.45px); }
+    .rgb-slot.is-r {color:#e40012}
+    .rgb-slot.is-g {color:#009744}
+    .rgb-slot.is-b {color:#1d4ed8}
+    .rgb-slot:not(:empty) {font-weight:600;transform:translateY(-3px) scale(1.06)}
+    .rgb-slot:not(:empty)::after {height:2px;background:linear-gradient(90deg,transparent,currentColor,transparent);animation:hueLineIn .38s ease-out}
+    .rgb-slots-wrap.is-error .rgb-slot:not(:empty)::after {opacity:.5}
     .rgb-slot.is-other { color: #64748b; }
     .rgb-slot.is-other::after { background: rgba(100, 116, 139, 0.42); }
     .rgb-slots-wrap.is-fused .rgb-slot { transform: translateY(-6px) scale(1.09); text-shadow: 0 0 24px rgba(255, 255, 255, 0.9), 0 0 18px currentColor; }
@@ -1730,45 +1666,25 @@ def build_head_css():
       transition: opacity 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.42s, transform 0.82s cubic-bezier(0.22, 1, 0.36, 1) 0.42s;
     }
     #rgbMemoryActions.hidden { display: none !important; }
-    #btnPlayGateAction svg { width: 20px; height: 20px; }
-    #btnResetRgbCode svg { width: 16px; height: 16px; }
-    #btnPlayGateAction {
-      width: 48px;
-      height: 48px;
-      padding: 0;
-      border-radius: 9999px;
-      background: rgba(15, 23, 42, 0.88);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      color: #ffffff;
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 0 12px 28px -8px rgba(15, 23, 42, 0.34);
-      transition: transform 0.2s ease, background-color 0.2s ease, opacity 0.2s ease;
+    #rgbMemoryActions button {
+      width:44px;height:44px;padding:0;border-radius:50%;border:0;cursor:pointer;
+      display:inline-flex;align-items:center;justify-content:center;
+      transition:transform .28s cubic-bezier(.22,1.45,.4,1),background-color .18s;
     }
-    #btnPlayGateAction:hover { transform: translateY(-1px) scale(1.03); background: #0f172a; }
-    #btnPlayGateAction:active { transform: scale(0.97); }
-    #btnResetRgbCode {
-      width: 42px;
-      height: 42px;
-      border-radius: 9999px;
-      border: 1px solid rgba(15, 23, 42, 0.14);
-      background: rgba(255, 255, 255, 0.62);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      color: #64748b;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      box-shadow: 0 6px 18px -6px rgba(15, 23, 42, 0.12);
-      transition: transform 0.2s ease, background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+    #rgbMemoryActions svg {width:18px;height:18px;stroke-width:1.6}
+    #btnPlayGateAction {color:white;background:#0f172a;box-shadow:0 3px 10px rgba(15,23,42,.16)}
+    #btnResetRgbCode {color:#475569;background:rgba(255,255,255,.46)}
+    @media(hover:hover) {
+      #rgbMemoryActions button:hover {transform:scale(1.05)}
+      #btnResetRgbCode:hover {background:rgba(255,255,255,.85)}
     }
-    #btnResetRgbCode:hover { color: #0f172a; background: rgba(255, 255, 255, 0.90); border-color: rgba(15, 23, 42, 0.24); transform: translateY(-1px); }
-    #btnResetRgbCode:active { transform: scale(0.96); }
+    #rgbMemoryActions button:active {transform:scale(.92);transition-duration:.09s}
+    @media(prefers-reduced-motion:reduce) {
+      #hueRgbGate .rgb-aura-blob,#hueRgbGate .rgb-slot,#rgbMemoryActions button,#rgbGateLogo {transition:none}
+      #hueRgbGate .rgb-slot::before,#hueRgbGate .rgb-slot::after,#rgbSlotsWrap.is-error,
+      #hueRgbGate .hue-logo-ch,#hueRgbGate #rgbGateAura::after {animation:none!important}
+      #rgbMemoryActions button,#rgbGateLogo.is-fused {transform:none!important}
+    }
   </style>
 """
 
@@ -1783,7 +1699,7 @@ def build_gate_html(logo_svg):
       <div class="rgb-aura-blob aura-g"></div>
       <div class="rgb-aura-blob aura-b"></div>
     </div>
-    <div id="rgbRippleStage"></div>
+
     <div class="rgb-gate-card">
       {logo_svg}
 
@@ -1802,7 +1718,7 @@ def build_gate_html(logo_svg):
         </button>
         <button type="button" id="btnResetRgbCode" aria-label="重新輸入">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v6h6M4.5 10a8 8 0 1 1 .7 6"/>
           </svg>
         </button>
       </div>
@@ -2240,6 +2156,7 @@ def build_play_runtime_js():
         const btns = document.querySelectorAll("#mobileViewSwitcher .mobile-view-btn");
         btns.forEach(function (b) {{
           const hit = b.getAttribute("data-view") === activeView;
+          if (hit) b.parentElement.dataset.selected = activeView;
           b.classList.toggle("is-active", hit);
           b.setAttribute("aria-pressed", String(hit));
         }});
@@ -2478,7 +2395,9 @@ def build_play_runtime_js():
 
       const switcherEl = document.getElementById("mobileViewSwitcher");
       const viewHandle = document.getElementById("btnMusicViewHandle");
+      let viewCloseTimer;
       function setMusicViewShelfOpen(open) {{
+        clearTimeout(viewCloseTimer);
         viewHandle.setAttribute("aria-expanded", String(open));
         viewHandle.inert = open;
         switcherEl.inert = !open;
@@ -2509,7 +2428,9 @@ def build_play_runtime_js():
             const drawer = document.getElementById("playerTrackListDrawer");
             if (drawer) drawer.classList.add("hidden");
             window.setMobileMusicView(btn.getAttribute("data-view"));
-            setMusicViewShelfOpen(false);
+            clearTimeout(viewCloseTimer);
+            if (matchMedia("(prefers-reduced-motion: reduce)").matches) setMusicViewShelfOpen(false);
+            else viewCloseTimer = setTimeout(() => setMusicViewShelfOpen(false), 230);
           }}
         }});
       }}
@@ -3176,7 +3097,7 @@ def build_play_runtime_js():
       const auraR = auraEl ? auraEl.querySelector(".aura-r") : null;
       const auraG = auraEl ? auraEl.querySelector(".aura-g") : null;
       const auraB = auraEl ? auraEl.querySelector(".aura-b") : null;
-      const rippleStage = document.getElementById("rgbRippleStage");
+
       const slotsWrap = document.getElementById("rgbSlotsWrap");
       const slotEls = Array.prototype.slice.call(document.querySelectorAll("#rgbSlotsWrap .rgb-slot"));
       const passInput = document.getElementById("rgbPassInput");
@@ -3184,7 +3105,7 @@ def build_play_runtime_js():
       const btnPlayAction = document.getElementById("btnPlayGateAction");
       const btnResetCode = document.getElementById("btnResetRgbCode");
 
-      let prevValue = "";
+      let retryTimer = 0;
       let isMemoryView = false;
 
       const viewport = window.visualViewport;
@@ -3229,27 +3150,7 @@ def build_play_runtime_js():
         }}
       }}
 
-      function spawnSlotRipple(slotEl, colorHex) {{
-        if (!rippleStage || !slotEl) return;
-        const rect = slotEl.getBoundingClientRect();
-        const ring = document.createElement("div");
-        ring.className = "rgb-ripple-ring";
-        ring.style.left = (rect.left + rect.width * 0.5) + "px";
-        ring.style.top = (rect.top + rect.height * 0.5) + "px";
-        ring.style.color = colorHex;
-        rippleStage.appendChild(ring);
-        setTimeout(function () {{ ring.remove(); }}, 1120);
-      }}
-
-      function spawnPrismBurst() {{
-        if (!rippleStage) return;
-        const burst = document.createElement("div");
-        burst.className = "rgb-prism-burst";
-        rippleStage.appendChild(burst);
-        setTimeout(function () {{ burst.remove(); }}, 1020);
-      }}
-
-      function renderSlots(val, spawnNewIdx) {{
+      function renderSlots(val) {{
         let hasR = false, hasG = false, hasB = false;
         const up = (val || "").toUpperCase().slice(0, 3);
         for (let i = 0; i < 3; i++) {{
@@ -3259,17 +3160,17 @@ def build_play_runtime_js():
           sl.className = "rgb-slot";
           if (!ch && i === up.length) sl.classList.add("is-current");
           if (ch === "R") {{
-            hasR = true;
+            hasR = hasR || i === 0;
             sl.classList.add("is-r");
-            if (spawnNewIdx === i) spawnSlotRipple(sl, "#e40012");
+
           }} else if (ch === "G") {{
-            hasG = true;
+            hasG = hasG || i === 1;
             sl.classList.add("is-g");
-            if (spawnNewIdx === i) spawnSlotRipple(sl, "#009744");
+
           }} else if (ch === "B") {{
-            hasB = true;
+            hasB = hasB || i === 2;
             sl.classList.add("is-b");
-            if (spawnNewIdx === i) spawnSlotRipple(sl, "#2563eb");
+
           }} else if (ch) {{
             sl.classList.add("is-other");
           }}
@@ -3293,7 +3194,7 @@ def build_play_runtime_js():
         try {{ localStorage.setItem(STORAGE_KEY, "1"); }} catch (e) {{}}
         if (slotsWrap) slotsWrap.classList.add("is-fused");
         if (gateLogo) gateLogo.classList.add("is-fused");
-        try {{ spawnPrismBurst(); }} catch (e) {{}}
+        gateEl.classList.add("is-fusing");
         // 立刻啟動音樂（優先載入當首，不等待 3D）並加速背景 3D 初始化
         try {{ startRealPlayback(); }} catch (e) {{}}
         try {{ updateTrackPresentation(); }} catch (e) {{}}
@@ -3359,7 +3260,7 @@ def build_play_runtime_js():
           if (passInput) passInput.style.pointerEvents = "none";
           if (memActionsEl) memActionsEl.classList.remove("hidden");
           if (slotsWrap) slotsWrap.style.cursor = "pointer";
-          renderSlots("RGB", -1);
+          renderSlots("RGB");
         }} else {{
           if (passInput) {{
             passInput.style.pointerEvents = "auto";
@@ -3368,8 +3269,7 @@ def build_play_runtime_js():
           }}
           if (memActionsEl) memActionsEl.classList.add("hidden");
           if (slotsWrap) slotsWrap.style.cursor = "text";
-          prevValue = "";
-          renderSlots("", -1);
+          renderSlots("");
         }}
       }}
 
@@ -3380,27 +3280,22 @@ def build_play_runtime_js():
           const clean = passInput.value.replace(/[^a-zA-Z0-9]/g, "").slice(0, 3);
           if (clean !== passInput.value) passInput.value = clean;
           const up = clean.toUpperCase();
-          const newIdx = (up.length > prevValue.length) ? up.length - 1 : -1;
-          prevValue = up;
-          renderSlots(up, newIdx);
+          clearTimeout(retryTimer);
+          slotsWrap.classList.remove("is-error");
+          renderSlots(up);
 
           if (up.length === 3) {{
             if (sha256Hex(up) === EXPECTED_HASH) {{
               passInput.blur();
               completeUnlock();
             }} else {{
-              if (slotsWrap) {{
-                slotsWrap.classList.remove("is-error");
-                void slotsWrap.offsetWidth;
-                slotsWrap.classList.add("is-error");
-              }}
-              setTimeout(function () {{
+              slotsWrap.classList.add("is-error");
+              passInput.select();
+              retryTimer = setTimeout(function () {{
                 if (unlockedDone) return;
-                if (slotsWrap) slotsWrap.classList.remove("is-error");
+                slotsWrap.classList.remove("is-error");
                 passInput.value = "";
-                prevValue = "";
-                renderSlots("", -1);
-                passInput.focus({{ preventScroll: true }});
+                renderSlots("");
               }}, 550);
             }}
           }}
@@ -3460,6 +3355,10 @@ def play_release_version(html, assets_dir):
     """Identify the served HTML, its content-addressed UI script and local media."""
     digest = hashlib.sha256(html.encode("utf-8"))
     for directory, pattern in ((Path(assets_dir), "*.webp"),
+                               (Path(assets_dir), "conquest-*.glb"),
+                               (Path(assets_dir), "conquest-*.fluid"),
+                               (Path(assets_dir), "conquest-*.melt"),
+                               (Path(assets_dir), "conquest-*-fire.png"),
                                (Path(REPO_ROOT, "audio"), "*.mp3"),
                                (Path(REPO_ROOT, "lyrics"), "*.lrc")):
         for path in sorted(directory.glob(pattern)):
@@ -3520,7 +3419,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     )
 
     # 4. 抽取內嵌 RGB 分層向量 Logo 後，替換重複之 #hueLogoImg SVG，並安全移除 13 個工程 UI HTML 區塊
-    logo_svg = build_inline_gate_logo_svg(html)
+    logo_svg = build_inline_gate_logo_svg()
     hue_logo_pat = re.compile(r'(<img\s+id="hueLogoImg"\s+src=")data:image/svg\+xml[^"]+(")')
     html, hue_logo_cnt = hue_logo_pat.subn(rf'\g<1>{TINY_PNG}\g<2>', html, count=1)
     assert hue_logo_cnt == 1, f"預期替換 #hueLogoImg SVG 1 次，實際 {hue_logo_cnt}"
@@ -3736,6 +3635,12 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         "        camera.zoom = !document.body.classList.contains('music-mode') && (w <= 430 || (w < 768 && h <= 680))"
         " ? (w <= 360 || h <= 680 ? 0.86 : 0.9) : 1;\n"
     ), 1)
+
+    # Leave room above the transport for the tall, extended sleeve in portrait.
+    pullout_radius = "targetSpherical.radius = 430;"
+    assert html.count(pullout_radius) == 1
+    html = html.replace(pullout_radius,
+        "targetSpherical.radius = innerWidth < 768 && innerHeight > innerWidth ? 520 : 430;", 1)
 
     mob_modes_old = "const mobilePresetModes = ['assembled', 'pullout', 'unfold', 'exploded', 'exploded_h', 'petfold', 'knolling'];"
     assert html.count(mob_modes_old) == 1
@@ -5063,6 +4968,8 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
           if (typeof albumRoot !== 'undefined' && albumRoot) albumRoot.visible = showAlbum && albumVisible;
           shadowMesh.visible = showAlbum && (shadowVisible || showPrismShadow);
           causticFloorMesh.visible = showAlbum && cdCausticsVisible;
+          if (showAlbum && trk === '05' && window.__renderHueConquestBehind &&
+              window.__renderHueConquestBehind(renderer, scene, camera, target, renderSceneWithOpticalFilters)) return;
           renderSceneWithOpticalFilters(target);
         }
         try {
@@ -5154,7 +5061,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     # Noncritical player modules are deferred and content-addressed.
     guide_js = "\n".join(
         Path(TOOLS_DIR, name).read_text(encoding="utf-8")
-        for name in ("onboarding.js", "player_volume.js", "tv_mode.js", "cinema_fx.js", "caustic_backdrop.js", "iris_audio_events.js", "iris_backdrop.js", "majesty_backdrop.js", "fishtank_backdrop.js", "conquest_backdrop.js", "weight_backdrop.js", "hero_backdrop.js", "playdead_backdrop.js", "devour_backdrop.js")
+        for name in ("onboarding.js", "player_volume.js", "tv_mode.js", "cinema_fx.js", "caustic_backdrop.js", "iris_audio_events.js", "iris_backdrop.js", "majesty_backdrop.js", "fishtank_backdrop.js", "conquest_audio_events.js", "conquest_backdrop.js", "weight_backdrop.js", "hero_dog_audio_events.js", "hero_backdrop.js", "hero_glass_dog.js", "playdead_backdrop.js", "devour_backdrop.js")
     )
     guide_name = "play-ui-" + hashlib.sha256(guide_js.encode("utf-8")).hexdigest()[:12] + ".js"
     os.makedirs(assets_dir, exist_ok=True)

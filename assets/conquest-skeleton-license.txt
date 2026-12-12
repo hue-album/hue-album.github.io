@@ -1,0 +1,6 @@
+Human Skeleton (3DPX-016838)
+Creator: My Segmenter, NIH 3D
+Source: https://3d.nih.gov/entries/3DPX-016838
+License: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+Changes: Geometry selection, pose and proportions fitted to orthogonal scan landmarks and limb cross-sections for David, the Venus de Milo and The Thinker, mesh decimation, rigid skull and mandible alignment, baked cavity shading, and a separate glass-effect material.

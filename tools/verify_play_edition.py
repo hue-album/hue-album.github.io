@@ -22,15 +22,15 @@ import platform
 import re
 import shutil
 import socket
-import subprocess
 import sys
-import tempfile
 import threading
 import time
 import urllib.parse
 import urllib.request
 from PIL import Image
 import websocket
+from contextlib import ExitStack
+from browser_test_process import browser_process, test_cdp, test_http_server, test_profile
 from browser_test_support import render_scale_preload
 
 TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -159,7 +159,11 @@ def start_local_http_server(directory):
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
     port = httpd.server_address[1]
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-    thread.start()
+    try:
+        thread.start()
+    except BaseException:
+        httpd.server_close()
+        raise
     return httpd, thread, port, stats, lock
 
 
@@ -207,7 +211,7 @@ class CDPClient:
         return self.events
 
     def close(self):
-        self.ws.close()
+        self.ws.close(timeout=1)
 
 
 def wait_for_cdp(port, timeout_sec=30):
@@ -569,22 +573,18 @@ def main():
     out_dir = os.path.abspath(args.out_dir)
     os.makedirs(out_dir, exist_ok=True)
 
-    user_data_dir = tempfile.mkdtemp(prefix="hue_verify_cdp_")
     browser_bin = find_browser_binary()
     cdp_port = find_free_port()
 
-    proc = None
-    cdp = None
-    httpd = None
-    http_thread = None
     js_errors = []
     audio_404_errors = []
     network_404_errors = []
     network_failed = []
     env_logs = []
 
-    try:
-        httpd, http_thread, http_port, http_stats, http_lock = start_local_http_server(site_dir)
+    with ExitStack() as resources:
+        user_data_dir = resources.enter_context(test_profile(prefix="hue_verify_cdp_"))
+        httpd, http_thread, http_port, http_stats, http_lock = resources.enter_context(test_http_server(start_local_http_server, site_dir))
         base_url = f"http://127.0.0.1:{http_port}"
         html_url = f"{base_url}/index.html"
         print(f"[HTTP_SERVER] Serving {site_dir} at {base_url} | Browser={browser_bin}", flush=True)
@@ -643,9 +643,9 @@ def main():
         else:
             browser_args.extend(["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader"])
 
-        proc = subprocess.Popen(browser_args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        resources.enter_context(browser_process(browser_args))
         ws_url = wait_for_cdp(cdp_port, timeout_sec=30)
-        cdp = CDPClient(ws_url)
+        cdp = resources.enter_context(test_cdp(CDPClient, ws_url))
         cdp.call("Runtime.enable")
         cdp.call("Page.enable")
         cdp.call("Log.enable")
@@ -1526,34 +1526,6 @@ def main():
         assert sorted(cdp_loaded_assets) == EXPECTED_ASSETS, f"CDP 未觀察到 24 張 assets/*.webp 全數 HTTP 200: missing={set(EXPECTED_ASSETS)-cdp_loaded_assets}"
         assert len(js_errors) == 0, f"發現 JS 錯誤: {js_errors}"
         print("[VERIFY_PLAY_EDITION_ALL_PASSED]", flush=True)
-
-    finally:
-        if cdp is not None:
-            try:
-                cdp.close()
-            except Exception:
-                pass
-        if proc is not None:
-            try:
-                proc.terminate()
-                proc.wait(timeout=5)
-            except Exception:
-                try:
-                    proc.kill()
-                except Exception:
-                    pass
-        if httpd is not None:
-            try:
-                httpd.shutdown()
-                httpd.server_close()
-            except Exception:
-                pass
-        if http_thread is not None:
-            try:
-                http_thread.join(timeout=5)
-            except Exception:
-                pass
-        shutil.rmtree(user_data_dir, ignore_errors=True)
 
 
 if __name__ == "__main__":

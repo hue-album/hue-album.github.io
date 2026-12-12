@@ -18,7 +18,7 @@ function attachAudio(){
   audio.addEventListener('pause',()=>{
     const pausedDuringPlayback=audio.paused&&playedCurrentTrack&&!audio.ended;
     if(audio.paused)playedCurrentTrack=false;
-    if(prismActive&&pausedDuringPlayback)activity(false);
+    if(prismActive&&pausedDuringPlayback)activity(body.classList.contains('hue-prism-only'));
     else reconcile();
   });
   ['ended','loadedmetadata'].forEach(t=>audio.addEventListener(t,reconcile));
@@ -128,6 +128,7 @@ if(drawer)new MutationObserver(()=>activity()).observe(drawer,{attributes:true,a
 const keys=[[0,.015,1.04,0],[.045,-.015,.98,-12],[-.035,.025,1.02,13],[.055,-.01,.96,8],[0,.01,1.06,0]];
 function captureBase(v){const t=v.targetSpherical;base={track:window.__hueCurrentTrackIdx,view:window.__mobileMusicView,theta:reduce.matches?t.theta:(typeof window.__musicBaseTheta==='number'?window.__musicBaseTheta:t.theta),phi:reduce.matches?t.phi:(typeof window.__musicBasePhi==='number'?window.__musicBasePhi:t.phi),radius:t.radius,x:window.__musicCamShiftTarget||0,y:window.__musicCamShiftYTarget||0};pose={theta:t.theta,phi:t.phi,radius:t.radius,x:base.x,y:base.y};}
 function tick(now,bass){
+  if(!hidden && window.__hueTransportBass)window.__hueTransportBass(now,bass);
   attachAudio();
   const mobile=!!window.__isHueMobileDevice||innerWidth<768;
   tickPrism(now,bass,mobile);

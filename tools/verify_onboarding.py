@@ -1,27 +1,30 @@
 """Real guide timing, bounded persistence, accessible controls and native keyboard checks."""
 import argparse
 import json
-import shutil
-import subprocess
-import tempfile
 import time
 from pathlib import Path
 import verify_play_edition as v
+from contextlib import ExitStack
+from browser_test_process import browser_process, test_cdp, test_http_server, test_profile
 from browser_test_support import render_scale_preload
 
 
 def main():
+    with ExitStack() as resources:
+        run(resources)
+
+
+def run(resources):
     ap = argparse.ArgumentParser()
     ap.add_argument('--site-dir', default=v.REPO_ROOT)
     ap.add_argument('--out-dir', default=str(Path(v.REPO_ROOT)/'artifacts/onboarding'))
     args = ap.parse_args()
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    server, thread, port, stats, lock = v.start_local_http_server(args.site_dir)
+    server, thread, port, stats, lock = resources.enter_context(test_http_server(v.start_local_http_server, args.site_dir))
     cp = v.find_free_port()
-    profile = Path(tempfile.mkdtemp(prefix='hue-guides-')).resolve()
-    proc = subprocess.Popen([v.find_browser_binary(),f'--remote-debugging-port={cp}','--remote-allow-origins=*',f'--user-data-dir={profile}','--headless=new','--guest','--no-first-run','--autoplay-policy=no-user-gesture-required','--mute-audio','about:blank'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-    c = None
+    profile = Path(resources.enter_context(test_profile(prefix='hue-guides-'))).resolve()
+    resources.enter_context(browser_process([v.find_browser_binary(),f'--remote-debugging-port={cp}','--remote-allow-origins=*',f'--user-data-dir={profile}','--headless=new','--guest','--no-first-run','--autoplay-policy=no-user-gesture-required','--mute-audio','about:blank']))
     report = {}
     def state():
         return c.eval_js('window.__hueGuides.getState()')
@@ -74,8 +77,7 @@ def main():
     def one():
         n=c.eval_js("Number(document.getElementById('btnTopShelfToggle').classList.contains('rgb-discover-visible'))+Number(document.getElementById('mobileCoverTiltHint').classList.contains('is-visible'))+Number(document.getElementById('rgbLightboxHint').classList.contains('is-visible'))")
         assert n<=1, state()
-    try:
-        c=v.CDPClient(v.wait_for_cdp(cp))
+    with test_cdp(v.CDPClient, v.wait_for_cdp(cp)) as c:
         c.call('Page.enable'); c.call('Runtime.enable'); c.call('Network.enable')
         observe_guides = r"""
         addEventListener('DOMContentLoaded',()=>{
@@ -243,13 +245,6 @@ def main():
         assert not errors and not bad,(errors,bad)
         (out/'onboarding-results.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
         print('[ONBOARDING_ALL_PASSED]',flush=True)
-    finally:
-        if c: c.close()
-        proc.terminate(); proc.wait(timeout=10)
-        server.shutdown(); server.server_close(); thread.join(timeout=5)
-        assert profile.parent==Path(tempfile.gettempdir()).resolve() and profile.name.startswith('hue-guides-')
-        shutil.rmtree(profile,ignore_errors=True)
-
 
 if __name__=='__main__':
     main()

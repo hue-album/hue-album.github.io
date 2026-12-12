@@ -1,0 +1,21 @@
+05 - Conquest / sculpture models
+
+David, sculpture by Michelangelo.
+3D scan by Scan the World @ MyMiniFactory.
+Source: https://commons.wikimedia.org/wiki/File:David_(Michelangelo).stl
+Web adaptation: mesh reduced, rotated, resized and exported to GLB.
+Scan and adapted GLB: CC BY-SA 4.0 International
+https://creativecommons.org/licenses/by-sa/4.0/
+
+The Thinker, sculpture by Auguste Rodin.
+3D scan by Scan the World @ MyMiniFactory.
+Source: https://commons.wikimedia.org/wiki/File:Scan_the_World_-_The_Thinker_(Auguste_Rodin).stl
+Web adaptation: mesh reduced, rotated, resized and exported to GLB.
+Scan and adapted GLB: CC BY-SA 4.0 International
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Venus de Milo (Aphrodite of Milos), plaster cast KAS434/1.
+3D scan: Royal Cast Collection, SMK – National Gallery of Denmark.
+Source: https://zenodo.org/records/10318081
+Web adaptation: reduced to 24,500 triangles, normalized to the stage and exported without baked material.
+https://creativecommons.org/publicdomain/zero/1.0/

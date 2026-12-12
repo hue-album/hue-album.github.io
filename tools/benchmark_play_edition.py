@@ -21,14 +21,14 @@ import platform
 import re
 import shutil
 import socket
-import subprocess
 import sys
-import tempfile
 import threading
 import time
 import urllib.parse
 import urllib.request
 import websocket
+from contextlib import ExitStack
+from browser_test_process import browser_process, test_cdp, test_http_server, test_profile
 from browser_test_support import render_scale_preload
 
 mimetypes.add_type("image/webp", ".webp")
@@ -158,7 +158,11 @@ def start_local_http_server(directory, html_override=None):
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
     port = httpd.server_address[1]
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-    thread.start()
+    try:
+        thread.start()
+    except BaseException:
+        httpd.server_close()
+        raise
     return httpd, thread, port, stats, lock
 
 
@@ -190,7 +194,7 @@ class CDPClient:
         return res.get("result", {}).get("value")
 
     def close(self):
-        self.ws.close()
+        self.ws.close(timeout=1)
 
 
 def wait_for_cdp(port, timeout_sec=30):
@@ -812,18 +816,14 @@ def main():
 
     browser_bin = find_browser_binary()
     cdp_port = find_free_port()
-    user_data_dir = tempfile.mkdtemp(prefix="hue_bench_cdp_")
 
-    proc = None
-    cdp = None
-    httpd = None
-    http_thread = None
 
-    try:
+    with ExitStack() as resources:
+        user_data_dir = resources.enter_context(test_profile(prefix="hue_bench_cdp_"))
         with open(index_path, 'rb') as f:
             tested_html = f.read()
         # Serve snapshots at /index.html so relative assets/audio/lyrics resolve identically.
-        httpd, http_thread, http_port, http_stats, http_lock = start_local_http_server(site_dir, html_override=tested_html)
+        httpd, http_thread, http_port, http_stats, http_lock = resources.enter_context(test_http_server(start_local_http_server, site_dir, html_override=tested_html))
         base_url = f"http://127.0.0.1:{http_port}"
         print(f"[BENCH] label={args.label} site={site_dir} url={base_url} browser={browser_bin}", flush=True)
 
@@ -851,9 +851,9 @@ def main():
         else:
             browser_args.extend(["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader"])
 
-        proc = subprocess.Popen(browser_args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        resources.enter_context(browser_process(browser_args))
         ws_url = wait_for_cdp(cdp_port, timeout_sec=30)
-        cdp = CDPClient(ws_url)
+        cdp = resources.enter_context(test_cdp(CDPClient, ws_url))
         cdp.call("Page.enable")
         cdp.call("Runtime.enable")
         cdp.call("Network.enable")
@@ -911,34 +911,6 @@ def main():
         with open(args.out_json, "w", encoding="utf-8") as f:
             json.dump(report, f, ensure_ascii=False, indent=2)
         print(f"[BENCH_SAVED] {args.out_json}", flush=True)
-    finally:
-        if cdp is not None:
-            try:
-                cdp.close()
-            except Exception:
-                pass
-        if proc is not None:
-            try:
-                proc.terminate()
-                proc.wait(timeout=5)
-            except Exception:
-                try:
-                    proc.kill()
-                except Exception:
-                    pass
-        if httpd is not None:
-            try:
-                httpd.shutdown()
-                httpd.server_close()
-            except Exception:
-                pass
-        if http_thread is not None:
-            try:
-                http_thread.join(timeout=5)
-            except Exception:
-                pass
-        shutil.rmtree(user_data_dir, ignore_errors=True)
-
 
 if __name__ == "__main__":
     main()

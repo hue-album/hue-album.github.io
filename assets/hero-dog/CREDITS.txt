@@ -1,0 +1,6 @@
+Dalmatian by vinish.dev
+Source: https://vinish.dev/free-3d-models/dogs
+Licensed under Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+Adapted for hue RGB with a glass shader, reshaped ears, and the original Run clip.
+GLTFLoader r128 is distributed under the accompanying three-LICENSE.txt.

@@ -254,7 +254,7 @@ const HUE_MORE_BANDS = [
       const envelope = soften(elapsed / attack) * (1 - soften((elapsed - attack) / decay));
       response = Math.max(response, strength / 100 * envelope);
     }
-    return response * (reduced ? .39 : 1);
+    return response * (reduced ? .24 : 1);
   }
 
   function audioCurveAt(samples, time) {
@@ -322,8 +322,52 @@ const HUE_MORE_BANDS = [
       (inside[0] + faceSlope * inside[1]);
     const exit = move(entry, inside, distance);
     const outgoing = refract(inside, rightNormal, index);
-    return {exit, landing: outgoing && outgoing[1] < 0
+    return {exit, inside, outgoing, landing: outgoing && outgoing[1] < 0
       ? move(exit, outgoing, -exit[1] / outgoing[1]) : null};
+  }
+
+  function prismBounce(exit, inside) {
+    const contact = inside.reduce((sum, value, axis) => sum + value * rightNormal[axis], 0);
+    const reflected = inside.map((value, axis) => value - 2 * contact * rightNormal[axis]);
+    const [x, y, z] = exit;
+    const [dx, dy, dz] = reflected;
+    const leftSpeed = dx - faceSlope * dy;
+    const left = leftSpeed < 0 ? (-prismHalfWidth - x + faceSlope * y) / leftSpeed : Infinity;
+    const bottom = dy < 0 ? -y / dy : Infinity;
+    const endCap = dz === 0 ? Infinity : (Math.sign(dz) * prismHalfDepth - z) / dz;
+    const distance = Math.min(left, bottom, endCap);
+    return Number.isFinite(distance) && distance > 0 ? move(exit, reflected, distance) : exit;
+  }
+
+  // Trace short, partially reflected paths against the two sloping faces, base and end caps.
+  function prismReflectionPath(entry, incoming) {
+    const rightOut = rightNormal.map(value => -value);
+    const planes = [
+      [leftNormal, -leftNormal[0] * prismHalfWidth],
+      [rightOut, rightOut[0] * prismHalfWidth],
+      [[0,-1,0], 0], [[0,0,1], prismHalfDepth], [[0,0,-1], prismHalfDepth]
+    ];
+    const points = [entry];
+    let direction = refract(incoming, leftNormal, 1 / 1.512);
+    for (let bounce = 0; bounce < prismReflectionCount; bounce++) {
+      const from = points[points.length - 1];
+      let distance = Infinity;
+      let hitNormal;
+      for (const [normal, limit] of planes) {
+        const toward = direction[0] * normal[0] + direction[1] * normal[1] + direction[2] * normal[2];
+        if (toward <= .0001) continue;
+        const crossing = (limit - (from[0] * normal[0] + from[1] * normal[1] + from[2] * normal[2])) / toward;
+        if (crossing > .0001 && crossing < distance) {
+          distance = crossing;
+          hitNormal = normal;
+        }
+      }
+      if (!hitNormal) break;
+      points.push(move(from, direction, distance));
+      const projection = direction[0] * hitNormal[0] + direction[1] * hitNormal[1] + direction[2] * hitNormal[2];
+      direction = direction.map((value, axis) => value - 2 * projection * hitNormal[axis]);
+    }
+    return points;
   }
 
   function polygon(ctx, points, fill) {
@@ -395,11 +439,12 @@ const HUE_MORE_BANDS = [
       const spread = .091 + .28 * along;
       for (let y = 0; y < canvas.height; y++) {
         const across = 2 * y / (canvas.height - 1) - 1;
-        const lit = .94 * bell(across / spread);
-        const scatter = .32 * bell(across / (spread * 2.18));
-        const texture = .90 + .06 * Math.cos(across * 8 + along * 2.8);
+        const lit = .94 * bell(across / (spread * .82));
+        const scatter = .22 * bell(across / (spread * 1.82));
+        const streak = .5 + .5 * Math.sin(along * 26 + across * 2.8 + .35 * Math.sin(along * 59));
+        const texture = .83 + .17 * streak;
         const i = (y * canvas.width + x) * 4;
-        const daylight = 255 - 19 * scatter / (lit + scatter);
+        const daylight = 255 - 13 * scatter / Math.max(.00001, lit + scatter);
         image.data[i] = daylight;
         image.data[i + 1] = daylight - 4;
         image.data[i + 2] = daylight - 11;
@@ -428,8 +473,8 @@ const HUE_MORE_BANDS = [
         const feather = halo / Math.max(.00001, halo + core);
         const i = (y * canvas.width + x) * 4;
         image.data[i] = 255 - 7 * feather;
-        image.data[i + 1] = 255 - 9 * feather;
-        image.data[i + 2] = 255 - 12 * feather;
+        image.data[i + 1] = 255 - 7 * feather;
+        image.data[i + 2] = 255 - 7 * feather;
         image.data[i + 3] = 255 * clamp(halo + core) * visible;
       }
     }
@@ -484,7 +529,7 @@ const HUE_MORE_BANDS = [
     }
     const {layer, ctx: sky, bank, shaft} = cloudTextures;
     const time = state.reduced ? 0 : state.seconds;
-    const scale = Math.min(1, 440 / width, 380 / height);
+    const scale = Math.min(1, 520 / width, 420 / height);
     const layerWidth = Math.max(1, Math.round(width * scale));
     const layerHeight = Math.max(1, Math.ceil(height * .67 * scale));
     if (layer.width !== layerWidth || layer.height !== layerHeight) {
@@ -492,9 +537,17 @@ const HUE_MORE_BANDS = [
       layer.height = layerHeight;
     }
     const span = Math.min(width, height * .84);
-    const motion = state.reduced ? 0 : Math.sin(time * .36) * .035 + Math.sin(time * .17 + .75) * .043;
-    const presence = .57 + .31 * state.body + .12 * state.pulse;
-    const glow = (.46 + .39 * state.body + .26 * state.pulse) * (1 - state.eclipse * .62);
+    const {riff, voice} = state;
+    const guitarDrift = riff ? (riff.height - .43) * riff.blend * .16 : 0;
+    const opening = state.solo ? state.solo.lift : 0;
+    const build = state.openingCurtain * .18;
+    const gap = riff ? riff.level * (.22 + riff.height * .38) : state.body * .20;
+    const nearDrift = state.reduced ? 0 : Math.sin(time * .72 + .40) * .23 + guitarDrift * 1.3;
+    const motion = state.reduced ? 0 : Math.sin(time * .36) * .085 + Math.sin(time * .17 + .75) * .065 +
+      guitarDrift + (voice ? voice.pan * .49 : 0);
+    const presence = .57 + .31 * state.body + .14 * state.pulse + gap + state.bridge * .15;
+    const glow = (.63 + .47 * state.body + .32 * state.pulse + state.bridge * .24 + opening * .38 + build + state.reentryAir * .64) *
+      (1 - state.eclipse * .32) + (voice ? voice.glow * .34 : 0);
     const clouds = state.clouds;
 
     sky.setTransform(scale, 0, 0, scale, 0, 0);
@@ -505,9 +558,9 @@ const HUE_MORE_BANDS = [
     sky.scale(-1, 1);
     for (const cloud of clouds) {
       sky.save();
-      sky.translate(width * cloud.x, height * cloud.y);
+      sky.translate(width * (cloud.x + motion * .24), height * cloud.y);
       sky.rotate(-.23);
-      sky.globalAlpha = cloud.density * (.19 + state.mist * .09);
+      sky.globalAlpha = cloud.density * (.16 + state.mist * .096);
       sky.drawImage(bank, -width * cloud.radius * 1.14, -height * .069, width * cloud.radius * 2.28, height * .18);
       sky.restore();
     }
@@ -518,15 +571,15 @@ const HUE_MORE_BANDS = [
       const source = entry + motion + Math.sin(phase) * .096 + state.notes * .063;
       const clarity = cloudClarity(clouds, source);
       const angle = Math.max(Math.PI - .38, Math.min(Math.PI - .13,
-        Math.atan2(height * slope * .68, -width) + motion * .39 + fan * .019));
+        Math.atan2(height * slope * .68, -width) + motion * .68 + fan * .025));
       const origin = Math.max(span * .32, depth > 0 ? width * (1.035 - source) / -Math.cos(angle) : 0);
       const length = Math.hypot(width, height * slope * .68) * reach *
         (.53 + .24 * state.body + .10 * state.pulse) + origin;
-      const thickness = span * breadth * (.78 + .31 * state.body + .18 * state.pulse);
+      const thickness = span * breadth * (.78 + .31 * state.body + .18 * state.pulse + gap * .73 + opening * .23);
       sky.save();
       sky.translate(width * source - Math.cos(angle) * origin, height * depth - Math.sin(angle) * origin);
       sky.rotate(angle);
-      sky.globalAlpha = clamp(strength * soften((presence - threshold) / .38) * clarity * glow * .96);
+      sky.globalAlpha = clamp(strength * soften((presence - threshold) / .38) * clarity * glow * 1.13);
       sky.drawImage(shaft, 0, -thickness / 2, length, thickness);
       sky.restore();
     }
@@ -534,20 +587,34 @@ const HUE_MORE_BANDS = [
     // Brief shafts from the old cloud-edge pattern appear and recede as gaps pass across the frame.
     if (!state.reduced) {
       for (const [index, cloud] of clouds.entries()) {
-        const source = cloud.x + cloud.radius * (index === 1 ? -.69 : .69);
+        const source = cloud.x + cloud.radius * (index === 1 ? -.69 : .69) + nearDrift;
         const inside = soften((source - .30) / .28) * (1 - soften((source - 1.02) / .26));
-        const brightness = cloud.density * inside * cloudClarity(clouds, source) * glow * .60;
+        const brightness = cloud.density * inside * cloudClarity(clouds, source) * glow * (.74 + gap * .31);
         if (brightness < .015) continue;
-        const angle = Math.PI - .19 - index * .055 + motion * .26;
+        const angle = Math.PI - .19 - index * .055 + nearDrift * .37;
         const offset = span * .19;
-        const thickness = span * (.23 + state.pulse * .065);
+        const thickness = span * (.17 + state.pulse * .065 + .04 * gap);
         sky.save();
-        sky.translate(width * source - Math.cos(angle) * offset, height * .19 - Math.sin(angle) * offset);
+        sky.translate(width * source - Math.cos(angle) * offset, height * (.205 + nearDrift * .31 + gap * .12) - Math.sin(angle) * offset);
         sky.rotate(angle);
-        sky.globalAlpha = brightness;
+        sky.globalAlpha = clamp(brightness * 1.14);
         sky.drawImage(shaft, 0, -thickness / 2, width * .79 + offset, thickness);
         sky.restore();
       }
+    }
+
+    if (!state.reduced) {
+      const sweep = Math.max(state.solo ? state.solo.lift : state.pulse, state.reentryAir, rowReprise(time));
+      const brightness = clamp(.31 + .60 * sweep + gap * .53 + state.bridge * .14) *
+        (1 - (voice ? voice.blend * .63 : 0));
+      const angle = Math.PI - .24 + nearDrift * .31;
+      sky.save();
+      sky.translate(width * (1.10 + nearDrift), height * (.10 + .10 * Math.sin(time * .42)));
+      sky.rotate(angle);
+      sky.globalAlpha = brightness;
+      const thickness = height * (.105 + .055 * sweep + state.reentryAir * .032);
+      sky.drawImage(shaft, 0, -thickness * .5, width * 1.14, thickness);
+      sky.restore();
     }
 
     sky.restore();
@@ -559,6 +626,64 @@ const HUE_MORE_BANDS = [
     sky.fillRect(0, 0, layerWidth / scale, layerHeight / scale);
     sky.globalCompositeOperation = 'source-over';
     ctx.drawImage(layer, 0, 0, layerWidth / scale, layerHeight / scale);
+  }
+
+  function curtainOpeningAt(time) {
+    return soften((time - 99.12) / 4.55);
+  }
+
+  function drawCurtainBackdrop(ctx, width, height, state) {
+    const {openingCurtain, bridgeCurtain, seconds, reduced} = state;
+    if (openingCurtain + bridgeCurtain < .01) return;
+    const portrait = width < height;
+    const opening = openingCurtain > .01;
+    const expansion = curtainOpeningAt(seconds);
+    const closing = soften((seconds - 94) / 1.04);
+    const slit = mix(.15, .033, closing) + expansion * .21;
+    const accent = reduced ? 0 : state.curtainAccent * .17 + state.pulse * .12;
+    const strength = (opening ? openingCurtain : bridgeCurtain) * (reduced ? .62 : 1);
+    const centerX = width * (portrait ? .42 : .49);
+    const centerY = height * (portrait ? .31 : .27);
+    for (let lane = 0; lane < 2; lane++) {
+      const drift = reduced ? 0 : Math.sin(seconds * (lane === 0 ? .45 : .33) + lane * 1.4);
+      const sign = lane === 0 ? -1 : 1;
+      const offset = opening ? sign * height * (.083 + .049 * drift) : sign * height * slit;
+      const angle = opening ? -.27 + lane * .11 + drift * .041 : -.25 + sign * (.046 + expansion * .14);
+      const bloom = opening ? soften((seconds - 27.4 - lane * 1.2) / 2.7) : expansion;
+      const level = strength * (lane === 0 ? .66 : .47 + bloom * .28);
+      ctx.save();
+      ctx.translate(centerX, centerY + offset);
+      ctx.rotate(angle);
+      const thickness = height * (opening ? .105 + bloom * .084 + accent : .103 + expansion * .079);
+      const wash = ctx.createLinearGradient(0, -thickness, 0, thickness);
+      wash.addColorStop(0, 'rgba(255,255,255,0)');
+      wash.addColorStop(.34, `rgba(255,255,255,${level * .62})`);
+      wash.addColorStop(.49, `rgba(255,255,255,${level * .93})`);
+      wash.addColorStop(.64, `rgba(225,233,241,${level * .64})`);
+      wash.addColorStop(1, 'rgba(225,233,241,0)');
+      ctx.fillStyle = wash;
+      ctx.fillRect(-width, -thickness, width * 2, thickness * 2);
+      ctx.restore();
+    }
+  }
+
+  function drawStudioHaze(ctx, width, height, state) {
+    const {voice} = state;
+    const mist = Math.max(studioMistAt(state.seconds), voice ? voice.glow : 0);
+    if (mist < .012) return;
+    const portrait = width < height;
+    const t = state.reduced ? 0 : state.seconds;
+    const drift = Math.sin(t * .18) * .055;
+    const lift = state.reduced ? 0 : state.notes * .058;
+    const warmth = voice ? mix(.44, voice.warmth, voice.glow) : soften((state.seconds - 175.67) / 11);
+    const color = [mix(166, 225, warmth), mix(183, 215, warmth), mix(206, 204, warmth)].map(Math.round).join(',');
+    ctx.save();
+    ctx.translate(width * ((portrait ? .62 : .71) + drift + (voice ? voice.pan : 0)), height * (.34 - lift));
+    ctx.rotate(-.28);
+    shade(ctx, [0,0], width * .55, height * .128, color, .18 * mist);
+    shade(ctx, [width * .13, -height * .044], width * .39, height * .070, '255,255,255', .36 * mist);
+    if (voice) shade(ctx, [0,0], width * .42, height * .082, color, voice.glow * .31);
+    ctx.restore();
   }
 
   function drawCloudEntry(ctx, width, height, source, entrance, illumination) {
@@ -584,30 +709,22 @@ const HUE_MORE_BANDS = [
     glow.addColorStop(0, 'rgba(255,255,255,0.02)');
     glow.addColorStop(.55, `rgba(255,255,255,${.40 * power})`);
     glow.addColorStop(1, `rgba(255,255,255,${.96 * power})`);
-    line(ctx, source, entry, `rgba(97,119,150,${power * .11})`, unit * .030);
+    line(ctx, source, entry, `rgba(120,120,120,${power * .08})`, unit * .030);
     line(ctx, source, entry, glow, Math.max(1, unit * .016));
   }
 
-  function spectrumRays(entry, pitch, azimuth, spread, pulse, body) {
+  function spectrumDirection(pitch, azimuth, spread, pulse) {
     const aperture = .17 + spread * .054 + pulse * .13;
-    const direction = normalize([1, pitch - .044, azimuth - aperture * .40]);
+    return normalize([1, pitch - .044, azimuth - aperture * .40]);
+  }
+
+  function spectrumRays(entry, pitch, azimuth, spread, pulse, body) {
+    const direction = spectrumDirection(pitch, azimuth, spread, pulse);
     const reach = Math.min(.97, .79 + body * .12 + pulse * .12);
     return spectrum.map(([index]) => {
       const {exit, landing} = tracePrism(entry, direction, index);
       return {exit, end: landing && exit.map((value, axis) => mix(value, landing[axis], reach))};
     });
-  }
-
-  function reflectedLights(state, portrait) {
-    // Start on the right refracting face, at two different depths.
-    const colorY = .71;
-    const whiteY = .88;
-    return {
-      colorStart: [prismHalfWidth - faceSlope * colorY + .022, colorY, .13],
-      colorEnd: [portrait ? 1.30 : 1.63, .67 + state.echo * .035, -.12],
-      whiteStart: [prismHalfWidth - faceSlope * whiteY + .022, whiteY, -.05],
-      whiteEnd: [portrait ? 1.14 : 1.48, 1.22 + state.white * .095, -.26]
-    };
   }
 
   function drawAirSpectrum(ctx, project, rays, power) {
@@ -741,23 +858,55 @@ const HUE_MORE_BANDS = [
     const cloudGap = cloudClarity(clouds, .88);
     const wakeGap = soften((seconds - 42.90) / 1.1) * (1 - soften((seconds - 49.2) / 3.0));
     const refrainGap = soften((seconds - 132.36) / .52) * (1 - soften((seconds - 135.4) / 3.8));
-    const illumination = clamp(mix(.36 + .52 * cloudGap, .98, Math.max(wakeGap * .64, refrainGap)) *
+    const illumination = clamp(rowReprise(seconds) * (reduced ? 0 : .21) + mix(.36 + .52 * cloudGap, .98, Math.max(wakeGap * .64, refrainGap)) *
       (1 - eclipse * .64 * (1 - refrainGap)) + darkGlints * .19);
+    const riff = riffLightAt(seconds, reduced);
+    const reentry = accentAt(vocalReturnHits, seconds, .11, .10, .83);
+    const reentryAir = accentAt(vocalReturnHits, seconds, vocalReturnAirDelay, .28, .84);
+    const quiet = soften((seconds - 182.94) / .54) * (1 - soften((seconds - 183.88) / .17));
+    const bridge = soften((seconds - 92.23) / 1.9) * (1 - soften((seconds - 104.27) / 1.15));
+    const openingCurtain = soften((seconds - 22) / .64) * (1 - soften((seconds - 42.06) / .76));
+    const bridgeCurtain = soften((seconds - 94) / .37) * (1 - soften((seconds - 103.74) / .60));
+    const curtainAccent = accentAt(openingCurtainHits, seconds, 0, .14, .62);
+    const flash = prismFlashAt(seconds, reduced);
+    const solo = seconds >= soloStart && seconds < soloEnd ? readSoloLight(seconds, reduced) : null;
+    const voice = voiceLightAt(seconds, reduced);
     const power = clamp((.06 + opening * .18 + level * .085 + bass * .115 + body * .14 +
-      pulse * .65 + returnLight * .29 + returnAccent * .25 + finale * .125) *
-      intro * (1 - eclipse * .88) * (1 - coda * .98));
+      pulse * .65 + returnLight * .29 + returnAccent * .25 + finale * .125 + reentry * .28) *
+      intro * (1 - eclipse * .56) * (1 - coda * .98) + (riff ? eclipse * riff.level * .17 : 0));
+    const openingSpectrum = .48 * (1 - soften((seconds - 10.5) / 5.3));
     return {seconds, cue, spread, mist, notes, eclipse, pulse, body, mid, edge, clouds, illumination,
-      echo, white, finale, power, returnLight, reduced};
+      echo, white, finale, riff, bridge, solo, voice, reentryAir, quiet,
+      openingCurtain, bridgeCurtain, curtainAccent, flash,
+      power: Math.max(power * (1 - quiet * .44), openingSpectrum), returnLight, reduced};
   }
 
   function opticsAt(state, portrait) {
     const {notes, pulse, returnLight, finale} = state;
-    const entryHeight = .67 + notes * .04;
+    const motion = 1 - (state.riff ? state.riff.blend : 0);
+    const entryHeight = .67 + notes * .04 * motion;
     const entry = [-prismHalfWidth + faceSlope * entryHeight, entryHeight, -.14];
-    const pitch = (portrait ? .163 : .206) + notes * .033 + state.body * .025 +
-      pulse * .102 + returnLight * .034 + finale * (.018 + state.mid * .025);
-    const azimuth = .16 + notes * .053;
+    const pitch = (portrait ? .163 : .206) + motion * (notes * .033 + state.body * .025 +
+      pulse * .102 + returnLight * .034 + finale * (.018 + state.mid * .025));
+    const azimuth = .16 + notes * .053 * motion;
     return {entry, pitch, azimuth, incoming: normalize([1, pitch, azimuth])};
+  }
+
+  function prismStageMotion(state, portrait) {
+    const pitch = portrait ? .44 : .36;
+    if (state.reduced) return {x: 0, y: 0, pitch, yaw: 0, roll: 0};
+    // Follow media time so seeking and pausing keep the motion aligned with the music.
+    const time = state.seconds;
+    const space = 1 - Math.max(state.voice ? state.voice.blend * .82 : 0, state.quiet * .78);
+    const hit = soften((state.pulse - .21) / .65) * space * .5;
+    const scale = portrait ? .70 : 1;
+    return {
+      x: Math.sin(time * .45 + .2) * .019 + Math.sin(time * 23 + .75) * hit * .033 * scale,
+      y: Math.sin(time * .37 + 1.2) * .013 + Math.sin(time * 19) * hit * .024 * scale,
+      pitch: pitch + Math.sin(time * .33) * .014,
+      yaw: Math.sin(time * .27 + .38) * .037 * scale,
+      roll: (Math.sin(time * .41 - .42) * .031 + Math.sin(time * 18) * hit * .015) * scale
+    };
   }
 
   window.__drawHueCaustic = function (ctx, width, height, time, _bass, reduced) {
@@ -770,12 +919,19 @@ const HUE_MORE_BANDS = [
     const center = width * (portrait ? (pure ? .41 : .48) : (pure ? .49 : .66));
     const ground = height * (portrait ? (pure ? .50 : .39) : (pure ? .61 : .48));
     const yaw = (portrait ? .35 : .21) + (reduced ? 0 : .057 * Math.sin(seconds * .38) + notes * .036);
-    const cosine = Math.cos(yaw);
-    const sine = Math.sin(yaw);
-    const project = (x, y, z) => [
-      center + (x * cosine - z * sine) * unit,
-      ground + ((x * sine + z * cosine) * (portrait ? .54 : .45) - y * .91) * unit
-    ];
+    const stage = webGL ? null : prismStageMotion(state, portrait);
+    const cosine = Math.cos(yaw + (stage ? stage.yaw : 0));
+    const sine = Math.sin(yaw + (stage ? stage.yaw : 0));
+    const rollCos = Math.cos(stage ? stage.roll : 0);
+    const rollSin = Math.sin(stage ? stage.roll : 0);
+    const anchorX = center + (stage ? stage.x * unit : 0);
+    const anchorY = ground - (stage ? stage.y * unit : 0);
+    const project = (x, y, z) => {
+      const horizontal = x * cosine - z * sine;
+      const vertical = (x * sine + z * cosine) * (portrait ? .54 : .45) - y * .91;
+      return [anchorX + (horizontal * rollCos + vertical * rollSin) * unit,
+        anchorY + (-horizontal * rollSin + vertical * rollCos) * unit];
+    };
     const horizon = ground - unit * .44;
     const {entry, pitch, azimuth, incoming} = opticsAt(state, portrait);
     const ray = tracePrism(entry, incoming, 1.512);
@@ -798,6 +954,8 @@ const HUE_MORE_BANDS = [
     shade(ctx, [center - unit * .74, horizon - unit * .26], unit * 1.95, unit * .49, '255,255,255',
       .53 + mist * .21);
     drawCloudLight(ctx, width, height, state);
+    drawCurtainBackdrop(ctx, width, height, state);
+    drawStudioHaze(ctx, width, height, state);
     if (webGL && prismRig.hasLightPath) {
       const a = prismRig.sourceUv;
       const b = prismRig.entryUv;
@@ -822,14 +980,17 @@ const HUE_MORE_BANDS = [
       drawWhiteBeam(ctx, source, entrance, unit, (.39 + power * .61) * (.28 + .72 * state.illumination));
       drawAirSpectrum(ctx, project, spectrumRays(entry, pitch, azimuth, spread, pulse, state.body),
         power * (.47 + .53 * state.illumination));
-      if (state.echo > .002 || state.white > .002) {
-        const reflected = reflectedLights(state, portrait);
-        line(ctx, project(...reflected.colorStart), project(...reflected.colorEnd),
-          `rgba(158,143,214,${state.echo * .50})`, unit * .039);
-        line(ctx, project(...reflected.whiteStart), project(...reflected.whiteEnd),
-          `rgba(248,251,255,${state.white * .78})`, unit * .021);
-      }
       drawGlass(ctx, project, unit, .30 + power * .70, entrance, exit);
+      if (state.flash) {
+        const {flash} = state;
+        drawWhiteBeam(ctx, project(...flash.source), project(...flash.path[0]), unit, flash.gain);
+        for (let i = 1; i < flash.path.length; i++) {
+          const gain = reflectionStrength(flash, i - 1);
+          const start = project(...flash.path[i - 1]), end = project(...flash.path[i]);
+          line(ctx, start, end, `rgba(255,255,255,${gain * .43})`, unit * .045);
+          line(ctx, start, end, `rgba(255,255,255,${gain})`, unit * .016);
+        }
+      }
     }
 
     const white = ctx.createLinearGradient(0, height * .78, 0, height * .90);
@@ -864,6 +1025,8 @@ const HUE_MORE_BANDS = [
     uniform float strike;
     uniform float cloudLight;
     uniform float glintSweep;
+    uniform float facetFlash;
+    uniform vec2 facetPath;
     uniform vec2 pixel;
     varying vec3 samplePoint;
     varying vec3 faceNormal;
@@ -919,6 +1082,7 @@ const HUE_MORE_BANDS = [
       float frontBase = portrait * lower * smoothstep(.35, .90, abs(n.z));
       vec2 offset = screenPoint(through + outgoing * .63) - projected;
       // Preserve the horizontal distortion while softening the upward return from the bottom facet.
+      offset *= 1.23;
       offset.y *= 1. - frontBase * .83;
       vec2 uv = clamp(projected + clamp(offset, vec2(-.15, -.10), vec2(.15, .10)), pixel, 1. - pixel);
       vec3 sceneColor = texture2D(studio, uv).rgb;
@@ -940,10 +1104,17 @@ const HUE_MORE_BANDS = [
         softLight((samplePoint.y - .023) * 42.) * smoothstep(.10,.29,samplePoint.z);
       float polish = 1. - portrait * lower * (.66 - .22 * footCorner);
       float glint = bevel * (.17 + .30 * softbox + .18 * edgeReflection + sweepLight * .51) * polish;
+      float flashHeight = mix(.27, .95, facetPath.x);
+      float facetSide = mix(1. - edgeSide, edgeSide, facetPath.y);
+      float flashEdge = softLight((samplePoint.y - flashHeight) * 13.) *
+        softLight((samplePoint.z + .19 * reflection.x - mix(-.14,.13,facetPath.x)) * 8.3);
+      float facetCatch = facetFlash * polish * (bevel * .88 + rim * .34) * flashEdge * mix(.20,1.,facetSide);
       vec3 color = mix(sceneColor, vec3(.41,.47,.54), rim * .105 + foot * (.16 - .078 * frontBase) + side * .069);
       color = mix(color, vec3(1.,.997,.986),
         clamp((softbox * (.11 + .18 * side) + edgeReflection * edgeWindow * side * .28) * polish +
           glint + footCorner * portrait * .16, 0., .89));
+      vec3 facetTint = mix(vec3(.69,.87,1.), vec3(1.,.93,.77), edgeSide);
+      color = mix(color, mix(facetTint, vec3(1.), flashEdge * .83), clamp(facetCatch, 0., .86));
 
       vec2 lead = screenPoint(entry);
       vec2 tail = screenPoint(exitPoint);
@@ -959,14 +1130,32 @@ const HUE_MORE_BANDS = [
       float cut = rayDistance(edgeStart / pixel, (edgeTip - edgeStart) / pixel, pixelCenter);
       float ridge = smoothstep(.17, .75, samplePoint.y);
       float tip = softLight((1.19 - samplePoint.y) * 13.) * softLight(samplePoint.x * 13.);
-      float coolEdge = softLight(cut * .48) * ridge * .30 + tip * .11;
-      color = mix(color, vec3(.54,.64,.74), coolEdge * portrait);
+      float coolEdge = softLight(cut * .48) * ridge * .33 + tip * .22;
+      color = mix(color, vec3(.54,.64,.74), coolEdge * mix(.76,1.,portrait));
       float edgeLight = softLight(cut * .85) * softLight((samplePoint.y - .78) * 2.6);
       vec2 rightStart = screenPoint(vec3(.66, .035, .29));
       float rightCut = rayDistance(rightStart / pixel, (edgeTip - rightStart) / pixel, pixelCenter);
       float movingHighlight = softLight(min(cut, rightCut) * .71) * sweepLight;
       color = mix(color, vec3(.977,.986,1.), clamp(edgeLight * (.34 - .18 * portrait) +
-        movingHighlight * .37, 0., .72));
+        movingHighlight * .54, 0., .78));
+      // A second, displaced image from the rear face, strongest at grazing angles.
+      vec2 ghostUV = clamp(uv - offset * .36 + n.xy * .016, pixel, 1. - pixel);
+      vec3 ghost = texture2D(studio, ghostUV).rgb;
+      float seam = min(cut, rightCut);
+      float boundary = softLight(seam * .24) * ridge;
+      color += (ghost - sceneColor) * (.12 + .21 * side + .09 * boundary);
+      vec2 shift = (n.xy + reflection.xy * .32) * (.005 + .011 * boundary);
+      vec2 split = vec2(texture2D(studio,clamp(uv+shift,pixel,1.-pixel)).r,
+                        texture2D(studio,clamp(uv-shift,pixel,1.-pixel)).b);
+      color.rb += (split - sceneColor.rb) * (.28 * side + .65 * boundary);
+      float polishLine = softLight((seam - 1.1) * 1.28) * ridge;
+      color = mix(color, vec3(1.), polishLine * (.15 + .71 * sweepLight));
+      float crown = smoothstep(.50,1.08,samplePoint.y);
+      float inner = softLight((seam - 2.3) * .72) * (.18 + .32 * sweepLight) * ridge;
+      color = mix(color, vec3(.50,.62,.74), inner + .20 * crown * softLight(seam * .58));
+      color += (.08 + .16 * strike) * softLight(seam * 1.1) * ridge *
+        mix(vec3(.12,.55,1.),vec3(1.,.61,.19),edgeSide);
+      color = mix(color,vec3(1.),.24 * movingHighlight + .13 * inner);
       vec2 hotspot = (projected - tail) / pixel.y;
       hotspot.x *= pixel.y / pixel.x;
       float bloom = softLight(length(hotspot) * .34) * (.14 + energy * .21);
@@ -988,55 +1177,1184 @@ const HUE_MORE_BANDS = [
   `;
   const beamVertex = `
     attribute vec3 lightColor;
-    attribute float lightKind;
     varying vec3 color;
     varying vec2 beamUv;
-    varying float kind;
     void main() {
       color = lightColor;
       beamUv = uv;
-      kind = lightKind;
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
     }
   `;
   const beamFragment = `
+    uniform float resolve;
     uniform float opacity;
     uniform float power;
     uniform float strike;
-    uniform float echo;
-    uniform float whiteEcho;
     uniform float cloudLight;
     varying vec3 color;
     varying vec2 beamUv;
-    varying float kind;
     void main() {
       float across = beamUv.y * 2. - 1.;
       float edge = abs(across);
-      float pixelSpan = fwidth(across);
-      if (kind > .5) {
-        float pure = step(1.5, kind);
-        float edgeFade = 1. - smoothstep(.39,.99,edge);
-        float distanceFade = smoothstep(0., .09, beamUv.x) *
-          (1. - smoothstep(.30 + .23 * pure, 1., beamUv.x));
-        // Broaden the white core over a pixel-sized interval as the thin strip recedes.
-        float filterWidth = 1. + pixelSpan * pixelSpan * 1.15;
-        float whiteCore = exp(-edge * edge * (7. / filterWidth)) / sqrt(filterWidth);
-        float halo = exp(-edge * edge * 2.6);
-        vec3 reflected = mix(color, mix(vec3(.73,.80,.89), vec3(1.,1.,1.), whiteCore), pure);
-        float reflectivity = mix(echo * .63, whiteEcho * (.23 * halo + whiteCore * .75), pure);
-        gl_FragColor = vec4(reflected, reflectivity * edgeFade * distanceFade * opacity * (.71 + .29 * cloudLight));
-        return;
-      }
       float white = step(.98, color.g) * step(.98, color.b);
       float core = mix(1. - smoothstep(.68, 1., edge),
         exp(-edge * edge * 12.) * (1. - smoothstep(.71, 1., edge)), white);
-      float ends = mix(smoothstep(0., .075, beamUv.x) * (1. - smoothstep(.57, 1., beamUv.x)),
+      float ends = mix(smoothstep(0., .035, beamUv.x) * (1. - smoothstep(.57, 1., beamUv.x)),
         smoothstep(0., .62, beamUv.x), white);
       float bright = power * (.52 + .16 * strike);
       float through = mix(.48 + .52 * cloudLight, .28 + .72 * cloudLight, white);
-      gl_FragColor = vec4(color, core * ends * opacity * through * mix(bright, .29 + power * .44, white));
+      vec3 light = mix(color,vec3(1.),resolve);
+      float fade = mix(bright, .29 + power * .44, white);
+      gl_FragColor = vec4(light, core * ends * opacity * through * fade * (1. - resolve));
     }
   `;
+
+  const concertCues = [
+    [47.83, .72], [76.26, .87], [132.88, 1], [185.70, .94]
+  ];
+  // Each look sets the center angles, half spreads, and relative strength of the
+  // low fan, the counter-sweeping fan, and the narrow spotlight accents.
+  const concertLooks = {
+    pilot:     [[.06, .72, 1.04], [.16, .13, .07], [.32, 0, 0]],
+    flare:     [[.10, .83, 1.11], [.36, .24, .16], [.72, .42, .15]],
+    fan:       [[.19, .81, 1.16], [.46, .38, .23], [.94, .63, .39]],
+    cross:     [[.38, .74, 1.12], [.50, .43, .26], [.96, .91, .61]],
+    ceiling:   [[.63, 1.02, 1.22], [.36, .33, .19], [.77, .98, .66]],
+    chase:     [[.10, .61, 1.04], [.34, .37, .24], [.82, .62, .48]],
+    wide:      [[.12, .72, 1.16], [.46, .45, .27], [1, .98, .83]],
+    pinch:     [[.07, .26, .58], [.15, .14, .10], [.38, .17, .10]],
+    dark:      [[.03, .36, .65], [.13, .14, .08], [.11, 0, 0]],
+    coda:      [[.13, .61, .91], [.26, .22, .14], [.51, .25, .12]],
+    solo:      [[.31, .78, 1.03], [.23, .21, .14], [.35, .19, .26]],
+    lift:      [[.52, .91, 1.17], [.27, .23, .18], [.51, .31, .67]],
+    extinguish:[[.05, .56, .96], [.12, .15, .12], [0, 0, 0]]
+  };
+  const concertColors = {
+    pearl: [[.22,.46,.78], [.58,.78,.89], [.79,.89,.98]],
+    cool:  [[.01,.56,.88], [.18,.24,.83], [.70,.87,.99]],
+    hot:   [[.10,.18,.95], [.90,.07,.49], [.52,.83,1]],
+    gold:  [[.92,.38,.03], [.83,.09,.47], [1,.83,.62]],
+    reentry: [[.85,.55,.17], [.96,.74,.40], [1,.87,.60]],
+    full:  [[.07,.62,.83], [.86,.12,.54], [1,.76,.33]]
+  };
+  // Audio-time cues are seekable. Strength, motion, and color can each change on
+  // a different part of the beat, without relying on the preceding frames.
+  const vocalReturnBeamAt = 183.91;
+  const concertScore = [
+    [0, 'pilot', 'pearl', .12, 1, 1],
+    [12.11, 'pilot', 'cool', .23, 1, .42],
+    [43.40, 'flare', 'pearl', .40, 1, .34],
+    [47.83, 'fan', 'cool', .53, 1, .34],
+    [52.64, 'chase', 'cool', .44, -1, .48],
+    [57.90, 'flare', 'pearl', .40, 1, .48],
+    [63.16, 'pilot', 'pearl', .20, -1, .72],
+    [71.88, 'pinch', 'cool', .18, 1, .56],
+    [73.39, 'chase', 'cool', .71, 1, .33],
+    [76.26, 'fan', 'cool', .94, 1, .32],
+    [79.13, 'cross', 'cool', .90, -1, .29],
+    [79.44, 'ceiling', 'cool', .92, 1, .31],
+    [83.40, 'chase', 'cool', .76, -1, .44],
+    [86.48, 'fan', 'cool', .83, 1, .39],
+    [89.26, 'cross', 'pearl', .76, -1, .45],
+    [92.23, 'coda', 'pearl', .35, 1, 1.9],
+    [101.60, 'pinch', 'pearl', .40, -1, 1.15],
+    [104.27, 'pinch', 'pearl', .38, -1, .95],
+    [114.25, 'pinch', 'cool', .43, 1, .55],
+    [119.09, 'pinch', 'pearl', .39, 1, .85],
+    [127.61, 'chase', 'hot', .46, -1, .60],
+    [131.60, 'fan', 'hot', .71, 1, .60],
+    [132.88, 'cross', 'hot', 1, 1, .34],
+    [134.97, 'chase', 'hot', .91, 1, .32],
+    [137.24, 'cross', 'hot', 1, -1, .31],
+    [140.74, 'ceiling', 'hot', .98, 1, .29],
+    [144.88, 'wide', 'hot', .97, -1, .39],
+    [147.45, 'chase', 'hot', .87, 1, .37],
+    [150.63, 'cross', 'hot', .78, -1, .35],
+    [152.80, 'solo', 'pearl', .55, 1, .93],
+    [159.53, 'solo', 'cool', .68, -1, .76],
+    [166.29, 'lift', 'pearl', .78, 1, .62],
+    [170.40, 'lift', 'cool', .94, 1, .34],
+    [174.22, 'lift', 'pearl', 1, -1, .27],
+    [175.67, 'pinch', 'gold', .44, 1, .72],
+    [178.19, 'flare', 'gold', .48, -1, .55],
+    [181.25, 'pinch', 'gold', .55, 1, .42],
+    [vocalReturnBeamAt, 'wide', 'reentry', .96, -1, .16],
+    [184.30, 'flare', 'gold', .65, 1, .68],
+    [185.70, 'wide', 'gold', 1, 1, .35],
+    [188.19, 'ceiling', 'gold', .95, -1, .39],
+    [191.46, 'cross', 'gold', .98, 1, .29],
+    [191.79, 'ceiling', 'full', .98, -1, .33],
+    [195.81, 'pinch', 'gold', .54, 1, .31],
+    [196.57, 'wide', 'gold', .99, -1, .36],
+    [198.65, 'fan', 'gold', .90, 1, .42],
+    [201.67, 'wide', 'full', 1, -1, .40],
+    [204.10, 'coda', 'gold', .52, 1, 1.6],
+    [206, 'pilot', 'pearl', .23, 1, 2],
+    [215.05, 'extinguish', 'pearl', 0, 1, 2.8]
+  ];
+  // Available rays on desktop and in portrait/mobile mode.
+  const concertGroups = [[10, 7, 0], [9, 6, .076], [5, 3, .147]];
+
+  // Entry height, depth, tilt and beat delay for the secondary projectors.
+  const prismProjectors = [
+    [.82, -.11, -.22, .028], [.50, .11, .25, .086],
+    [.97, .10, -.38, .144], [.34, -.05, .41, .202],
+    [.68, .20, .19, .255], [.56, -.19, .12, .309]
+  ];
+  // One path per projector: air, glass, optional internal reflection, face glints,
+  // then a traveling glint sharing the selected beam's trajectory.
+  const projectorForms = [1, 3, 3, 2, 2, 2];
+  // Lighting transcription from the isolated guitar and the tonal ridges in the mix.
+  // Track time and note length in centiseconds, accent (0–100), and MIDI pitch × 100.
+  const soloNotes = [
+    [15362, 10, 56, 6215, 6230, 6225], [15449, 10, 68, 5617, 5617],
+    [15460, 8, 70, 5617, 5617], [15468, 9, 63, 5617, 5617],
+    [15515, 49, 87, 7218, 7227, 7218, 7231, 7225, 7232],
+    [15591, 10, 63, 7217, 7206, 7227],
+    [15619, 46, 92, 5997, 6017, 6018, 6014, 6017, 6062, 6080, 6075],
+    [15668, 13, 72, 6019, 6017, 6022], [15703, 8, 78, 6717, 6717],
+    [15733, 8, 62, 5817, 5817], [15762, 22, 73, 6490, 6513, 6510, 6515],
+    [15819, 15, 72, 6717, 6717, 6727], [15837, 9, 63, 6617, 6617],
+    [15872, 16, 73, 7933, 7933, 7927, 7909], [15940, 9, 64, 6400, 6410, 6427],
+    [15954, 10, 68, 7316, 7317, 7300], [16035, 34, 67, 6019, 6060, 6110, 6105, 6100],
+    [16086, 8, 76, 7517, 7517], [16135, 16, 71, 7218, 7216],
+    [16169, 10, 68, 7033, 7025, 7017], [16185, 13, 69, 7217, 7217, 7217],
+    [16223, 8, 66, 6717, 6727], [16230, 13, 73, 5817, 5825, 5833],
+    [16316, 10, 59, 6317, 6327], [16418, 14, 58, 6033, 6025, 6017],
+    [16488, 9, 61, 5346, 5342, 5336], [16513, 20, 77, 5341, 5313, 5315],
+    [16533, 12, 86, 5317, 5313, 5307], [16545, 13, 78, 5310, 5313, 5327],
+    [16560, 13, 71, 5509, 5548, 5544, 5537], [16578, 14, 67, 5140, 5129, 5127],
+    [16622, 16, 69, 5070, 5171, 5206, 5213], [16638, 15, 72, 5205, 5192, 5196, 5161],
+    [16702, 13, 69, 6317, 6317], [16719, 18, 78, 5356, 5417, 5511, 5518, 5507],
+    [16737, 10, 78, 5833, 5824, 5817], [16767, 8, 65, 6517, 6527],
+    [16788, 9, 60, 6033, 6033], [16870, 20, 68, 5517, 5523, 5517],
+    [16889, 9, 67, 7517, 7517], [16949, 12, 78, 6710, 6717, 6713],
+    [16961, 37, 91, 6713, 6720, 6710, 6738, 6732, 6727],
+    [17014, 9, 77, 6600, 6600], [17032, 10, 92, 6510, 6513, 6513],
+    [17042, 27, 100, 6513, 6510, 6510, 6506, 6506],
+    [17070, 10, 88, 6800, 6812, 6817], [17117, 12, 73, 6033, 6033],
+    [17233, 10, 65, 5106, 5131], [17245, 19, 81, 6717, 6717, 6717],
+    [17264, 20, 75, 5089, 5086, 5127, 5089], [17394, 15, 63, 6333, 6327, 6318],
+    [17431, 9, 91, 5988, 5994, 6011], [17442, 20, 81, 5828, 5826, 5845, 5836],
+    [17464, 17, 73, 5816, 5805, 5831], [17481, 9, 66, 5833, 5826, 5819],
+  ];
+  const soloPassages = [[152.8, 1], [159.53, 0], [162.71, 2], [166.29, 3],
+    [169.57, 0], [170.40, 3], [174.22, 1]];
+  const soloStart = soloPassages[0][0];
+  const soloRowsStart = 155;
+  const soloEnd = 175.55;
+  const transmittingProjectors = [[1, 3], [1, 3, 4, 5]];
+  const faceGlints = [119.20, 120.11, 121.01];
+  const whiteBeam = [1, 1, 1];
+  const mistSlots = 6;
+  const soloRowLanes = 7;
+  const soloPathForms = [1, 3, 6, 2];
+  const vocalReturnHits = [183.80];
+  const vocalReturnAirDelay = .24;
+  const soloRowColors = [[.08,.52,.98], [.53,.25,.94]];
+  const openingCurtainHits = [39.25, 40.52, 40.85, 42.10];
+  const bridgeOpeningHits = [102.05];
+  const prismReflectionCount = 4;
+  // Times are media time except the three caption cues, which use the player's lyric lead.
+  const lyricLead = .15;
+  const reflectionCues = [
+    [26.12, .49, -.15, .36, .68, .033, .83, 0],
+    [40.52, .84, .23, .36, .77, .034, .86, 1],
+    [43.16 - lyricLead, .52, .13, .59, .84, .055, .82, 1],
+    [102.05, .61, .14, .43, .91, .041, .88, 0],
+    [133.39, .79, -.12, .39, .87, .038, .89, 1],
+    [170.42, .46, .12, .38, .78, .039, .87, 0],
+    [175.67 - lyricLead, .43, -.20, .24, .86, .028, .80, 0],
+    [178.19 - lyricLead, .76, .06, .34, 1, .039, .88, 1],
+    [181.25 - lyricLead, .94, .29, .53, .94, .046, .93, 0],
+    [183.80, .66, -.08, .42, 1, .034, .85, 1],
+    [185.49, .54, .13, .49, .89, .035, .87, 0],
+    [201.67, .70, -.11, .56, .84, .043, .85, 1]
+  ].map(([at, height, tilt, length, strength, delay, falloff, side]) => {
+    const entry = [-prismHalfWidth + faceSlope * height, height, .13];
+    const incoming = normalize([1, tilt, .05]);
+    return {at, source: move(entry, incoming, -8), path: prismReflectionPath(entry, incoming),
+      length, strength, delay, falloff, side};
+  });
+  const sceneLightForms = [7, 7, 1, ...Array(prismReflectionCount).fill(3)];
+  const facetGlintTimes = [4.14, 17.37, 43.40, 76.26, 119.20, 133.39, 156.58, 170.42, 174.31, 183.80, 196.57];
+  const bundleTint = [.23,.51,.79];
+  const bundleLanes = 4;
+  // Guitar onset (centiseconds), accent (0–100), and pitch from the local stem.
+  // Track position (centiseconds), accent (0–100), and MIDI pitch.
+  const riffPicks = [
+    [189,64,60],[205,56,70],[218,69,60],[250,53,70],[266,77,60],[297,62,70],
+    [330,64,60],[347,63,70],[364,74,60],[396,58,70],[414,67,60],[444,69,60],
+    [460,60,58],[480,59,60],[515,64,58],[541,62,60],[559,68,58],[589,64,60],
+    [608,59,58],[636,65,60],[653,60,58],[683,70,60],[699,60,76],[716,65,68],
+    [746,62,60],[761,68,68],[793,67,60],[807,66,68],[831,64,60],[859,70,68],
+    [891,66,60],[906,64,68],[937,67,60],[970,66,68],[1000,65,60],[1018,62,68],
+    [1050,62,60],[1066,63,71],[1099,60,67],[1129,55,60],[1144,64,67],[1163,63,70],
+    [1194,60,70],[1225,74,70],[1241,62,72],[1274,63,70],[1305,71,60],[1322,63,70],
+    [1369,58,58],[1402,69,60],[1416,60,70],[1482,64,58],[1497,68,72],[1530,68,70],
+    [1546,75,72],[1578,67,70],[1610,69,60],[1626,63,70],[1642,72,72],[1673,63,70],
+    [1704,68,60],[1737,74,68],[1753,67,72],[1784,76,68],[1817,68,60],[1832,63,56],
+    [1863,65,60],[1880,70,68],[1911,70,60],[1927,68,68],[1960,69,60],[1994,61,56],
+    [2024,66,60],[2040,71,68],[2073,67,60],[2104,76,60],[2120,74,67],[2169,59,60],
+    // intro-latter, 24.10 to 42.82
+    [2612,55,55], [3228,62,53], [3925,52,51], [4052,70,55], [4074,58,55], [4085,69,55],
+    [4281,62,55],
+    // variation-1, 42.82 to 62.00
+    [4282,67,55], [4340,55,72], [4356,68,60], [4387,55,72], [4454,67,60], [4466,79,60],
+    [4530,84,60], [4582,52,60], [4610,54,72], [4625,58,60], [4642,67,60], [4671,68,60],
+    [4706,75,60], [4734,81,60], [4767,77,60], [4783,70,72], [4814,72,56], [4849,84,68],
+    [4864,69,68], [4881,69,56], [4897,75,68], [4928,56,68], [4945,75,56], [4975,66,68],
+    [4991,82,68], [5008,81,56], [5041,77,68], [5062,72,71], [5075,74,71], [5091,79,71],
+    [5106,69,71], [5120,66,71], [5136,84,71], [5153,83,71], [5175,61,67], [5185,78,67],
+    [5200,76,67], [5215,86,67], [5233,85,67], [5249,90,67], [5265,88,67], [5280,84,67],
+    [5295,66,67], [5319,70,72], [5328,66,72], [5342,58,72], [5359,70,72], [5374,87,60],
+    [5407,78,72], [5424,54,72], [5438,85,60], [5471,87,60], [5487,81,72], [5503,84,60],
+    [5535,82,60], [5550,73,72], [5566,82,60], [5597,85,60], [5614,75,72], [5630,77,60],
+    [5662,66,72], [5692,86,60], [5723,83,60], [5745,87,60], [5772,85,60], [5804,74,72],
+    [5825,58,68], [5837,77,68], [5853,74,68], [5870,75,68], [5885,81,68], [5900,85,68],
+    [5917,65,68], [5947,59,68], [5980,79,68], [5996,83,68], [6011,80,68], [6028,84,68],
+    [6044,80,68], [6059,75,68], [6078,77,71], [6092,74,71], [6107,68,71], [6139,58,71],
+    [6156,66,71], [6173,64,59],
+    // riff-2, 62.00 to 72.70
+    [6203,80,67], [6218,71,67], [6235,87,67], [6251,89,67], [6267,80,67], [6283,77,67],
+    [6314,62,60], [6331,75,58], [6361,72,60], [6394,62,60], [6409,79,60], [6450,70,60],
+    [6480,74,58], [6508,70,60], [6539,65,60], [6570,77,60], [6587,60,70], [6604,59,60],
+    [6653,66,72], [6669,60,60], [6698,61,72], [6716,69,60], [6751,66,72], [6763,57,60],
+    [6811,71,60], [6857,53,72], [6874,73,60], [6889,69,68], [6905,65,60], [6936,68,68],
+    [6954,62,60], [6984,67,68], [7003,69,60], [7033,61,68], [7055,61,72], [7065,70,60],
+    [7096,53,56], [7117,57,71], [7128,69,60], [7164,57,59], [7178,71,60], [7195,73,71],
+    [7211,62,60], [7227,67,67],
+    // variation-2, 104.27 to 124.00
+    [10450,71,72], [10467,68,72], [10481,84,60], [10513,62,60], [10544,64,60], [10578,83,60],
+    [10594,88,72], [10610,74,72], [10653,62,60], [10665,88,60], [10721,64,72], [10753,71,60],
+    [10768,65,72], [10805,86,60], [10832,75,60], [10847,72,72], [10863,85,60], [10895,77,60],
+    [10910,69,72], [10934,60,68], [10944,87,68], [10960,70,68], [10977,86,68], [10992,62,68],
+    [11026,87,68], [11041,71,68], [11056,75,68], [11072,71,68], [11089,67,68], [11103,80,68],
+    [11121,80,56], [11136,83,68], [11152,84,68], [11169,75,68], [11189,66,71], [11199,71,71],
+    [11215,71,71], [11232,64,71], [11248,72,71], [11264,70,71], [11280,71,71], [11303,70,67],
+    [11313,70,67], [11344,62,67], [11359,70,67], [11376,75,67], [11392,87,67], [11407,75,67],
+    [11423,78,67], [11443,71,72], [11456,60,72], [11471,74,72], [11487,74,72], [11502,75,60],
+    [11533,65,60], [11564,90,60], [11598,88,60], [11613,88,72], [11629,75,60], [11659,57,72],
+    [11677,87,72], [11691,72,72], [11712,81,60], [11742,81,72], [11758,67,72], [11773,69,72],
+    [11789,72,72], [11818,74,60], [11851,78,72], [11867,83,72], [11884,85,60], [11915,58,60],
+    [11931,81,72], [11954,58,68], [11964,77,68], [11980,79,68], [11997,82,68], [12012,86,68],
+    [12029,79,68], [12046,69,68], [12076,90,68], [12091,73,68], [12108,81,68], [12124,78,68],
+    [12140,82,68], [12155,88,68], [12169,86,68], [12187,76,68], [12206,78,71], [12220,70,59],
+    [12252,75,71], [12264,65,71], [12283,72,71], [12297,69,71], [12318,58,59], [12346,91,67],
+    [12363,80,67], [12379,86,67], [12395,93,67],
+    // riff-3, 124.00 to 134.10
+    [12411,73,67], [12430,78,67], [12446,56,60], [12465,77,58], [12475,57,72], [12490,66,60],
+    [12513,67,58], [12522,82,60], [12554,61,58], [12575,63,72], [12586,75,60], [12619,71,60],
+    [12652,56,58], [12683,61,60], [12719,67,58], [12747,62,60], [12782,64,72], [12811,56,70],
+    [12827,56,72], [12844,75,60], [12860,58,70], [12892,55,60], [12924,66,72], [12940,71,60],
+    [12971,69,56], [12987,69,72], [13002,62,60], [13036,69,60], [13052,80,60], [13088,78,60],
+    [13112,65,68], [13131,69,60], [13162,61,56], [13194,79,60], [13226,74,56], [13257,72,60],
+    [13272,66,68], [13322,55,59], [13351,69,67], [13385,53,60],
+    // riff-4, 206.00 to 215.05
+    [20614,57,60], [20660,75,60], [20710,69,60], [20757,78,60], [20792,54,60], [20805,78,60],
+    [20854,80,60], [20886,54,70], [20916,66,60], [20939,64,58], [20965,66,60], [20998,54,72],
+    [21013,75,60], [21046,68,60], [21062,78,60], [21109,82,60], [21159,59,60], [21174,70,60],
+    [21189,65,68], [21205,72,60], [21235,69,68], [21253,58,72], [21269,76,60], [21284,72,68],
+    [21300,61,60], [21320,73,60], [21333,70,68], [21354,74,60], [21381,66,60], [21396,66,68],
+    [21412,56,71], [21427,73,60], [21461,53,59], [21476,69,60],
+  ];
+  const riffSections = [
+    [1.89, 22.00, 'motif'], [22.00, 42.82, 'opening'],
+    [42.82, 62.00, 'echo'], [62.00, 72.70, 'motif'],
+    [104.27, 124.00, 'answer'], [124.00, 134.10, 'motif'], [206.00, 215.05, 'motif']
+  ];
+  const riffProjectors = [1, 3];
+  const bridgeAngle = .19;
+  const pluckAngles = [.16, .43, .27, .58, .21, .50, .32];
+  // Each phrase has its own spacing and color while the projector exits stay fixed.
+  const riffLooks = {
+    motif: {spread: 1, low: [.29,.55,.87], high: [.49,.71,.93], base: .14},
+    opening: {spread: .90, low: [.35,.62,.91], high: [.58,.72,.93], base: .12},
+    echo: {spread: 1.65, low: [.09,.62,.82], high: [.55,.37,.87], base: .20},
+    answer: {spread: .76, low: [.35,.53,.90], high: [.86,.43,.58], base: .18}
+  };
+  const vocalPhrases = [
+    [175.55, 178.40, 1, .80], [178.40, 181.25, -1, .10], [181.25, 183.80, 1, .46]
+  ];
+  const voiceEnvelope = '__tURhklx___-tgVdouspx-oTKaopr____vldbfosmhcO8AXu-tnrra000000LUTM401w___';
+  const studioMistCues = [
+    [2.10, 1.36, 3.55, 3.20, .66], [6.94, 1.15, 9.40, 4.30, .82],
+    [22.90, 2.10, 11.4, 5.15, .69], [42.90, 1.22, 9.50, 5.45, .86],
+    [71.80, 1.52, 14.3, 7.40, .96], [99.02, 1.22, 3.65, 3.30, .56],
+    [104.27, 1.65, 8.80, 3.2, .68], [119.20, 1.34, 8.90, 5.10, .77],
+    [131.95, 1.20, 15.4, 8.20, 1], [153.98, 2.25, 7.10, 4.25, .66],
+    [168.95, 1.55, 3.40, 2.90, .89], [173.45, .80, 1.65, 3.30, 1],
+    [184.35, 1.65, 14.2, 7.15, 1]
+  ];
+
+  function riffLightAt(time, reduced) {
+    const section = riffSections.find(([start, end]) => time >= start && time < end);
+    if (!section) return null;
+    const [start, end, phrase] = section;
+    const look = riffLooks[phrase];
+    const nextSection = riffSections.some(([nextStart]) => nextStart === end);
+    const linkedStart = riffSections.some(([, previousEnd]) => previousEnd === start);
+    const blend = (linkedStart ? 1 : soften((time - start) / .24)) *
+      (nextSection ? 1 : 1 - soften((time - end + (end === 134.10 ? 1.56 : .43)) / (end === 134.10 ? 1.56 : .43)));
+    const noteIndex = lastHitAt(riffPicks, time);
+    const [at, strength, pitch] = riffPicks[Math.max(0, noteIndex)];
+    const age = time - at / 100;
+    const localNote = at / 100 >= start - .12 && age >= 0 && age < .58;
+    const attack = localNote ? strength / 100 * soften(age / .046) * (1 - soften((age - .073) / .25)) : 0;
+    const previousPitch = noteIndex > 0 && (at - riffPicks[noteIndex - 1][0]) < 55
+      ? riffPicks[noteIndex - 1][2] : pitch;
+    const high = audioCurveAt(HUE_MORE_BANDS[3], time);
+    const height = localNote ? clamp((mix(previousPitch, pitch, soften(age / .15)) - 52) / 26) : high;
+    const pulse = reduced ? 0 : concertBeat(time, 0).accent;
+    const note = reduced ? .12 : attack;
+    // Keep the current and previous notes in separate lanes so the older ray can fade on its own angle.
+    const lanes = riffProjectors.map((_, lane) => {
+      const index = noteIndex - ((noteIndex + 2 - lane) % 2);
+      const picked = riffPicks[Math.max(0, index)];
+      const elapsed = time - picked[0] / 100;
+      const position = index < 0 ? lane : index % pluckAngles.length;
+      const pitchLift = clamp((picked[2] - 54) / 25) * .029;
+      const spread = (pluckAngles[position] - .31) * look.spread;
+      let angle = .31 + spread + pitchLift;
+      if (phrase === 'opening') angle = (lane === 0 ? .15 : .55) + spread * .51;
+      if (phrase === 'echo') angle = (lane === 0 ? .17 : .57) + spread * .80;
+      if (phrase === 'answer') angle = (lane === 0 ? .13 : .67) + spread * .56;
+      const delay = phrase === 'echo' && lane === 1 ? .16 : 0;
+      const onset = elapsed - delay;
+      const hit = index >= 0 && picked[0] / 100 >= start - .32 && onset >= 0 && !reduced ?
+        picked[1] / 100 * soften(onset / .044) * (1 - soften((onset - .068) / .27)) : 0;
+      const highAccent = phrase === 'answer' && lane === 1 ? soften((picked[2] - 62) / 8) : 1;
+      const backlight = lane === 1 ?
+        (phrase === 'opening' ? pulse * .23 : phrase === 'answer' ? pulse * highAccent * .17 : 0) : 0;
+      return {angle: reduced ? (lane === 0 ? .22 : .39) : angle, hit: hit * highAccent + backlight,
+        base: lane === 1 && phrase === 'answer' ? look.base * .45 : look.base,
+        tint: lane === 0 ? look.low : look.high};
+    });
+    return {blend, phrase, level: blend * (.23 + .65 * note + .25 * pulse + .13 * high),
+      height, lanes};
+  }
+
+  function prismFlashAt(time, reduced) {
+    const cue = reflectionCues.find(({at, length}) => time >= at && time < at + length);
+    if (!cue) return null;
+    const age = time - cue.at;
+    const gain = soften(age / .034) * (1 - soften((age - .034) / (cue.length - .034)));
+    return {source: cue.source, path: cue.path, age, side: cue.side, progress: clamp(age / cue.length),
+      delay: reduced ? 0 : cue.delay, falloff: cue.falloff, gain: gain * cue.strength * (reduced ? .25 : 1)};
+  }
+
+  function reflectionStrength(flash, bounce) {
+    const age = flash.age - bounce * flash.delay;
+    return flash.gain * Math.pow(flash.falloff, bounce) * soften(age / .026);
+  }
+
+  function voiceLightAt(time, reduced) {
+    const phrase = vocalPhrases.find(([start, end]) => time >= start && time < end);
+    if (!phrase) return null;
+    const [start, end, direction, warmth] = phrase;
+    const blend = soften((time - 175.55) / .37) * (1 - soften((time - 183.24) / .56));
+    const phase = soften((time - start) / (end - start));
+    const sample = clamp((time - 175.55) / (.12 * (voiceEnvelope.length - 1))) * (voiceEnvelope.length - 1);
+    const index = Math.floor(sample);
+    const voice = mix(HUE_MORE_ENVELOPE_LEVELS.indexOf(voiceEnvelope[index]),
+      HUE_MORE_ENVELOPE_LEVELS.indexOf(voiceEnvelope[Math.min(index + 1, voiceEnvelope.length - 1)]), sample - index) / 63;
+    const phraseWeight = Math.sin(phase * Math.PI);
+    return {blend, warmth, pan: reduced ? 0 : direction * phraseWeight * (.03 + .12 * voice),
+      glow: blend * (.23 + (reduced ? .22 : voice * .56)) * phraseWeight};
+  }
+
+  function studioMistAt(time) {
+    let density = 0;
+    for (const [at, rise, hold, tail, gain] of studioMistCues) {
+      const age = time - at;
+      if (age >= 0 && age < rise + hold + tail) {
+        density = Math.max(density, gain * soften(age / rise) * (1 - soften((age - rise - hold) / tail)));
+      }
+    }
+    return density;
+  }
+
+  const bundleCues = [
+    [4.14, 1, [.16, .26, .36]], [7.16, 3, [.32, .55, .43]],
+    [12.25, 3, [.18, .35, .52]], [17.37, 3, [.40, .60, .48]],
+    [21.20, 3, [.48, .62, .40]], [48.50, 1, [.30, .66, .92, .72]],
+    [76.26, 3, [.21, .49, .74, .58]],
+    [79.44, 1, [.25, .56, .91, .65]],
+    [86.48, 3, [.72, .41, .23, .55]],
+    [133.39, 3, [.27, .74, 1.18, .83, .47]],
+    [136.09, 1, [.19, .43, .82, .64]],
+    [140.74, 1, [1.07, .67, .32, .74]],
+    [144.88, 3, [.41, .77, 1.05, .69]], [149.18, 1, [.23, .51, .82]],
+    [167.19, 3, [.32, .62, .92, .74]],
+    [170.42, 3, [.32, .63, .99, 1.30, 1.04]],
+    [174.31, 1, [1.20, .85, .52, .24]],
+    [vocalReturnBeamAt, 1, [.29, .52, .79, .95, .67, .35]],
+    [185.70, 3, [.15, .55, 1.07, .69, .35]],
+    [191.79, 1, [.99, .68, .38, .63]],
+    [196.57, 3, [.27, .71, 1.10, .83]], [198.06, 1, [.43, .73, .99, .64]],
+    [201.67, 3, [.25, .56, .88, .68]]
+  ];
+
+  function readSoloLight(time, reduced) {
+    const t = time * 100;
+    let index = soloNotes.length - 1;
+    while (index >= 0 && soloNotes[index][0] > t) index--;
+    const opening = soften((time - 169.61) / .69) * (1 - .56 * soften((time - 171.30) / .80));
+    const finale = soften((time - 173.94) / .40) * (1 - soften((time - 174.58) / 1.09));
+    const lift = Math.max(opening * (1 - soften((time - 174.58) / 1.09)), finale);
+    if (index < 0) return {attack: 0, body: 0, travel: .24, aim: 0, lift};
+    const [at, length, strength, ...curve] = soloNotes[index];
+    const age = t - at;
+    const duration = Math.max(1, length);
+    const progress = clamp(age / duration);
+    const gain = strength / 100;
+    const attack = gain * soften(age / 2.6) * (1 - soften((age - 3.4) / 10));
+    const body = gain * soften(age / 5) * (1 - soften((age - duration + 4) / 13));
+    const sample = progress * (curve.length - 1);
+    const lower = Math.floor(sample);
+    const pitch = mix(curve[lower], curve[Math.min(lower + 1, curve.length - 1)], sample - lower) / 100;
+    const relative = pitch - curve[0] / 100;
+    // Pitch controls position. A held pitch stays put after the pick attack.
+    const travel = clamp(.15 + (pitch - 54) * .021 + relative * .085 +
+      .12 * soften(age / 14));
+    return {attack: attack * (reduced ? .2 : 1), body: body * (reduced ? .45 : 1),
+      travel: reduced ? .51 : travel, aim: reduced ? 0 : clamp(.5 + relative * .16) - .5, lift};
+  }
+
+  function concertBeat(time, delay) {
+    const localTime = Math.max(0, time - delay);
+    const index = lastHitAt(HUE_MORE_BASS_EVENTS, localTime);
+    if (index < 0) return {index: 0, phase: 0, accent: 0};
+    const [at, strength] = HUE_MORE_BASS_EVENTS[index];
+    const next = HUE_MORE_BASS_EVENTS[index + 1];
+    const duration = next ? Math.max(.24, Math.min(.70, (next[0] - at) / 100)) : .50;
+    const age = localTime - at / 100;
+    const phase = clamp(age / duration);
+    const accent = strength / 100 * soften(age / .055) * (1 - soften((age - .055) / .24));
+    return {index, phase, accent};
+  }
+
+  function rainbowChorusAngle(time, reduced) {
+    if (reduced) return 0;
+    const cue = concertCues.find(([at]) => time >= at && time < at + 1.30);
+    if (!cue) return 0;
+    const age = time - cue[0];
+    const turn = soften(age / .23) * (1 - soften((age - .28) / .74));
+    return (cue[0] === 185.70 ? -.17 : .35) * cue[1] * turn;
+  }
+
+  const concertVertex = `
+    attribute vec3 tint;
+    attribute float light;
+    attribute vec2 profile;
+    attribute float form;
+    varying vec2 beamUv;
+    varying vec3 beamTint;
+    varying float beamLight;
+    varying vec2 beamProfile;
+    varying float beamForm;
+    varying vec2 beamScreen;
+    void main() {
+      beamUv = uv;
+      beamTint = tint;
+      beamLight = light;
+      beamProfile = profile;
+      beamForm = form;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      beamScreen = gl_Position.xy / gl_Position.w;
+    }
+  `;
+
+  const concertFragment = `
+    // Pulse age and velocity are read from the score, so seeks stay deterministic.
+    uniform vec2 impulse;
+    float packet(float delay) {
+      float age = impulse.x - delay;
+      return impulse.y * smoothstep(-.012,.023,age) * (1. - smoothstep(.03,.18,age));
+    }
+    float fleck(vec2 q) {
+      vec2 cell = floor(q);
+      float key = fract(dot(cell,vec2(.75487767,.56984029)));
+      vec2 p = fract(q) - .5 - .29 * sin(cell.yx * 4.3 + key * 32.);
+      float r = dot(p,p);
+      return smoothstep(.84,.97,key) * (1. - smoothstep(.0001,.0024,r));
+    }
+    uniform float opacity;
+    uniform float clock;
+    uniform float chorus;
+    varying vec2 beamUv;
+    varying vec3 beamTint;
+    varying float beamLight;
+    varying vec2 beamProfile;
+    varying float beamForm;
+    varying vec2 beamScreen;
+    void main() {
+      float x = beamUv.x;
+      float y = beamUv.y * 2. - 1.;
+      float focus = beamProfile.x;
+      if (beamForm > 6.5) {
+        float spread = mix(.10, 1., smoothstep(0., .75, x));
+        float crossSection = y / spread;
+        float edge = exp(-crossSection * crossSection * 4.4) * (1. - smoothstep(.64, 1., abs(crossSection)));
+        float ripple = .91 + .09 * sin(x * 21. + clock * .9 + crossSection * 3.8 + focus * 7.);
+        float reach = smoothstep(0., .12, x) * (1. - smoothstep(.62, 1., x));
+        float spine = exp(-crossSection * crossSection * 19.);
+        gl_FragColor = vec4(mix(beamTint, vec3(1.), .73 * spine),
+          opacity * beamLight * edge * reach * ripple);
+        return;
+      }
+      // Both the fan and solo rows exit through the same optical profile.
+      bool row = beamForm > 5.5;
+      if (!row && beamForm > 4.5) {
+        float layer = focus;
+        vec2 air = beamScreen + vec2(clock * .036, -clock * .023);
+        float sweep = dot(air, vec2(9.3, 3.2));
+        float streak = sin(sweep + .74 * sin(dot(air, vec2(11., -6.))));
+        float drift = .50 + .22 * sin(clock * .61 + layer * 8.);
+        float pocket = (x - drift) * 4.1;
+        float breath = smoothstep(.37, .88, .59 + .38 * streak) * exp(-pocket * pocket);
+        float width = mix(16., 5.8, breath);
+        float feather = exp(-y*y * width) * (1. - smoothstep(.43, 1., abs(y)));
+        float length = smoothstep(.04, .29, x) * (1. - smoothstep(.69, 1., x));
+        float front = smoothstep(-.48, -.12, beamScreen.y);
+        float mote = fleck(gl_FragCoord.xy / 38. + clock * vec2(.19,-.32)) *
+          smoothstep(.22,.73,beamLight) * smoothstep(.07,.46,breath) * step(.01,clock);
+        float alpha = opacity * beamLight * (.09 + .64 * breath + .81 * mote) * feather * length * front;
+        vec3 scatter = mix(vec3(.91,.93,.95), beamTint, .40 + .16 * layer);
+        gl_FragColor = vec4(mix(scatter,vec3(1.),mote), alpha);
+        return;
+      }
+      if (!row && beamForm > 2.5) {
+        float core = exp(-y*y*17.);
+        float haze = exp(-y*y*4.9);
+        float edge = 1. - smoothstep(.59,1.,abs(y));
+        float endFade = .67 + .33 * sin(x * 3.14159);
+        float travel = (x - focus) * 6.;
+        float pass = packet(.025 + x * .025);
+        float crest = exp(-travel * travel);
+        vec3 hue = mix(vec3(.68,.76,.86), beamTint, smoothstep(.07,.76,core));
+        gl_FragColor = vec4(hue, min(.97, opacity * beamLight * edge * endFade * (1. + .78 * pass) *
+          ((.25 + .17 * crest) * haze + (.74 + .28 * crest) * core)));
+        return;
+      }
+      if (!row && beamForm > 1.5) {
+        vec2 p = beamUv * 2. - 1.;
+        float d = dot(p, p);
+        float edge = 1. - smoothstep(.40, 1., d);
+        float mist = .40 * exp(-3.7 * d);
+        float core = exp(-24. * d);
+        float glint = exp(-5. * p.x * p.x - 78. * p.y * p.y) *
+          (1. - smoothstep(.4, 1., abs(p.x)));
+        vec3 hue = mix(beamTint, vec3(1.,.99,.96), .85 * core);
+        gl_FragColor = vec4(hue, opacity * beamLight * edge * (1. + .66 * packet(.05)) * (mist + .64 * core + .23 * glint));
+        return;
+      }
+      if (!row && beamForm > .5) {
+        float ray = exp(-y*y*18.);
+        float mist = exp(-y*y*4.5);
+        float edge = 1. - smoothstep(.55,1.,abs(y));
+        float reach = smoothstep(0.,.37,x) * (1. + packet(x * .025) * .75);
+        vec3 hue = mix(vec3(.63,.72,.82), beamTint, smoothstep(.02,.84,ray));
+        gl_FragColor = vec4(hue, min(.98, opacity * beamLight * edge * reach * (.38 * mist + .88 * ray)));
+        return;
+      }
+      float phase = beamProfile.y;
+      float softWidth = 1. + min(2., fwidth(y) * 1.2);
+      float cloudCenter = .46 + .23 * sin(clock*.74 + phase);
+      float pocket = (x - cloudCenter) * 4.6;
+      vec2 air = beamScreen * vec2(6.7,5.2) + clock * vec2(.24,-.17);
+      float density = smoothstep(-.83,.92,sin(air.x + .7 * sin(air.y)) * .65 +
+        .53 * sin(air.y * 1.7 + air.x * .57));
+      float cloud = .51 * exp(-pocket * pocket) + .49 * density;
+      float wave = packet(.070 + .098 * x);
+      float afterglow = packet(.165 + .085 * x);
+      float edge = 1. - smoothstep(.47, 1., abs(y));
+      float core = exp(-y*y * 23. / softWidth) / sqrt(softWidth);
+      float haze = exp(-y*y * (5.7 - 1.6 * cloud));
+      float endStart = row ? .66 + .13 * focus : .45 + .28 * chorus;
+      float taper = (.42 + .58 * smoothstep(0., .016, x)) * (1. - smoothstep(endStart, 1., x));
+      float body = .64 + .31 * cloud + .13 * (1. - x);
+      float coreGain = row ? 1.42 + .40 * focus : 1.08 + chorus * (.43 + .38 * focus);
+      coreGain *= 1. + .55 * wave - .19 * packet(.01) * smoothstep(.08,.6,x);
+      float root = 1. - smoothstep(.018,.105,x);
+      float alpha = beamLight * opacity * edge * taper * (body + .54 * root) *
+        ((.16 + (.30 + .14 * afterglow + .04 * chorus) * cloud) * haze + (.55 + .40 * focus) * core * coreGain);
+      float dispersion = smoothstep(.014, max(.13, min(.23, 17. * fwidth(x))), x);
+      float tint = mix(.68, .96, focus) + .12 * chorus * (1. - focus);
+      float luma = dot(beamTint, vec3(.2126, .7152, .0722));
+      vec3 spectrum = clamp(mix(vec3(luma), beamTint, 1. + (.22 + .13 * focus) * chorus), 0., 1.);
+      vec3 light = mix(vec3(.72,.78,.87), spectrum, row ? .96 : tint) + (.075 - .035 * chorus) * core;
+      light = mix(light,vec3(1.),(.16 * wave + .09 * density) * core);
+      if (beamForm >= 0.) light = mix(light, vec3(.995,.997,1.), smoothstep(215.,217.2,clock));
+      gl_FragColor = vec4(mix(vec3(1.,.996,.978), light, dispersion), min(alpha, row ? .87 : .92));
+    }
+  `;
+
+  function makeConcertRig(THREE, parent, opacity) {
+    const fanVertices = concertGroups.reduce((total, group) => total + group[0], 0) * 6;
+    const bundleVertex = fanVertices + 6 + prismProjectors.length * projectorForms.length * 6;
+    const mistVertex = bundleVertex + bundleLanes * 6;
+    const noteVertex = mistVertex + mistSlots * 6;
+    const sceneVertex = noteVertex + 2 * soloRowLanes * soloPathForms.length * 6;
+    const count = sceneVertex + sceneLightForms.length * 6;
+    const geometry = new THREE.BufferGeometry();
+    const pos = new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    const light = new THREE.BufferAttribute(new Float32Array(count), 1).setUsage(THREE.DynamicDrawUsage);
+    const profile = new THREE.BufferAttribute(new Float32Array(count * 2), 2).setUsage(THREE.DynamicDrawUsage);
+    const tint = new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    const uv = new THREE.BufferAttribute(new Float32Array(count * 2), 2);
+    const corners = [[0,0], [1,0], [1,1], [0,0], [1,1], [0,1]];
+    const form = new THREE.BufferAttribute(new Float32Array(count), 1);
+    for (let i = 0; i < count; i++) {
+      uv.setXY(i, ...corners[i % 6]);
+      form.setX(i, i < fanVertices ? 0 : i < fanVertices + 6 ? 3 : i >= sceneVertex ? sceneLightForms[(i - sceneVertex) / 6 | 0] : i >= noteVertex ? soloPathForms[Math.floor((i - noteVertex) / 6) % soloPathForms.length] : i >= mistVertex ? 5 : i >= bundleVertex ? -1 :
+        projectorForms[Math.floor((i - fanVertices - 6) / 6) % projectorForms.length]);
+    }
+    geometry.setAttribute('form', form);
+    geometry.setAttribute('position', pos);
+    geometry.setAttribute('light', light);
+    geometry.setAttribute('profile', profile);
+    geometry.setAttribute('tint', tint);
+    geometry.setAttribute('uv', uv);
+    const clock = {value: 0};
+    const chorus = {value: 0};
+    const impulse = {value: new THREE.Vector2()};
+    const material = new THREE.ShaderMaterial({
+      vertexShader: concertVertex, fragmentShader: concertFragment,
+      uniforms: {opacity, clock, chorus, impulse}, extensions: {derivatives: true}, transparent: true,
+      side: THREE.DoubleSide, depthWrite: false
+    });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = 'hue-more-concert-lights';
+    mesh.renderOrder = -1;
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    parent.add(mesh);
+    return {mesh, pos, light, profile, tint, clock, chorus, impulse, corners,
+      source: new THREE.Vector3(), temp: new THREE.Vector3(), inverse: new THREE.Matrix4(),
+      origin: new THREE.Vector3(), entry: new THREE.Vector3(), exit: new THREE.Vector3(),
+      bounce: new THREE.Vector3(), fanVertices, bundleVertex, mistVertex, noteVertex, sceneVertex,
+      soloPaths: [0, 1].map(row => Array.from({length: soloRowLanes}, (_, lane) => {
+        const height = .30 + lane * .078 + row * .14;
+        const z = .21 - row * .10;
+        const entryY = height + .14 - row * .042;
+        const entry = [-prismHalfWidth + faceSlope * (entryY - .015), entryY, z - .051];
+        const exit = [prismHalfWidth - faceSlope * (height - .015), height, z];
+        // The camera projects fixed points on the two glass faces for each path.
+        const incidence = normalize([1, -.14 - row * .20, .065]);
+        return {outside: move(entry, incidence, -7), entry, exit};
+      })),
+      emitters: prismProjectors.map(() => ({
+        point: new THREE.Vector3(),
+        end: new THREE.Vector2(), rgb: [0, 0, 0],
+        strength: 0, transmitted: false, visibleBeam: 0, phase: 0
+      }))
+    };
+  }
+
+  function writeProjectorQuad(rig, offset, ax, ay, bx, by, z, widthX, widthY, strength, rgb, crest = 0, phase = 0, neck = 1) {
+    for (const [along, across] of rig.corners) {
+      const edge = (across * 2 - 1) * (along ? 1 : neck);
+      rig.temp.set(mix(ax, bx, along) + edge * widthX, mix(ay, by, along) + edge * widthY, z)
+        .applyMatrix4(rig.inverse);
+      rig.pos.setXYZ(offset, rig.temp.x, rig.temp.y, rig.temp.z);
+      rig.tint.setXYZ(offset, rgb[0], rgb[1], rgb[2]);
+      rig.profile.setXY(offset, crest, phase);
+      rig.light.setX(offset++, strength);
+    }
+  }
+
+  function projectPrismPoint(rig, camera, xyz, vector) {
+    vector.fromArray(xyz);
+    rig.prism.localToWorld(vector).project(camera);
+    return vector;
+  }
+
+  function writePath(concert, offset, from, to, depth, aspect, width, power, rgb, crest) {
+    const dx = (to.x - from.x) * aspect;
+    const dy = to.y - from.y;
+    const length = Math.max(.001, Math.hypot(dx, dy));
+    writeProjectorQuad(concert, offset, from.x, from.y, to.x, to.y, depth,
+      -dy / length * width / aspect, dx / length * width, power, rgb, crest);
+  }
+
+  function writeGlint(concert, offset, x, y, aspect, size, power, rgb) {
+    writeProjectorQuad(concert, offset, x - size / aspect, y, x + size / aspect, y,
+      concert.source.z, 0, size * .78, power, rgb);
+  }
+
+  function updateProjectors(rig, camera, state, compact, level, presence, colors, solo, note, intro) {
+    const concert = rig.concert;
+    const aspect = camera.aspect || 1;
+    const front = concert.source.z;
+    const time = state.seconds;
+    const soloPulse = note ? note.attack : 0;
+    const glide = note ? note.travel : 0;
+    const lyricFlash = state.reduced ? 0 : accentAt(faceGlints, time, 0, .10, .32);
+    const primary = projectPrismPoint(rig, camera, rig.primaryEntry, concert.entry);
+    writePath(concert, concert.fanVertices, primary, concert.source, front, aspect, .012,
+      presence * (.18 + state.power * .66 + soloPulse * .15), whiteBeam, solo ? glide : state.pulse);
+
+    const limit = compact ? 4 : prismProjectors.length;
+    const energy = soften((level - .25) / .64);
+    let offset = concert.fanVertices + 6;
+    for (const [index, [height, depth, tilt, delay]] of prismProjectors.entries()) {
+      const emitter = concert.emitters[index];
+      emitter.visibleBeam = 0;
+      emitter.transmitted = false;
+      emitter.strength = 0;
+      const entryCue = index === 1 && time < 44.7 ? accentAt([43.40], time, 0, .30, 1.15) * .30 : 0;
+      const lead = solo && index === solo[0];
+      const select = solo ? (lead ? 1 : index === solo[1] ? Math.max(.10, solo[2]) : .12 + note.lift * .11) : 1;
+      const riffLane = riffProjectors.indexOf(index);
+      const guitar = riffLane < 0 ? 0 : (intro ? intro.level *
+        mix(.55, 1.02, riffLane === 1 ? intro.height : 1 - intro.height) : 0) +
+        (riffLane === 0 ? state.bridge * .57 : state.bridge * soften((time - 101.60) / 2.20) * .43);
+      const levelHere = energy * select + entryCue + guitar + (index === 0 ? lyricFlash * .23 : 0);
+      if (index >= limit || levelHere < .012) {
+        for (let i = 0; i < projectorForms.length * 6; i++) concert.light.setX(offset++, 0);
+        continue;
+      }
+      const beat = concertBeat(time, delay);
+      const movement = riffLane < 0 ? 1 : 1 - Math.max(intro ? intro.blend : 0, state.bridge);
+      const wave = state.reduced ? 0 : movement * (beat.index % 2 ? 1 : -1) * Math.sin(Math.PI * beat.phase);
+      const entryY = height + .043 * wave + state.notes * .018 * movement;
+      const entry = [-prismHalfWidth + faceSlope * entryY, entryY, depth];
+      const direction = normalize([1, tilt + .044 * wave, .08 - depth * .30]);
+      const ray = tracePrism(entry, direction, 1.512);
+      const from = projectPrismPoint(rig, camera, move(entry, direction, -8), concert.origin);
+      const hit = projectPrismPoint(rig, camera, entry, concert.entry);
+      const out = projectPrismPoint(rig, camera, ray.exit, emitter.point);
+      const bounce = projectPrismPoint(rig, camera,
+        ray.outgoing ? ray.exit : prismBounce(ray.exit, ray.inside), concert.bounce);
+
+      const group = index % concertGroups.length;
+      const rgb = colors[group];
+      const pulse = state.reduced ? 0 : solo ? soloPulse : intro ? intro.level : beat.accent;
+      const amount = levelHere * (lyricFlash > 0 ? Math.max(presence, .54 * lyricFlash) : presence) *
+        (.49 + .43 * pulse + (lead ? .30 * note.body : .08 * (note ? note.lift : 0)));
+      const dot = .008 + .0015 * pulse;
+      const internal = amount * (solo ? 1.35 : .85);
+      emitter.transmitted = Boolean(ray.outgoing);
+      emitter.phase = beat.phase;
+      emitter.strength = amount;
+      emitter.rgb = rgb;
+      writePath(concert, offset, from, hit, front, aspect, .009, amount, whiteBeam);
+      writePath(concert, offset + 6, hit, out, front, aspect, .014, internal, whiteBeam, solo ? glide : beat.phase);
+      writePath(concert, offset + 12, out, bounce, front, aspect, .011,
+        ray.outgoing ? 0 : internal * (solo ? .88 : .60), whiteBeam, solo ? glide : beat.phase);
+      writeGlint(concert, offset + 18, hit.x, hit.y, aspect, dot, amount * .86, whiteBeam);
+      writeGlint(concert, offset + 24, out.x, out.y, aspect, dot * 1.15, amount * 1.16, rgb);
+      offset += 36;
+    }
+  }
+
+  function writeMist(concert, slot, x, y, dx, dy, aspect, width, strength, rgb, layer) {
+    const length = Math.max(.001, Math.hypot(dx * aspect, dy));
+    writeProjectorQuad(concert, concert.mistVertex + slot * 6, x, y, x + dx, y + dy,
+      concert.source.z, -dy / length * width / aspect, dx * aspect / length * width, strength, rgb, layer);
+  }
+
+  function writeInletMist(rig, camera, state, aspect, presence, wash) {
+    const concert = rig.concert;
+    const from = concert.origin.fromBufferAttribute(rig.positions, 0)
+      .lerp(concert.temp.fromBufferAttribute(rig.positions, 5), .5);
+    const hit = concert.entry.fromBufferAttribute(rig.positions, 1)
+      .lerp(concert.temp.fromBufferAttribute(rig.positions, 2), .5);
+    rig.prism.localToWorld(from).project(camera);
+    rig.prism.localToWorld(hit).project(camera);
+    const dx = hit.x - from.x;
+    const dy = hit.y - from.y;
+    const reach = Math.min(1, .62 / Math.max(.08, Math.hypot(dx * aspect, dy)));
+    const air = presence * state.power * (.19 + .25 * wash);
+    writeMist(concert, 0, hit.x - dx * reach, hit.y - dy * reach, dx * reach, dy * reach, aspect,
+      .090, air, whiteBeam, 0);
+  }
+
+  function writeConcertBundle(concert, state, aspect, compact, presence) {
+    for (let i = concert.bundleVertex; i < concert.mistVertex; i++) concert.light.setX(i, 0);
+    if (state.reduced) return;
+    // Reuse two dormant bundle slots. A cool penumbra keeps the last white ray
+    // legible on the bright backdrop, even when the spectral fan has closed.
+    if (state.seconds > 214.4) {
+      const {x,y,z} = concert.source;
+      const close = soften((state.seconds - 216.35) / 2.32);
+      const light = soften((state.seconds - 214.4) / 1.23) * (1 - close);
+      const length = (.94 - x) * (1 - close);
+      const slope = -.30 * aspect;
+      const nx = .30 / aspect;
+      writeProjectorQuad(concert, concert.bundleVertex, x, y, x + length, y + slope * length,
+        z, nx * .026, .026, light * .54, [.47,.66,.84], .51, 0, .56);
+      writeProjectorQuad(concert, concert.bundleVertex + 6, x, y, x + length, y + slope * length,
+        z, nx * .008, .008, light * 1.52, whiteBeam, 1, 0, .75);
+      return;
+    }
+    const cue = bundleCues.find(([at, , steps]) => state.seconds >= at && state.seconds < at + steps.length * .1);
+    if (!cue) return;
+    const [at, sourceIndex, steps] = cue;
+    const emitter = concert.emitters[sourceIndex];
+    if (!emitter.transmitted) return;
+    const age = state.seconds - at;
+    const step = Math.min(steps.length - 1, Math.floor(age * 10));
+    const change = soften((age * 10 - step) / .26);
+    const aim = mix(steps[Math.max(0, step - 1)], steps[step], change);
+    const duration = steps.length * .1;
+    // One brightness envelope for the group. The tenth-second changes are in aim.
+    const power = presence * soften(age / .035) * (1 - soften((age - duration + .10) / .10)) *
+      (state.seconds < riffSections[0][1] ? .35 : .69) * (.66 + .34 * soften(emitter.strength / .50));
+    const count = compact ? bundleLanes - 1 : bundleLanes;
+    const {x, y} = emitter.point;
+    for (let i = 0; i < count; i++) {
+      const angle = aim + (compact ? .13 : 0) + (i - (count - 1) * .5) * .022;
+      const dx = Math.cos(angle);
+      const dy = Math.sin(angle);
+      const distance = Math.min((1.08 - x) / dx, (1.12 - y) / dy) * 1.08;
+      writeProjectorQuad(concert, concert.bundleVertex + i * 6, x, y, x + dx * distance,
+        y + dy * distance, concert.source.z, -dy * .010 / aspect, dx * .010, power, at === vocalReturnBeamAt ? concertColors.reentry[1] : bundleTint, .65);
+    }
+  }
+
+  function rowReprise(t) {
+    // Three brief answers to the vocal, with a clear gap between each phrase.
+    return Math.max(soften((t - 185.43) / .27) * (1 - soften((t - 186.78) / .42)),
+      soften((t - 191.46) / .24) * (1 - soften((t - 192.38) / .47)),
+      soften((t - 201.46) / .27) * (1 - soften((t - 202.70) / .59)));
+  }
+
+  function writeSoloRows(rig, camera, state, aspect, compact, presence, fade, reprise) {
+    const concert = rig.concert;
+    for (let i = concert.noteVertex; i < concert.sceneVertex; i++) concert.light.setX(i, 0);
+    if (reprise < .01 && (!state.solo || fade < .01)) return;
+    const {seconds, reduced} = state;
+    const encore = reprise > .009;
+    const solo = state.solo || {aim:0, body:state.body, travel:.5};
+    const weave = reduced || encore ? 0 : soften((seconds - 159.5) / .43) * (1 - soften((seconds - 165.76) / .72));
+    const align = reduced || encore ? 0 : Math.max(accentAt([170.42], seconds, 0, .17, .48),
+      soften((seconds - 173.97) / .34));
+    // Collapse both rows onto the same point on the exit plane, then release.
+    const fold = reduced || encore ? 0 : soften((seconds - 170.19) / .23) *
+      (1 - soften((seconds - 170.55) / .39));
+    const glide = reduced ? 0 : (solo.travel - .5) * .24;
+    if (encore) fade = reprise * .84;
+    const rise = soften((seconds - 159.53) / 2.1);
+    const secondRow = soften((seconds - 166.75) / 1.4) *
+      (1 - soften((seconds - 172.2) / 1.45));
+    const crest = accentAt([170.42], seconds, 0, .14, .82);
+    const farewell = accentAt([174.31], seconds, 0, .12, .67);
+    const peak = Math.max(crest, farewell);
+    const notes = lastHitAt(soloNotes, seconds);
+    const count = compact ? 5 : soloRowLanes;
+    for (let row = 0; row < 2; row++) {
+      const gain = row === 0 ? 1 : encore ? 0 :
+        Math.max(secondRow * .88, crest * .94, farewell * .74) * (1 - .86 * align);
+      if (gain < .012) continue;
+      const beat = concertBeat(seconds, row === 0 ? 0 : .13);
+      const swing = reduced ? 0 : Math.sin(Math.PI * beat.phase) * (beat.index % 2 ? -1 : 1);
+      const sweepAngle = (compact ? .21 : .14) + row * (.30 + peak * .14) +
+        swing * (.14 + rise * .15 + peak * .10) * (row === 0 ? 1 : -1) +
+        peak * .13 + (reduced ? 0 : solo.aim * .14) + glide;
+      const angle = encore ? .10 + .17 * swing + .10 * Math.sin(seconds * 2.4) :
+        mix(sweepAngle, compact ? .19 : .11, Math.max(fold, align));
+      // Measure the beam normal in display space. Each ray keeps its own glass anchor.
+      const dx = Math.cos(angle), dy = Math.sin(angle) * (compact ? 1.24 : 1);
+      const norm = Math.hypot(dx * aspect, dy);
+      const normalX = -dy / (aspect * norm), normalY = dx * aspect / norm;
+      const tint = encore ? (seconds < 190 ? concertColors.gold[0] : soloRowColors[0]) : soloRowColors[row];
+      const firstLane = compact ? 1 : 0;
+      for (let lane = 0; lane < count; lane++) {
+        const order = (beat.index % 2 === row ? lane : count - 1 - lane);
+        const lanePhase = lane * 1.17 + row * 2.2;
+        const depth = Math.cos(lanePhase);
+        const delay = order * (.026 - rise * .011) + row * .074;
+        const noteIndex = delay === 0 ? notes : lastHitAt(soloNotes, seconds - delay);
+        const picked = soloNotes[Math.max(0, noteIndex)];
+        const age = seconds - delay - picked[0] / 100;
+        const pick = noteIndex < 0 || reduced ? 0 : picked[2] / 100 * soften(age / .033) *
+          (1 - soften((age - .059) / .16));
+        const laneStep = reduced ? 1 : soften((seconds - 155 - (count - 1 - lane) * .072) / .13);
+        const alternating = 1 + weave * .55 * Math.cos(beat.phase * Math.PI + (lane + beat.index) * Math.PI);
+        const release = encore || reduced ? 1 : 1 - soften((seconds - 174.69 - lane * .032) / .5);
+        const overlap = Math.abs(lane - (count >> 1)) + row;
+        const strength = (1 - fold * (overlap ? .88 : .06)) * gain * presence * fade * laneStep * alternating * release * (.36 + .69 * pick + .29 * solo.body +
+          (reduced ? .06 : .29 * beat.accent) + peak * .54);
+        const pathIndex = row * soloRowLanes + lane + firstLane;
+        const path = concert.soloPaths[row][lane + firstLane];
+        const outside = projectPrismPoint(rig, camera, path.outside, concert.origin);
+        const hit = projectPrismPoint(rig, camera, path.entry, concert.entry);
+        const exit = projectPrismPoint(rig, camera, path.exit, concert.exit);
+        if (fold > 0) {
+          const center = concert.soloPaths[0][soloRowLanes >> 1];
+          exit.lerp(projectPrismPoint(rig, camera, center.exit, concert.bounce), fold);
+          hit.lerp(projectPrismPoint(rig, camera, center.entry, concert.bounce), fold);
+          outside.lerp(projectPrismPoint(rig, camera, center.outside, concert.bounce), fold);
+        }
+        const offset = concert.noteVertex + pathIndex * soloPathForms.length * 6;
+        // Use the same projected endpoints for the three quads, including behind the glass.
+        writePath(concert, offset, outside, hit, concert.source.z, aspect, .0080, strength * .99, whiteBeam);
+        writePath(concert, offset + 6, hit, exit, concert.source.z, aspect, .0085, strength * 1.08, whiteBeam, .55);
+        const startX = exit.x;
+        const startY = exit.y;
+        const reachX = (1.13 - startX) / Math.max(.05, dx);
+        const reachY = dy > 0 ? (1.10 - startY) / Math.max(.03, dy) :
+          (-.48 - startY) / Math.min(-.03, dy);
+        const length = Math.min(reachX, reachY) * (.36 + .64 * release) * ((compact ? .94 : .80) +
+          .14 * rise + .08 * solo.body + .16 * peak + .074 * depth + .07 * pick);
+        const width = (compact ? .0094 : .012) * (1 + .062 * depth + .074 * pick);
+        // During the solo the fan is gated off. Reuse its two mist quads.
+        if (!encore && lane === (count >> 1) && fade > .6) {
+          const air = soften((fade - .6) / .4) * gain * presence;
+          writeMist(concert, 1 + row, startX + dx * length * .06, startY + dy * length * .06,
+            dx * length * .88, dy * length * .88, aspect, compact ? .11 : .20,
+            air * (.27 + .17 * solo.body + .21 * peak), tint, .45 + row * .5);
+        }
+        const focus = clamp(.57 + .31 * pick + .14 * peak + .08 * depth);
+        writeProjectorQuad(concert, offset + 12,
+          startX, startY, startX + dx * length, startY + dy * length,
+          concert.source.z, normalX * width, normalY * width, strength, tint, focus, lanePhase, .48);
+        const dot = .009 + .002 * pick + .001 * peak;
+        writeGlint(concert, offset + 18, startX, startY, aspect, dot, strength * 1.42, tint);
+      }
+    }
+  }
+
+  function writeSceneLights(rig, camera, state, aspect, portrait, presence) {
+    const concert = rig.concert;
+    const {openingCurtain, bridgeCurtain, seconds, flash, reduced} = state;
+    for (let i = concert.sceneVertex; i < concert.light.count; i++) concert.light.setX(i, 0);
+    const curtain = Math.max(openingCurtain, bridgeCurtain);
+    if (curtain > .01) {
+      const expansion = curtainOpeningAt(seconds);
+      const second = soften((seconds - 27.4) / 2.7);
+      const accent = reduced ? 0 : state.curtainAccent;
+      const start = concert.source;
+      for (let lane = 0; lane < 2; lane++) {
+        const phase = reduced ? 0 : Math.sin(seconds * (lane === 0 ? .52 : .36) + lane * 1.6);
+        const angle = openingCurtain > .01 ? .25 + lane * .33 + phase * .12 :
+          .24 + lane * (.105 + expansion * .43) + phase * .05;
+        const dx = Math.cos(angle), dy = Math.sin(angle);
+        const reach = Math.min((1.16 - start.x) / dx, (1.15 - start.y) / dy);
+        const spread = (portrait ? .13 : .16) * (1 + lane * .24 + accent * .48);
+        const strength = curtain * (reduced ? .56 : 1) * (lane === 0 ? .80 : mix(.26, .76, openingCurtain > .01 ? second : expansion)) *
+          (.85 + .28 * state.pulse + accent * .35);
+        const tint = openingCurtain > .01 ? (lane === 0 ? [.59,.77,.96] : [.81,.68,.90]) :
+          (lane === 0 ? [.61,.77,.92] : [.71,.84,.98]);
+        writeProjectorQuad(concert, concert.sceneVertex + lane * 6,
+          start.x, start.y, start.x + dx * reach * 1.18, start.y + dy * reach * 1.18, start.z,
+          -dy * spread / aspect, dx * spread, strength * presence, tint, lane);
+      }
+    }
+    const bridgeStrike = accentAt(bridgeOpeningHits, seconds, 0, .10, .64) * bridgeCurtain;
+    if (!(flash && flash.gain > .005) && curtain < .01 && bridgeStrike < .01) return;
+    const top = bridgeCurtain > .01 ? .59 : .71;
+    const tilt = bridgeCurtain > .01 ? .14 : -.15;
+    const entry = flash ? flash.path[0] : [-prismHalfWidth + faceSlope * top, top, .13];
+    const source = flash ? flash.source : move(entry, normalize([1, tilt, .05]), -8);
+    const out = projectPrismPoint(rig, camera, entry, concert.entry);
+    const from = projectPrismPoint(rig, camera, source, concert.origin);
+    const strength = flash ? flash.gain * 1.60 :
+      openingCurtain * (.48 + state.curtainAccent * .73) + bridgeStrike * 1.18;
+    writePath(concert, concert.sceneVertex + 12, from, out, concert.source.z, aspect,
+      flash ? .020 : .024, strength, whiteBeam);
+    if (flash) {
+      for (let i = 1; i < flash.path.length; i++) {
+        const start = projectPrismPoint(rig, camera, flash.path[i - 1], concert.entry);
+        const end = projectPrismPoint(rig, camera, flash.path[i], concert.exit);
+        const gain = reflectionStrength(flash, i - 1);
+        const travel = reduced ? .5 : soften((flash.age - (i - 1) * flash.delay) / .10);
+        writePath(concert, concert.sceneVertex + (i + 2) * 6, start, end, concert.source.z,
+          aspect, .017 - (i - 1) * .002, gain * 1.76, whiteBeam, travel);
+      }
+    }
+  }
+
+  function updateConcert(r, camera, state, portrait, lowPower) {
+    const concert = r.concert;
+    const time = state.seconds;
+    let cueIndex = concertScore.length - 1;
+    while (concertScore[cueIndex][0] > time && cueIndex > 0) cueIndex--;
+    const [at, look, color, energy, turn, duration] = concertScore[cueIndex];
+    const [, priorLook, priorColor, priorEnergy, priorTurn] = concertScore[Math.max(0, cueIndex - 1)];
+    const shape = soften((time - at) / duration);
+    const colorChange = soften((time - at - .07) / (duration * 1.24));
+    const level = mix(priorEnergy, energy, shape);
+    const motion = state.reduced ? 0 : 1;
+    const {riff, voice} = state;
+    const presence = (1 - soften((time - 216.2) / 2.7)) * mix(.68, 1, r.blend) * (state.reduced ? .40 : 1) * (1 - state.eclipse * .54);
+    const soloFade = state.solo ? soften((time - soloRowsStart) / .52) *
+      (1 - soften((time - 174.65) / .90)) : 0;
+    const soloRelease = soften((time - 174.58) / .70) * (1 - soften((time - 175.90) / .48));
+    const soloMask = Math.max(soloFade, soloRelease);
+    const steady = Math.max(riff ? riff.blend : 0, state.bridge);
+    const inhale = motion * soften((time - 113.68) / .64) * (1 - soften((time - 117.1) / 1.98));
+    const backing = (1 - steady) * (1 - (voice ? voice.blend * .97 : 0)) * (1 - soloMask) *
+      (1 - state.quiet * .92);
+    concert.clock.value = state.reduced ? 0 : time;
+    const downbeat = HUE_MORE_BASS_EVENTS[lastHitAt(HUE_MORE_BASS_EVENTS, time)];
+    const age = downbeat ? time - downbeat[0] / 100 : 1;
+    concert.impulse.value.set(age, downbeat && age < .46 && !state.reduced ?
+      soften((downbeat[1] - 43) / 44) * (1 - state.quiet) : 0);
+    concert.chorus.value = motion * soften((level - .30) / .64);
+    const aspect = camera.aspect || 1;
+    concert.inverse.copy(r.prism.matrixWorld).invert()
+      .multiply(camera.matrixWorld).multiply(camera.projectionMatrixInverse);
+    // The white core owns the main aperture. Side fans use their own traced exits.
+    concert.source.copy(r.launch);
+    r.prism.localToWorld(concert.source).project(camera);
+    const {z} = concert.source;
+    const compact = lowPower || portrait;
+    const colors = concertColors[color].map((rgb, group) =>
+      rgb.map((value, i) => mix(concertColors[priorColor][group][i], value, colorChange)));
+    let soloIndex = time < soloEnd ? soloPassages.length - 1 : -1;
+    while (soloIndex >= 0 && time < soloPassages[soloIndex][0]) soloIndex--;
+    const solo = soloIndex >= 0 ? soloPassages[soloIndex] : null;
+    const priorSolo = soloIndex > 0 ? soloPassages[soloIndex - 1] : null;
+    const soloBlend = solo ? [solo[1], priorSolo ? priorSolo[1] : -1, 1 - soften((time - solo[0]) / .35)] : null;
+    const note = state.solo;
+    const firstMist = soften((time - 169.92) / .62) * (1 - soften((time - 171.08) / 1.24));
+    const finalMist = soften((time - 173.94) / .45) * (1 - soften((time - 174.66) / .98));
+    const studioMist = studioMistAt(time);
+    const relief = Math.max(studioMist * .68, note ? Math.max(firstMist, finalMist * .93) : 0);
+    const intro = riff;
+    for (let offset = concert.mistVertex; offset < concert.noteVertex; offset++) concert.light.setX(offset, 0);
+    writeInletMist(r, camera, state, aspect, presence, relief);
+    const projectorLevel = level * (1 - steady) * (voice ? 1 - voice.blend * .97 : 1) *
+      (1 - soloFade * .96) * (1 - state.quiet * .86);
+    updateProjectors(r, camera, state, compact, projectorLevel, presence, colors, soloBlend, note, intro);
+    writeConcertBundle(concert, state, aspect, compact, presence * backing);
+    const reprise = state.reduced ? 0 : rowReprise(time);
+    writeSoloRows(r, camera, state, aspect, compact, presence, soloFade, reprise);
+    writeSceneLights(r, camera, state, aspect, portrait, presence);
+    const transmitted = transmittingProjectors[compact ? 0 : 1];
+    let offset = 0;
+    let visible = 0;
+
+    for (const [group, [lanes, phoneLanes, beatDelay]] of concertGroups.entries()) {
+      const limit = lowPower || portrait ? phoneLanes : lanes;
+      const [centers, spreads, outputs] = concertLooks[look];
+      const [oldCenters, oldSpreads, oldOutputs] = concertLooks[priorLook];
+      const center = mix(oldCenters[group], centers[group], shape);
+      const spread = mix(oldSpreads[group], spreads[group], shape);
+      const output = mix(oldOutputs[group], outputs[group], shape);
+      const beat = concertBeat(time, beatDelay);
+      const side = group === 1 ? -1 : 1;
+      const direction = side * mix(priorTurn, turn, shape);
+      const sweeping = beat.index % 2 ? -1 : 1;
+      const swing = (soften(beat.phase / .66) * 2 - 1) * sweeping;
+      const drift = Math.sin(time * 1.47 + group * 1.8) * .09 + state.notes * .12;
+      const lastChorus = soften((time - 183.7) / .62) * (1 - soften((time - 203) / 3));
+      const stageCoverage = (1 + .12 * lastChorus) * mix(.56, 1.26, soften((level - .18) / .53)) * (note ? mix(.76, 1.28, note.lift) : 1);
+      const pulse = beat.accent * mix(.18, 1, motion);
+      const shine = motion * (.09 * state.echo + .06 * state.white) * output;
+      const accent = (1 - .46 * reprise) * (output * (.35 + .65 * level) + .16 * level * pulse + shine) * presence * backing *
+        (note ? (.81 + .27 * note.lift + .34 * note.attack) : 1);
+      const rgb = colors[group];
+      for (let ray = 0; ray < lanes; ray++) {
+        const part = ray / (limit - 1) * 2 - 1;
+        const activeSolo = soloBlend && concert.emitters[soloBlend[0]].transmitted ? soloBlend[0] : 1;
+        const riffRay = intro && group === 0 && ray < 2;
+        const bridgeReply = state.bridge * soften((time - 101.60) / 2.20);
+        const bridgeRay = state.bridge > .01 && group === 0 && (ray === 0 || (ray === 1 && bridgeReply > .12));
+        const inward = group === 0 && ray < 2 ? inhale : 0;
+        const fixedRay = riffRay || bridgeRay;
+        const coverage = inward > 0 ? mix(stageCoverage * .59, .28, inward) : riffRay ? .44 + intro.lanes[ray].hit * (intro.phrase === "echo" ? .58 : .40) + intro.level * .12 :
+          bridgeRay ? .66 : stageCoverage * (1 - .41 * state.eclipse);
+        const sourceIndex = fixedRay ? riffProjectors[ray] :
+          soloBlend ? activeSolo : transmitted[(group + ray % 2) % transmitted.length];
+        const emitter = concert.emitters[sourceIndex];
+        const srcX = emitter.point.x;
+        const srcY = emitter.point.y;
+        const travel = .5 + .5 * swing * side;
+        const chase = 1 - soften(Math.abs(ray / (limit - 1) - travel) / .33);
+        const focus = clamp(mix(.44, chase, motion) * (.35 + .65 * level) + pulse * .28);
+        const feed = emitter.transmitted ? soften(emitter.strength / .29) : 0;
+        const noteGain = riffRay ? intro.blend * (intro.lanes[ray].base + intro.lanes[ray].hit * 1.26 + intro.level * .22) : 0;
+        const bridgeGain = bridgeRay ? (ray === 0 ? state.bridge * (.40 + .13 * pulse) : bridgeReply * .34) : 0;
+        const strength = (fixedRay ? Math.max(noteGain, bridgeGain) * presence :
+          accent * (.43 + .59 * focus) * (ray % 3 === 1 ? .81 : 1) *
+          (1 - .20 * Math.abs(part)) * (1 + .40 * pulse) + inward * .44 * presence) * feed;
+        const withinLook = fixedRay || inward > .01 ||
+          !(level < .48 && ray % 2 === 1) && !(level < .30 && ray % 3 !== 0) &&
+          !(soloBlend && ray > (look === 'lift' ? 4 : 2));
+        if (ray >= limit || strength < .022 || !withinLook) {
+          for (let j = 0; j < 6; j++) concert.light.setX(offset++, 0);
+          continue;
+        }
+        // Some beams stay in place while their neighbors sweep through the cue.
+        const held = ray % 4 === 2;
+        const stagger = held ? .23 : ray % 4 === 1 ? .83 : 1;
+        const sweep = motion * (1 + .18 * lastChorus) * direction * stagger * (.09 + .30 * level) * swing;
+        const spreadPulse = 1 + .18 * lastChorus + motion * pulse * (group === 0 ? .30 : -.23);
+        const angle = fixedRay ? (riffRay ? intro.lanes[ray].angle : bridgeAngle + ray * .22) + (portrait ? .13 : 0) :
+          center + (portrait ? .16 : 0) + part * spread * spreadPulse +
+          sweep + motion * (drift + .075 * Math.sin(time * 4.3 + ray * 1.7) * level +
+            (note ? note.aim * (.11 + .30 * note.lift) : 0));
+        // Soft limiting keeps the uppermost rays from stacking at one angle.
+        const reachAngle = angle < 0 ? angle / (1 - angle * .57) : angle / (1 + angle * .13);
+        const dx = Math.cos(reachAngle);
+        const dy = Math.sin(reachAngle);
+        const sideWall = (1.07 - srcX) / Math.max(.035, dx);
+        const verticalWall = dy > 0 ? (1.10 - srcY) / Math.max(.04, dy) :
+          ((portrait ? -.26 : -.56) - srcY) / Math.min(-.04, dy);
+        const wall = Math.min(sideWall, verticalWall);
+        const distance = Math.max(.01, wall * coverage * (.90 + .15 * focus + .045 * pulse));
+        const endX = srcX + dx * distance;
+        const endY = srcY + dy * distance;
+        if ((group === 0 && ray === 0) || (!compact && ray === 0 && group > 0)) {
+          const tail = group > 0;
+          const mistLength = distance * (tail ? .57 : .52);
+          const begin = distance * (tail ? .37 : .14);
+          const depthCue = tail ? Math.max(studioMist * .71, finalMist * .83 + firstMist * .46) : relief;
+          const fogStrength = Math.min(.91, Math.sqrt(strength) * (.43 + depthCue * .93));
+          writeMist(concert, 1 + group, srcX + dx * begin, srcY + dy * begin, dx * mistLength,
+            dy * mistLength, aspect, tail ? .105 : .12, fogStrength, rgb, tail ? 1 : .45);
+        }
+        const farMist = Math.max(finalMist, studioMist * .65);
+        if (!compact && ray === 1 && group < 2 && farMist > .02) {
+          const begin = distance * .31;
+          writeMist(concert, 4 + group, srcX + dx * begin, srcY + dy * begin, dx * distance * .61,
+            dy * distance * .61, aspect, .14, Math.min(.65, Math.sqrt(strength) * farMist * .73), rgb, 1);
+        }
+        const thickness = (group === 2 ? .012 : ray % 3 === 0 ? .023 : .017) *
+          (1 + focus * .21) * (portrait ? 1.10 : 1);
+        const nx = -dy / aspect;
+        const ny = dx;
+        const wash = ray % 4 === 3 ? .22 : .03 * (ray % 3);
+        const tint = riffRay ? intro.lanes[ray].tint : rgb;
+        const tintR = mix(tint[0], .77, wash);
+        const tintG = mix(tint[1], .87, wash);
+        const tintB = mix(tint[2], .99, wash);
+        if (strength > emitter.visibleBeam) {
+          emitter.end.set(endX, endY);
+          emitter.visibleBeam = strength;
+        }
+        for (const [along, edgeSide] of concert.corners) {
+          const edge = (edgeSide * 2 - 1) * thickness * (along ? .77 : .30);
+          concert.temp.set(mix(srcX, endX, along) + nx * edge, mix(srcY, endY, along) + ny * edge, z)
+            .applyMatrix4(concert.inverse);
+          concert.pos.setXYZ(offset, concert.temp.x, concert.temp.y, concert.temp.z);
+          concert.profile.setXY(offset, focus, 1.4 * group + ray * 2.27);
+          concert.tint.setXYZ(offset, tintR, tintG, tintB);
+          concert.light.setX(offset++, strength);
+        }
+        visible++;
+      }
+    }
+    for (const [i, emitter] of concert.emitters.entries()) {
+      const sparkOffset = concert.fanVertices + 6 + (i * projectorForms.length + 5) * 6;
+      const phase = emitter.phase;
+      const travel = mix(.58 * soften(phase), .78 * (1 - soften(phase)), inhale);
+      const spark = state.reduced || note || emitter.visibleBeam === 0 ? 0 : emitter.visibleBeam *
+        soften(phase / .20) * (1 - soften((phase - .53) / .40));
+      writeGlint(concert, sparkOffset, mix(emitter.point.x, emitter.end.x, travel),
+        mix(emitter.point.y, emitter.end.y, travel), aspect, .010, spark, emitter.rgb);
+    }
+    concert.mesh.visible = (time > 214.4 && time < 218.7) || visible > 0 || state.power > .003 ||
+      concert.emitters.some(emitter => emitter.strength > .01);
+    concert.pos.needsUpdate = true;
+    concert.light.needsUpdate = true;
+    concert.profile.needsUpdate = true;
+    concert.tint.needsUpdate = true;
+  }
 
   function makePrismRig(THREE, scene, canvas) {
     const root = new THREE.Group();
@@ -1067,15 +2385,15 @@ const HUE_MORE_BANDS = [
     const power = {value: 0};
     const strike = {value: 0};
     const edgeLight = {value: 0};
-    const echo = {value: 0};
-    const whiteEcho = {value: 0};
     const cloudLight = {value: .5};
     const glintSweep = {value: .45};
+    const facetFlash = {value: 0};
+    const facetPath = {value: new THREE.Vector2(.44, .5)};
     const solid = new THREE.Mesh(shapeGeometry, new THREE.ShaderMaterial({
       vertexShader: glassVertex, fragmentShader: glassFragment, transparent: true,
       uniforms: {studio: {value: texture}, eye: {value: new THREE.Vector3()}, pixel: {value: new THREE.Vector2()},
         entry: {value: new THREE.Vector3()}, exitPoint: {value: new THREE.Vector3()}, opacity, energy: power,
-        strike: edgeLight, cloudLight, glintSweep}
+        strike: edgeLight, cloudLight, glintSweep, facetFlash, facetPath}
     }));
     solid.name = 'hue-more-prism-glass';
     solid.renderOrder = -3;
@@ -1092,44 +2410,46 @@ const HUE_MORE_BANDS = [
     prism.add(shadow);
 
     const colors = spectrum.map(([, rgb]) => new THREE.Vector3(...rgb.split(',').map(value => Number(value) / 255)));
-    const echoTints = [
-      new THREE.Vector3(.88, .64, .59), new THREE.Vector3(.61, .76, .86), new THREE.Vector3(.57, .46, .79)
-    ];
-    const count = (spectrum.length + 3) * 6;
-    const positions = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
-    positions.setUsage(THREE.DynamicDrawUsage);
+    const count = spectrum.length * 6;
+    const positions = new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage);
     const uv = new THREE.BufferAttribute(new Float32Array(count * 2), 2);
     const beamColors = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
-    const beamKinds = new THREE.BufferAttribute(new Float32Array(count), 1);
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', positions);
     geometry.setAttribute('uv', uv);
     geometry.setAttribute('lightColor', beamColors);
-    geometry.setAttribute('lightKind', beamKinds);
     for (let i = 0; i < count; i++) {
       const strip = Math.floor(i / 6);
       const corner = i % 6;
       const opposite = corner === 2 || corner >= 4 ? 1 : 0;
-      const isSpectrum = strip > 0 && strip < colors.length;
-      const echoTint = strip - colors.length + opposite;
-      const isEcho = strip >= colors.length && strip < colors.length + 2;
-      const color = isSpectrum ? colors[strip - 1 + opposite] : isEcho ? echoTints[echoTint] : null;
-      const across = isSpectrum ? (strip - 1 + opposite) / (colors.length - 1) : isEcho ? echoTint / 2 : opposite;
+      const color = strip > 0 ? colors[strip - 1 + opposite] : null;
+      const across = color ? (strip - 1 + opposite) / (colors.length - 1) : opposite;
       uv.setXY(i, corner === 1 || corner === 2 || corner === 4 ? 1 : 0, across);
       beamColors.setXYZ(i, color ? color.x : 1, color ? color.y : 1, color ? color.z : 1);
-      beamKinds.setX(i, isEcho ? 1 : strip > colors.length ? 2 : 0);
     }
     const beam = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
       vertexShader: beamVertex, fragmentShader: beamFragment, transparent: true,
       extensions: {derivatives: true},
-      side: THREE.DoubleSide, depthWrite: false, uniforms: {opacity, power, strike, echo, whiteEcho, cloudLight}
+      side: THREE.DoubleSide, depthWrite: false, uniforms: {opacity, power, strike, cloudLight, resolve: {value: 0}}
     }));
     beam.name = 'hue-more-prism-beams';
     beam.frustumCulled = false;
     beam.renderOrder = -4;
+    geometry.setDrawRange(0, 6);
     prism.add(beam);
-    return {root, stage, prism, solid, texture, positions, opacity, power, strike, edgeLight, echo, whiteEcho, cloudLight, glintSweep,
+    // Keep the incident beam behind the glass and composite the emitted rays over its exit face.
+    const outgoingGeometry = new THREE.BufferGeometry();
+    for (const name of Object.keys(geometry.attributes)) outgoingGeometry.setAttribute(name, geometry.attributes[name]);
+    outgoingGeometry.setDrawRange(6, count - 6);
+    const outgoing = new THREE.Mesh(outgoingGeometry, beam.material);
+    outgoing.name = 'hue-more-prism-emission';
+    outgoing.frustumCulled = false;
+    outgoing.renderOrder = -2;
+    prism.add(outgoing);
+    const concert = makeConcertRig(THREE, prism, opacity);
+    return {concert, root, stage, prism, solid, texture, resolve: beam.material.uniforms.resolve, positions, opacity, power, strike, edgeLight, cloudLight, glintSweep, facetFlash, facetPath,
       localEye: new THREE.Vector3(), sourceUv: new THREE.Vector3(), entryUv: new THREE.Vector3(),
+      primaryEntry: [0, 0, 0], launch: new THREE.Vector3(), viewerDirection: new THREE.Vector3(),
       hasLightPath: false, blend: 0, lastFrame: -Infinity};
   }
 
@@ -1158,6 +2478,7 @@ const HUE_MORE_BANDS = [
       if (prismRig) {
         prismRig.root.visible = false;
         prismRig.lastFrame = -Infinity;
+        document.body.classList.remove('hue-more-instrumental','hue-more-prelude');
       }
       return;
     }
@@ -1180,49 +2501,82 @@ const HUE_MORE_BANDS = [
     r.root.position.set(centerX * halfW, centerY * halfH, -depth).applyQuaternion(camera.quaternion).add(camera.position);
     r.root.quaternion.copy(camera.quaternion);
     r.root.scale.setScalar(scale);
-    r.stage.rotation.x = portrait ? .44 : .36;
 
     // The stage placement follows the camera. All light positions share the prism's local frame.
+    let frameState;
     if (now - r.lastFrame >= (mobile ? 40 : 24)) {
       const state = readCue(time, prefersReduced.matches);
-      const {entry, pitch, azimuth, incoming} = opticsAt(state, portrait);
+      frameState = state;
+      const stageMotion = prismStageMotion(state, portrait);
+      r.stage.position.set(stageMotion.x, stageMotion.y, 0);
+      r.stage.rotation.set(stageMotion.pitch, stageMotion.yaw, stageMotion.roll);
+      const {entry, pitch, azimuth} = opticsAt(state, portrait);
+      r.primaryEntry = entry;
+      document.body.classList.toggle('hue-more-prelude', pure === 1 && state.seconds < 42.14);
+      document.body.classList.toggle('hue-more-instrumental', pure === 1 && state.seconds >= soloStart && state.seconds < soloEnd);
       r.prism.rotation.y = (portrait ? -.32 : -.24)
-        + (state.reduced ? 0 : Math.sin(state.seconds * .43) * .068 + state.notes * .043);
+        + (state.reduced ? 0 : (Math.sin(state.seconds * .43) * .068 + state.notes * .043) *
+          (1 - Math.max(state.riff ? state.riff.blend : 0, state.bridge)));
       r.solid.material.uniforms.entry.value.fromArray(entry);
       const spreadPulse = Math.pow(beatAt(Math.max(0, state.seconds - .062), state.reduced), .84);
+      const incoming = spectrumDirection(pitch, azimuth, state.spread, spreadPulse);
       const rays = spectrumRays(entry, pitch, azimuth, state.spread, spreadPulse, state.body * (.58 + .42 * state.illumination));
-      r.solid.material.uniforms.exitPoint.value.fromArray(rays[spectrum.length >> 1].exit);
+      const exit = r.solid.material.uniforms.exitPoint.value.fromArray(rays[spectrum.length >> 1].exit);
+      r.root.updateMatrixWorld(true);
+      r.viewerDirection.copy(camera.position);
+      r.prism.worldToLocal(r.viewerDirection);
+      r.viewerDirection.sub(exit).normalize();
+      const launch = r.launch.copy(exit).addScaledVector(r.viewerDirection, .78).toArray();
       placeBeam(r.positions, 0, move(entry, incoming, -9), entry, .013, .014);
+      const headTurn = rainbowChorusAngle(state.seconds, state.reduced);
+      const gather = soften((state.seconds - 214.87) / 2.12);
+      const axis = rays[rays.length >> 1].end;
+      const turnCos = Math.cos(headTurn);
+      const turnSin = Math.sin(headTurn);
+      const aim = point => {
+        if (!point) return null;
+        const dx = (mix(point[0], axis ? axis[0] : point[0], gather) - exit.x) * (1 - .84 * gather);
+        const dy = (mix(point[1], axis ? axis[1] : point[1], gather) - exit.y) * (1 - .84 * gather);
+        return {exit: launch, end: [exit.x + dx * turnCos - dy * turnSin,
+          Math.max(.032, exit.y + dx * turnSin + dy * turnCos), point[2]]};
+      };
+      const aimed = rays.map(ray => aim(ray.end));
       const empty = {exit: entry, end: entry};
-      for (let i = 1; i < rays.length; i++) {
-        const a = rays[i - 1];
-        const b = rays[i];
-        if (a.end && b.end) placeSpectralBand(r.positions, i, a, b);
+      for (let i = 1; i < aimed.length; i++) {
+        const a = aimed[i - 1];
+        const b = aimed[i];
+        if (a && b) placeSpectralBand(r.positions, i, a, b);
         else placeSpectralBand(r.positions, i, empty, empty);
       }
-      if (state.echo > .002 || state.white > .002) {
-        const reflected = reflectedLights(state, portrait);
-        const echoRays = [-1, 0, 1].map(band => ({
-          exit: reflected.colorStart.map((v, axis) => axis === 1 ? v + band * .008 : v),
-          end: reflected.colorEnd.map((v, axis) => axis === 1 ? v + band * (.058 + .03 * state.echo) : v)
-        }));
-        placeSpectralBand(r.positions, spectrum.length, echoRays[0], echoRays[1]);
-        placeSpectralBand(r.positions, spectrum.length + 1, echoRays[1], echoRays[2]);
-        placeBeam(r.positions, spectrum.length + 2, reflected.whiteStart, reflected.whiteEnd, .021, .024);
-      }
       r.positions.needsUpdate = true;
-      r.power.value = state.power;
+      const settle = soften((state.seconds - 215.35) / 2.44);
+      r.resolve.value = settle;
+      r.power.value = Math.max(state.power, .61 * soften((state.seconds - 213.58) / 1.18) * (1 - settle));
       r.strike.value = state.pulse;
       r.edgeLight.value = state.edge;
-      r.echo.value = state.echo;
-      r.whiteEcho.value = state.white;
       r.cloudLight.value = state.illumination;
       r.glintSweep.value = state.reduced ? .45 : .5 + .43 * Math.sin(state.seconds * .43 + .62);
+      const edgeCue = facetGlintTimes.find(at => state.seconds >= at && state.seconds < at + .38);
+      const edgeAge = edgeCue === undefined ? 0 : state.seconds - edgeCue;
+      const pulse = soften(edgeAge / .075) * (1 - soften((edgeAge - .075) / .305));
+      const flash = state.flash;
+      r.facetFlash.value = state.reduced ? 0 : flash ? flash.gain : pulse;
+      const travel = flash ? flash.progress : edgeAge / .38;
+      if (!state.reduced && state.seconds > 216.18) {
+        const finalTrace = clamp((state.seconds - 216.18) / 3.12);
+        r.glintSweep.value = mix(r.glintSweep.value, 1 - finalTrace, soften(finalTrace * 6) * (1 - soften((state.seconds - 219.3) / 1.8)));
+        r.facetFlash.value = 1.12 * Math.sin(finalTrace * Math.PI);
+        r.facetPath.value.set(1 - finalTrace, 1);
+      } else {
+        const side = flash ? flash.side : .5;
+        r.facetPath.value.set(soften(side === 0 ? 1 - travel : travel), side);
+      }
       r.lastFrame = now;
     }
     r.opacity.value = opacity;
     r.solid.material.uniforms.pixel.value.set(1 / Math.max(1, canvas.width), 1 / Math.max(1, canvas.height));
     r.root.updateMatrixWorld(true);
+    if (frameState) updateConcert(r, camera, frameState, portrait, mobile);
     r.sourceUv.fromBufferAttribute(r.positions, 0).lerp(r.localEye.fromBufferAttribute(r.positions, 5), .5);
     r.entryUv.fromBufferAttribute(r.positions, 1).lerp(r.localEye.fromBufferAttribute(r.positions, 2), .5);
     r.prism.localToWorld(r.sourceUv).project(camera);

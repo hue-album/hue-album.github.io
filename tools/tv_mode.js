@@ -14,22 +14,105 @@
     '.spotify-progress-track:hover #playerProgressFill::after{transform:scale(1.35);opacity:1;}',
     '.ig-lyric-line{transition:opacity .42s cubic-bezier(.22,1,.36,1),transform .42s cubic-bezier(.22,1,.36,1),color .35s ease !important;opacity:0.42;}',
     '.ig-lyric-line.active{opacity:1 !important;text-shadow:0 1px 14px rgba(15,23,42,0.07);}',
+    'body.hue-prism-only.hue-more-prelude #playerLyricsScroll .ig-lyric-line{opacity:0 !important;}',
+    'body.hue-prism-only.hue-more-instrumental #playerLyricsScroll .ig-lyric-line{opacity:.17 !important;}body.hue-prism-only.hue-more-instrumental #playerLyricsScroll .ig-lyric-line.active{opacity:.34 !important;}',
     '#huePrismTrackWatermark{position:fixed;left:32px;bottom:32px;z-index:85;pointer-events:none;opacity:0;transform:translateY(8px);transition:opacity .55s cubic-bezier(.22,1,.36,1),transform .55s cubic-bezier(.22,1,.36,1);font-family:sans-serif;display:inline-flex;align-items:center;padding:8px 16px 8px 13px;border-radius:9999px;background:rgba(255,255,255,0.78);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);border:1px solid rgba(15,23,42,0.08);box-shadow:0 8px 24px -6px rgba(15,23,42,0.12),inset 0 1px 0 rgba(255,255,255,0.85);color:#0f172a;font-size:12.5px;font-weight:500;letter-spacing:0.12em;white-space:nowrap;}',
     '#huePrismTrackWatermark .hue-wm-dot{width:6px;height:6px;border-radius:50%;margin-right:9px;background:var(--hue-track-accent,#e40012);box-shadow:0 0 8px var(--hue-track-accent,#e40012);flex-shrink:0;transition:background-color .45s ease,box-shadow .45s ease;}',
     '#huePrismTrackWatermark.is-visible{opacity:1;transform:translateY(0);}',
     '@media (max-width:767px){#huePrismTrackWatermark{display:none !important;}}',
     'body.is-smart-tv #huePrismTrackWatermark{left:44px;bottom:146px;font-size:17px;padding:10px 22px 10px 18px;}'
   ].join('');
+  wmStyle.textContent += `
+    #albumTrackHeader #playerTrackTitleZh {letter-spacing:.01em}
+    #albumTrackHeader #playerTrackTitleEn {
+      color:#64748b;font-size:12px;letter-spacing:.09em;line-height:1.35;
+    }
+    #btnPlayerToggleTracks>div {min-width:0}
+    #albumTrackHeader #btnPlayerToggleTracks {max-width:100%}
+    #albumTrackHeader #playerTrackTitleEn {overflow-wrap:anywhere}
+    html body #btnHueFullscreen {
+      border-color:transparent;background:transparent;box-shadow:none;color:#475569;
+      -webkit-backdrop-filter:none;backdrop-filter:none;transform:none;
+    }
+    #btnHueFullscreen svg {width:18px;height:18px;stroke-width:1.5}
+    html body #btnHueFullscreen:active,html body #btnHueFullscreen:focus-visible {
+      background:rgba(255,255,255,.79);box-shadow:0 2px 12px rgba(15,23,42,.09);
+      -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#0f172a;
+    }
+    @media(hover:hover) {
+      html body #btnHueFullscreen:hover {
+        background:rgba(255,255,255,.79);box-shadow:0 2px 12px rgba(15,23,42,.09);
+        -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#0f172a;
+      }
+    }
+    body #btnTopShelfToggle {
+      border-color:rgba(15,23,42,.065);box-shadow:0 2px 8px rgba(15,23,42,.055);
+    }
+    #btnTopShelfToggle .shelf-dot {
+      box-shadow:inset 0 1px 1px rgba(255,255,255,.38),0 0 4px rgba(15,23,42,.05);
+    }
+    @media(min-width:768px) {
+      body.music-mode:not(.hue-prism-only):not(.is-smart-tv) #musicModeLyricsFloat::before {
+        content:"";pointer-events:none;position:absolute;z-index:0;
+        top:50%;left:-22%;width:135%;height:clamp(210px,43vh,410px);transform:translateY(-50%);
+        background:radial-gradient(ellipse closest-side at 50% 50%,rgba(255,255,255,.88),rgba(255,255,255,.70) 38%,rgba(255,255,255,.24) 71%,rgba(255,255,255,0));
+      }
+    }
+    body #mobileViewSwitcher {
+      box-shadow:inset 0 0 0 1px rgba(15,23,42,.065),0 3px 11px -4px rgba(15,23,42,.12);
+    }
+    #mobileViewSwitcher::before {
+      content:"";position:absolute;pointer-events:none;border-radius:50%;
+      width:calc(44px - 2 * var(--hue-shelf-button-inset));height:calc(44px - 2 * var(--hue-shelf-button-inset));
+      top:50%;left:calc(3px + var(--hue-shelf-button-inset));
+      background:linear-gradient(#1e293b,#0f172a);box-shadow:0 3px 8px rgba(15,23,42,.16);
+      transform:translate(0,-50%);transition:transform .22s cubic-bezier(.22,1,.36,1);
+    }
+    #mobileViewSwitcher[data-selected=pet]::before {transform:translate(46px,-50%)}
+    #mobileViewSwitcher[data-selected=prism]::before {transform:translate(92px,-50%)}
+    #mobileViewSwitcher .mobile-view-btn::before {display:none}
+    #mobileViewSwitcher .mobile-view-btn {transition:color .16s ease}
+    #btnHueFullscreen,#btnPlayerToggleTracks,#mobileViewSwitcher button svg,
+    #musicModeBottomBar .hue-progress-button svg,#musicModeBottomBar .hue-transport button:not(#btnPlayerPlayPause) svg,
+    #btnTopShelfToggle .shelf-dot {
+      transition:transform .28s cubic-bezier(.22,1.45,.4,1),background-color .18s,color .18s,box-shadow .18s;
+    }
+    html body #btnHueFullscreen:active,#btnPlayerToggleTracks:active,#mobileViewSwitcher button:active svg,
+    #musicModeBottomBar .hue-progress-button:active svg,#musicModeBottomBar .hue-transport button:not(#btnPlayerPlayPause):active svg,
+    #btnTopShelfToggle:active .shelf-dot {transform:scale(.92);transition-duration:.09s}
+    #btnPlayerToggleTracks {transform-origin:left center}
+    @media(prefers-reduced-motion:reduce) {
+      #mobileViewSwitcher::before,#mobileViewSwitcher .mobile-view-btn,#mobileViewSwitcher button svg,
+      #btnHueFullscreen,#btnPlayerToggleTracks,#musicModeBottomBar .hue-progress-button svg,
+      #musicModeBottomBar .hue-transport button svg,#btnTopShelfToggle .shelf-dot {transition:none!important}
+      #btnHueFullscreen:active,#btnPlayerToggleTracks:active,#mobileViewSwitcher button:active svg,
+      #musicModeBottomBar button:active svg,#btnTopShelfToggle:active .shelf-dot {transform:none!important}
+    }
+  `;
   document.head.appendChild(wmStyle);
 
   var progressSlider = document.getElementById('playerProgressSlider');
   if (progressSlider && window.PointerEvent) {
     var seekPointer = null;
+    var seekTip = document.createElement('span');
+    seekTip.className = 'hue-seek-time';
+    seekTip.setAttribute('aria-hidden', 'true');
+    seekTip.hidden = true;
+    progressSlider.parentElement.appendChild(seekTip);
 
     function seekAtPointer(event) {
       var rail = progressSlider.parentElement.getBoundingClientRect();
       if (!rail.width) return;
       var ratio = Math.max(0, Math.min(1, (event.clientX - rail.left) / rail.width));
+      if (seekPointer !== null) {
+        var duration = (window.audioPlayer && window.audioPlayer.duration) || (window.__hueCurrentTrack && window.__hueCurrentTrack.duration);
+        if (isFinite(duration) && duration > 0) {
+          var seconds = Math.floor(duration * ratio);
+          seekTip.textContent = Math.floor(seconds / 60) + ':' + ('0' + seconds % 60).slice(-2);
+          seekTip.style.left = Math.max(27, Math.min(rail.width - 27, rail.width * ratio)) + 'px';
+          seekTip.hidden = false;
+        }
+      }
       var value = String(Math.round(ratio * Number(progressSlider.max)));
       if (progressSlider.value === value) return;
       progressSlider.value = value;
@@ -40,6 +123,7 @@
       if (event.button !== 0 || seekPointer !== null) return;
       event.preventDefault();
       seekPointer = event.pointerId;
+      progressSlider.parentElement.classList.add('is-seeking');
       progressSlider.focus({ preventScroll: true });
       progressSlider.setPointerCapture(event.pointerId);
       seekAtPointer(event);
@@ -49,11 +133,14 @@
     });
     progressSlider.addEventListener('pointerup', function (event) {
       if (event.pointerId !== seekPointer) return;
-      seekPointer = null;
+      clearSeekPointer(event);
       seekAtPointer(event);
     });
     function clearSeekPointer(event) {
-      if (event.pointerId === seekPointer) seekPointer = null;
+      if (event.pointerId !== seekPointer) return;
+      seekPointer = null;
+      seekTip.hidden = true;
+      progressSlider.parentElement.classList.remove('is-seeking');
     }
     progressSlider.addEventListener('pointercancel', clearSeekPointer);
     progressSlider.addEventListener('lostpointercapture', clearSeekPointer);

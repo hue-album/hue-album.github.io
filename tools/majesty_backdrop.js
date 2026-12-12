@@ -68,6 +68,18 @@ const HUE_MAJESTY_AUDIO = {
     const x = clamp(t);
     return x * x * (3 - 2 * x);
   };
+  const crownFlights = [
+    { enter: 62.8, near: 65.48, release: 87, exit: 90.8, accents: [65.48, 71.62, 74.50, 81.46] },
+    { enter: 176.5, near: 179.17, release: 201, exit: 204.6, accents: [179.17, 182.88, 191.00, 197.74] },
+    { enter: 239.5, near: 242.54, release: 267, exit: 271.5, accents: [242.54, 247.64, 252.66, 260.58] },
+  ];
+
+  // 積分進出景的平滑曲線，離開副歌時保留已轉過的角度。
+  function easedArea(time, start, end) {
+    const duration = end - start;
+    const p = clamp((time - start) / duration);
+    return duration * p * p * p * (1 - .5 * p) + Math.max(0, time - end);
+  }
 
   function sampleTrack(source, time, lag) {
     const pos = Math.max(0, (time - lag) * 8);
@@ -137,6 +149,7 @@ const HUE_MAJESTY_AUDIO = {
   // ---------------------------------------------------------------------------
   const MAX_PLANES = 48;
 
+  window.__hueCrownGeometry = THREE => buildCrystalCrownGem(THREE).geometry;
   function buildCrystalCrownGem(THREE) {
     const positions = [];
     const normals = [];
@@ -957,6 +970,169 @@ const HUE_MAJESTY_AUDIO = {
   // ---------------------------------------------------------------------------
   // 6. 場景整合與即時渲染狀態機
   // ---------------------------------------------------------------------------
+  const fractureAt = 260.58;
+
+  function buildCrownFracture(THREE, geometry, mobile) {
+    const count = mobile ? 12 : 18;
+    const sections = Array.from({ length: count }, () => []);
+    const pos = geometry.attributes.position.array;
+    for (let i = 0; i < pos.length; i += 9) {
+      const x = pos[i] + pos[i + 3] + pos[i + 6];
+      const z = pos[i + 2] + pos[i + 5] + pos[i + 8];
+      const sector = Math.floor((Math.atan2(z, x) / (2 * Math.PI) + 1) * count) % count;
+      sections[sector].push(...pos.subarray(i, i + 9));
+    }
+    const group = new THREE.Group();
+    group.name = 'hue-crown-fracture';
+    group.visible = false;
+    const material = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { uAlpha: { value: 0 }, uLight: { value: 0 } },
+      vertexShader: `
+        varying vec3 vNormal, vView;
+        void main() {
+          vec4 p = modelViewMatrix * vec4(position, 1.);
+          vView = -p.xyz;
+          vNormal = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * p;
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vNormal, vView;
+        uniform float uAlpha, uLight;
+        void main() {
+          vec3 n = normalize(vNormal) * (gl_FrontFacing ? 1. : -1.);
+          vec3 v = normalize(vView);
+          vec3 r = reflect(-v, n);
+          float rim = pow(1. - abs(dot(n, v)), 2.1);
+          float key = pow(max(0., dot(r, normalize(vec3(-.54,.75,.49)))), 14.);
+          float strip = pow(max(0., dot(r, normalize(vec3(.92,.13,.37)))), 25.);
+          vec3 spectrum = .58 + .42 * cos(6.283 * (r.x * .32 + r.y * .26 + vec3(.04,.32,.66)));
+          vec3 glass = mix(vec3(.40,.53,.69), vec3(.9,.97,1.), smoothstep(-.5,.62,r.y));
+          glass = mix(glass, spectrum, rim * .44 + strip * .31);
+          glass = mix(glass,vec3(1.), clamp(key + strip * .67 + uLight * .29,0.,.96));
+          gl_FragColor = vec4(glass, uAlpha * (.39 + rim * .41 + key * .18));
+        }
+      `,
+    });
+    const lightGeo = new THREE.PlaneGeometry(1, 1);
+    const lightMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { uAlpha: { value: 0 }, uSpark: { value: 0 } },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() { vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }
+      `,
+      fragmentShader: `
+        uniform float uAlpha, uSpark;
+        varying vec2 vUv;
+        void main() {
+          float across=abs(vUv.y-.5)*2.;
+          float envelope=exp(-vUv.x*2.8)*(1.-smoothstep(.76,1.,vUv.x));
+          float core=exp(-across*across*94.);
+          float veil=exp(-across*across*9.);
+          vec3 spectrum=.63+.37*cos(6.283*(vUv.y*.73+vec3(.05,.36,.66)));
+          float source=(vUv.x-.055)/.048;
+          float flare=exp(-source*source*1.45-across*across*2.9);
+          float lens=exp(-source*source*.52-across*across*7.2);
+          vec3 color=mix(spectrum,vec3(1.),clamp(.79*core+.28*flare,0.,1.));
+          float alpha=envelope*(.48*core+.42*veil) + uSpark*(.28*flare+.46*lens);
+          gl_FragColor=vec4(color,uAlpha*min(1.,alpha));
+        }
+      `,
+    });
+    const chip = new THREE.OctahedronGeometry(1);
+    const pieces = sections.map((positions, index) => {
+      const shape = new THREE.BufferGeometry();
+      shape.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      shape.computeVertexNormals();
+      shape.computeBoundingBox();
+      const center = shape.boundingBox.getCenter(new THREE.Vector3());
+      shape.translate(-center.x, -center.y, -center.z);
+      const mesh = new THREE.Mesh(shape, material);
+      mesh.renderOrder = 2;
+      group.add(mesh);
+
+      const glint = new THREE.Mesh(lightGeo, lightMat);
+      glint.renderOrder = 4;
+      glint.onBeforeRender = function () {
+        lightMat.uniforms.uSpark.value = glint.userData.strength;
+        lightMat.uniformsNeedUpdate = true;
+      };
+      group.add(glint);
+
+      const extra = new THREE.Mesh(chip, material);
+      extra.renderOrder = 2;
+      group.add(extra);
+      const angle = (index + .5) * Math.PI * 2 / count;
+      return { center, mesh, extra, glint, angle };
+    });
+    return { group, pieces, material, lightMat, mobile, center: new THREE.Vector3(), origin: new THREE.Vector3() };
+  }
+
+  function syncCrownFracture(r, camera, flightTime, opacity, state) {
+    const age = flightTime - fractureAt;
+    const reveal = smooth((age + .18) / .28);
+    const fade = 1 - smooth((age - 8.4) / 2.2);
+    const fracture = r.fracture;
+    fracture.group.visible = reveal * fade > .002;
+    if (!fracture.group.visible) return reveal;
+
+    const motion = state.reduced ? .31 : fracture.mobile ? .78 : 1;
+    const burst = Math.max(0, age);
+
+    const lightBurst = Math.exp(-burst * .42);
+    fracture.material.uniforms.uAlpha.value = opacity * reveal * fade;
+    fracture.material.uniforms.uLight.value = lightBurst * .66 + state.glint * .30;
+    r.gemMesh.getWorldPosition(fracture.group.position);
+    const size = r.gem.scale.x;
+    fracture.group.scale.setScalar(size);
+    fracture.group.updateMatrixWorld(true);
+    fracture.origin.copy(camera.position).sub(fracture.group.position);
+    fracture.origin.normalize();
+    for (let i = 0; i < fracture.pieces.length; i++) {
+      const piece = fracture.pieces[i];
+      const a = piece.angle;
+      const delay = .022 * (i % 5) + .025 * (i % 3);
+      const elapsed = Math.max(0, burst - delay);
+      const travel = (1 - Math.exp(-elapsed * (2.7 + .28 * (i % 4)))) * 1.66 + elapsed * .22;
+      const velocity = .54 + .58 * (.5 + .5 * Math.sin(i * 6.13));
+      fracture.center.copy(piece.center).applyMatrix4(r.gemMesh.matrixWorld)
+        .sub(fracture.group.position).divideScalar(size);
+      const dx = Math.cos(a) * travel * velocity * motion;
+      const dy = (Math.sin(a) * travel * .54 - .026 * burst * burst) * motion;
+      const dz = Math.sin(i * 3.96) * travel * .88 * motion;
+      piece.mesh.position.copy(fracture.center)
+        .addScaledVector(r.right, dx).addScaledVector(r.up, dy).addScaledVector(r.forward, dz);
+      piece.mesh.rotation.set(r.gemMesh.rotation.x + motion * burst * (.9 + .4 * Math.sin(i)),
+        r.gem.rotation.y + r.gemMesh.rotation.y + motion * burst * Math.sin(i * 1.27),
+        r.gemMesh.rotation.z + motion * burst * Math.cos(i * 1.83));
+      piece.extra.visible = burst > .12;
+      piece.extra.position.copy(piece.mesh.position).addScaledVector(r.right, dx * .40)
+        .addScaledVector(r.up, .16 + dy * .32);
+      piece.extra.rotation.copy(piece.mesh.rotation);
+      piece.extra.scale.set(.084 + .048 * velocity, .15 * velocity, .055);
+
+      const sparkle = Math.pow(.5 + .5 * Math.sin(burst * (2.45 + i % 4) + i * 2.16), 7);
+      const passingBeat = Math.pow(.5 + .5 * Math.sin(burst * 3.4 - a * 2.), 2.);
+      const strength = lightBurst * .43 + sparkle * (.62 + state.glint * .22 + passingBeat * state.pulse * .24);
+      piece.glint.userData.strength = Math.min(1, strength) * (state.reduced ? .45 : 1);
+      piece.glint.visible = strength > .30;
+      if (!piece.glint.visible) continue;
+      const direction = Math.atan2(dy + .07, dx || .01) + .26 * Math.sin(i * 2.1 + burst);
+      const length = .28 + strength * (i % 3 === 0 ? 2.35 : 1.28);
+      piece.glint.position.copy(piece.mesh.position)
+        .addScaledVector(r.right, Math.cos(direction) * length * .445)
+        .addScaledVector(r.up, Math.sin(direction) * length * .445)
+        .addScaledVector(fracture.origin, .025);
+      piece.glint.quaternion.copy(camera.quaternion);
+      piece.glint.rotateZ(direction);
+      piece.glint.scale.set(length, .039 + strength * .068, 1);
+    }
+    fracture.lightMat.uniforms.uAlpha.value = opacity * reveal * fade * (state.reduced ? .48 : .87);
+    return reveal;
+  }
+
   let rig = null;
 
   function ensureRig(THREE, scene, mobile) {
@@ -1017,6 +1193,8 @@ const HUE_MAJESTY_AUDIO = {
     gem.add(gemMesh);
     gem.add(stringMesh);
     scene.add(gem);
+    const fracture = buildCrownFracture(THREE, pear.geometry, mobile);
+    scene.add(fracture.group);
 
     // 獨立 Pass 1 法線渲染場景
     const normalScene = new THREE.Scene();
@@ -1068,6 +1246,7 @@ const HUE_MAJESTY_AUDIO = {
       scene,
       gem,
       gemMesh,
+      fracture,
       diamondMat,
       glints,
       stringMesh,
@@ -1186,11 +1365,12 @@ const HUE_MAJESTY_AUDIO = {
   // ---------------------------------------------------------------------------
   // 8. 3D 場景同步入口（右上懸吊隨風慢擺 + 全畫面彩虹散射 + CD 下方連動光影）
   // ---------------------------------------------------------------------------
-  window.__syncHueMajestyScene = function (THREE, scene, camera, floor, envMap, active, opacity, mobile, renderer) {
+  window.__syncHueMajestyScene = function (THREE, scene, camera, floor, envMap, active, opacity, mobile, renderer, playbackTime) {
     if (renderer) lastRenderer = renderer;
     if (!active || opacity <= 0.002) {
       if (rig) {
         rig.gem.visible = false;
+        rig.fracture.group.visible = false;
         rig.scatterMesh.visible = false;
         rig.receiver.visible = false;
       }
@@ -1199,16 +1379,31 @@ const HUE_MAJESTY_AUDIO = {
 
     const r = ensureRig(THREE, scene, mobile);
     const s = latest;
+    const flightTime = Number.isFinite(playbackTime) ? playbackTime : s.time;
     const now = performance.now();
 
     // 秒數劇情：3:21–4:01「咦 咦 咦 這人生不由我」皇冠停轉微傾沉降、光網收斂冷銀；4:02「來聲皇上吉祥」昂起全開七彩光瀑！
     const constraintAmt = smooth((s.time - 200.5) / 2.5) * (1 - smooth((s.time - 240.5) / 2.2));
     const finaleAmt = smooth((s.time - 242.0) / 2.2) * (1 - smooth((s.time - 266.0) / 5.0));
-    const firstPass = smooth((s.time - 71.62) / 1.38) * (1 - smooth((s.time - 75.02) / 2.22));
-    const finalPass = smooth((s.time - 242.54) / 1.42) * (1 - smooth((s.time - 246.24) / 2.44));
-    const closeUp = s.reduced ? 0 : Math.max(firstPass, finalPass);
-    const turn = smooth((s.time - 179.17) / 0.72) * (1 - smooth((s.time - 180.46) / 1.38));
-    const closeGlint = Math.max(firstPass * 0.21, finalPass * 0.36) * (s.reduced ? 0.35 : 1);
+    const flight = crownFlights.find(f => flightTime >= f.enter && flightTime < f.exit);
+    const finalShot = flight === crownFlights[2];
+    const closeUp = !flight || s.reduced ? 0 : smooth((flightTime - flight.enter) / (flight.near - flight.enter))
+      * (1 - smooth((flightTime - flight.release) / (flight.exit - flight.release)));
+    const arc = flight ? Math.PI * (.18 + 1.6 * (flightTime - flight.enter) / (flight.exit - flight.enter)) : 0;
+    let cueGlint = 0;
+    let facet = -1;
+    if (flight && !s.reduced) {
+      for (let i = 0; i < flight.accents.length; i++) {
+        const age = flightTime - flight.accents[i];
+        if (age < -.06 || age > .34) continue;
+        cueGlint = smooth((age + .06) / .14) * (1 - smooth((age - .08) / .26));
+        facet = i;
+        break;
+      }
+    }
+    const closeGlint = closeUp * (cueGlint * (finalShot ? .44 : .31) + .12 * s.glint);
+    const flightSpin = s.reduced ? 0 : .19 * crownFlights.reduce((total, f) => total
+      + easedArea(flightTime, f.enter, f.near) - easedArea(flightTime, f.release, f.exit), 0);
 
     // 優雅緩慢的「旋轉＋立體漂浮」物理律動（改用物理角速度單調累積，3:21 減速煞停絕不倒轉！）
     const spinDt = r.lastSpinMs ? Math.min(0.05, Math.max(0.001, (now - r.lastSpinMs) * 0.001)) : 1 / 60;
@@ -1218,7 +1413,7 @@ const HUE_MAJESTY_AUDIO = {
     const slowT = s.time * (s.reduced ? 0.14 : 0.36);
     const swingZ = (Math.sin(slowT * 0.72) * (s.reduced ? 0.022 : 0.068) + Math.sin(slowT * 1.25) * 0.016) * (1 - constraintAmt * 0.65) + 0.24 * constraintAmt;
     const swingX = Math.cos(slowT * 0.56) * (s.reduced ? 0.015 : 0.042) + 0.14 * constraintAmt;
-    const spinY = r.crownSpin + Math.sin(slowT * 0.48) * 0.18 * (1 - constraintAmt * 0.85) + s.pulse * 0.12 * (1 - constraintAmt * 0.7);
+    const spinY = r.crownSpin + flightSpin + Math.sin(slowT * 0.48) * 0.18 * (1 - constraintAmt * 0.85) + s.pulse * 0.12 * (1 - constraintAmt * 0.7);
     // 立體緩慢漂浮（受限段微沉、終段昂起）
     const driftX = (Math.sin(slowT * 0.58) * 0.042 + Math.cos(slowT * 0.29) * 0.018) * (s.reduced ? 0.3 : 1) * (1 - constraintAmt * 0.6);
     const bobY = (Math.sin(slowT * 0.82) * 0.038 + Math.cos(slowT * 0.41) * 0.014) * (s.reduced ? 0.3 : 1) + s.pulse * 0.016 - 0.055 * constraintAmt + 0.045 * finaleAmt;
@@ -1242,21 +1437,22 @@ const HUE_MAJESTY_AUDIO = {
     const viewSlope = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) / (camera.zoom || 1);
     const breathe = 1 + 0.032 * s.pulse + 0.14 * finaleAmt - 0.06 * constraintAmt;
     const heroScale = (mobile ? 0.054 : 0.066) * homeDepth * viewSlope * breathe;
-    const finalShot = finalPass > 0;
     const maxWidth = mobile ? (finalShot ? 0.49 : 0.40) : (finalShot ? 0.60 : 0.49);
     const bodyRadius = r.gemMesh.geometry.boundingSphere.radius * heroScale;
     const safeDepth = Math.max(camera.near + bodyRadius * 1.4,
       bodyRadius / (viewSlope * camera.aspect * maxWidth));
     const nearDepth = Math.min(homeDepth, Math.max(safeDepth, homeDepth * (finalShot ? 0.19 : 0.245)));
-    const depth = homeDepth + (nearDepth - homeDepth) * closeUp;
+    const glideDepth = nearDepth * (1 + .08 * (1 + Math.cos(arc * 1.5 + .2)));
+    const depth = lerp(homeDepth, glideDepth, closeUp);
     const halfH = viewSlope * depth;
     const halfW = halfH * camera.aspect;
 
     // 掛點定位於畫面右上方空中並隨風漂浮（寶石再縮小一半，極致精緻典雅！）
     const homeX = (mobile ? 0.56 : 0.74) + driftX;
-    const homeY = (mobile ? 0.88 : 0.86) + bobY + turn * (s.reduced ? 0.01 : 0.055);
-    const nx = homeX + ((mobile ? 0.17 : 0.34) - homeX) * closeUp;
-    const ny = homeY + ((mobile ? 0.50 : 0.55) - homeY) * closeUp;
+    const homeY = (mobile ? 0.88 : 0.86) + bobY;
+    const fractureCentering = finalShot ? smooth((flightTime - 258.7) / 2.6) : 0;
+    const nx = lerp(homeX, (mobile ? .16 : .47) + (mobile ? .17 : .11) * Math.cos(arc), closeUp) * (1 - .44 * fractureCentering);
+    const ny = lerp(homeY, (mobile ? .55 : .59) + .072 * Math.sin(arc), closeUp) - .14 * fractureCentering;
     const gemPos = r.gem.position;
     gemPos.copy(camera.position)
       .addScaledVector(r.forward, depth)
@@ -1272,8 +1468,9 @@ const HUE_MAJESTY_AUDIO = {
 
     // 梨形水晶繞頂端掛點 (0,0,0) 隨風緩慢輕擺與自轉
     r.gemMesh.position.set(0, 0, 0);
-    r.gemMesh.rotation.set(0.18 + swingX + closeUp * (finalShot ? 0.19 : 0.10),
-      spinY + closeUp * 0.36, swingZ - 0.065 * closeUp + turn * (s.reduced ? 0.015 : 0.11));
+    const bank = closeUp * Math.sin(arc) * .16;
+    r.gemMesh.rotation.set(.18 + swingX + closeUp * (.07 + .06 * Math.cos(arc)),
+      spinY, swingZ - bank);
 
     // 銀白細絲線跟著極輕微擺動
     r.stringMesh.rotation.set(0, 0, swingZ * 0.25);
@@ -1283,6 +1480,7 @@ const HUE_MAJESTY_AUDIO = {
     r.gem.updateMatrixWorld(true);
 
     // 更新水晶鑽石 Shader uniforms
+    const fractured = syncCrownFracture(r, camera, flightTime, opacity, s);
     const du = r.diamondMat.uniforms;
     const m4 = r.gemMesh.matrixWorld;
     const sx = Math.hypot(m4.elements[0], m4.elements[1], m4.elements[2]) || 1;
@@ -1295,19 +1493,20 @@ const HUE_MAJESTY_AUDIO = {
     );
     du.uGemInvRot.value.copy(du.uGemRot.value).transpose();
     du.uLightDir.value.copy(r.lightDir);
-    du.uOpacity.value = opacity;
+    du.uOpacity.value = opacity * (1 - fractured);
     du.uCloseUp.value = closeUp;
     du.uWarmth.value = s.warmth;
     du.uLow.value = s.low;
     du.glint.value = 0.08 + s.glint * 1.45 + closeGlint;
-    du.uTime.value = s.time;
+    du.uTime.value = flightTime;
 
     // 冠部星芒精靈輕柔閃爍
     for (let i = 0; i < r.glints.length; i++) {
       const sp = r.glints[i];
-      const pulse = 0.5 + 0.5 * Math.sin(s.time * (0.9 + i * 0.35) + i * 2.1);
-      const spAlpha = clamp((0.12 + s.glint * 0.88) * (0.45 + 0.55 * pulse)) * opacity;
-      sp.material.opacity = spAlpha;
+      const pulse = 0.5 + 0.5 * Math.sin(flightTime * (0.9 + i * 0.35) + i * 2.1);
+      const sparkle = facet >= 0 && (facet * 2 + (finalShot ? 1 : 0)) % r.glints.length === i ? closeGlint : 0;
+      const spAlpha = clamp((0.12 + s.glint * 0.88) * (0.45 + 0.55 * pulse) + sparkle) * opacity;
+      sp.material.opacity = spAlpha * (1 - fractured);
       const baseSz = i === 0 ? 0.62 : 0.42;
       sp.scale.setScalar(baseSz * (0.85 + 0.45 * s.glint) * (1 - 0.26 * closeUp));
     }
@@ -1324,7 +1523,7 @@ const HUE_MAJESTY_AUDIO = {
     const wu = r.scatterMat.uniforms;
     wu.uPrismOffsetY.value = 0;
     wu.uAspect.value = camera.aspect;
-    wu.uTime.value = s.time;
+    wu.uTime.value = flightTime;
     wu.uSwing.value = swingZ;
     wu.uSpin.value = spinY;
     wu.uSpread.value = s.spread * (1 - 0.35 * constraintAmt + 0.28 * finaleAmt);
@@ -1334,16 +1533,18 @@ const HUE_MAJESTY_AUDIO = {
     wu.uWaveEnergy.value = s.waveEnergy;
     wu.uWavePos.value = s.wavePos;
     wu.uGlint.value = clamp(s.glint * (1 - 0.55 * constraintAmt) + 0.45 * finaleAmt + closeGlint);
-    wu.uOpacity.value = opacity;
+    wu.uOpacity.value = opacity * (1 - .63 * fractured);
 
     // 光影層 B：CD 下方地板連動放射彩虹光影（同步緩慢漂移與音波呼吸！）
     const floorSize = camDist * (mobile ? 0.85 : 0.96) * (0.90 + 0.12 * s.spread + 0.08 * s.pulse);
-    r.receiver.position.set(driftX * camDist * 0.25, floor + 0.18, 0);
+    r.receiver.position.set(driftX * camDist * 0.25, floor + 0.18, 0)
+      .addScaledVector(r.right, (nx - homeX) * camDist * .12);
+    r.receiver.position.y = floor + .18;
     r.receiver.scale.set(floorSize, floorSize, 1);
     r.receiver.rotation.set(-Math.PI / 2, 0, heading + spinY * 0.48);
     r.receiverMat.opacity = clamp((0.36 + 0.56 * s.low + 0.14 * s.glint) * opacity);
 
-    r.gem.visible = true;
+    r.gem.visible = fractured < .999;
     r.scatterMesh.visible = true;
     r.receiver.visible = true;
 

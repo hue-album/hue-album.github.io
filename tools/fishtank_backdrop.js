@@ -141,6 +141,78 @@ const HUE_FISHTANK_AUDIO = {
   }
 
   let latest = cueState(0, 0, false);
+  const sharkPasses = [
+    { start: 67.5, end: 89, accent: 68.54, shadow: true, width: .38, power: .22 },
+    { start: 115, end: 139, accent: 122.32, shadow: true, width: .44, power: .32 },
+    { start: 157.5, end: 184, accent: 162.98, width: .56, power: .56, jaw: .85 },
+    { start: 205, end: 240, accent: 216.22, width: .67, power: .75, jaw: 1 },
+    { start: 265, end: 302, accent: 276.77, width: .83, power: 1, jaw: 1 },
+  ];
+  const FISH_PALETTE_GLSL = `
+    vec3 fishShadowColor(float warmth) {
+      return mix(vec3(.52, .63, .76), vec3(.60, .67, .77), warmth * .4);
+    }
+  `;
+  const SHARK_SHADOW_GLSL = `
+    vec3 sharkShadow(vec2 local, float phase, float sway, float heading, float blur, float jaw) {
+      // Only the broadside profile mirrors. Keep the head-on shadow fixed in screen space.
+      vec2 q = vec2(local.x * (heading < 0.0 ? -1.0 : 1.0), local.y);
+      q.y -= sin(phase - q.x * 4.1) * sway * pow(1.0 - smoothstep(-.93, .35, q.x), 2.0);
+
+      float snout = (length((q - vec2(.63, -.026)) / vec2(.33, .164)) - 1.0) * .164;
+      float trunk = (length((q - vec2(.21, .02)) / vec2(.58, .27)) - 1.0) * .27;
+      float neck = sdSegment(q, vec2(.17, .025), vec2(-.76, .02))
+        - mix(.045, .22, smoothstep(-.76, .17, q.x));
+      float body = smin(smin(snout, trunk, .12), neck, .09);
+      float dorsal = sdSegment(q, vec2(.11, .18), vec2(-.31, .57))
+        - mix(.012, .117, smoothstep(.20, .51, .74 - q.y));
+      float pectoral = sdSegment(q, vec2(.14, -.16), vec2(-.36, -.40))
+        - mix(.017, .088, smoothstep(-.40, -.14, q.y));
+      float tailUpper = sdSegment(q, vec2(-.72, .02), vec2(-1.06, .46)) - .044;
+      float tailLower = sdSegment(q, vec2(-.72, .015), vec2(-.98, -.32)) - .038;
+      float outline = smin(smin(body, dorsal, .07), pectoral, .075);
+      outline = smin(outline, smin(tailUpper, tailLower, .07), .10);
+
+      float teeth = 0.0;
+      float cavity = 0.0;
+      if (jaw > .001) {
+        vec2 hinge = vec2(.49, -.127);
+        float angle = .43 * jaw;
+        float c = cos(angle), s = sin(angle);
+        vec2 relative = q - hinge;
+        vec2 jawPoint = hinge + vec2(c * relative.x - s * relative.y, s * relative.x + c * relative.y);
+        float lip = smoothstep(.49, .92, q.x);
+        float upperLip = mix(-.127, -.072, lip) + .022 * sin(lip * 3.14159);
+        float taper = smoothstep(.48, .88, jawPoint.x);
+        float lowerLip = mix(-.127, -.083, taper);
+        float jawRear = sdSegment(jawPoint, vec2(.47, -.145), vec2(.66, -.153)) - .085;
+        float jawTip = sdSegment(jawPoint, vec2(.65, -.153), vec2(.865, -.116))
+          - mix(.067, .031, taper);
+        float openOutline = smin(outline, smin(jawRear, jawTip, .042), .035);
+        float opening = max(.48 - q.x, max(q.y - upperLip, lowerLip - jawPoint.y));
+        outline = mix(outline, max(openOutline, -opening), smoothstep(0.0, .24, jaw));
+        cavity = (1.0 - smoothstep(-.024, .006, opening))
+          * (1.0 - smoothstep(.59, .90, q.x)) * jaw;
+
+        float row = (q.x - .52) * 13.0;
+        float variation = .72 + .24 * sin(floor(row) * 2.71);
+        float cell = abs(fract(row) - .50) / 13.0;
+        float down = upperLip - q.y;
+        float toothLength = .053 * jaw * variation;
+        float tooth = max(max(-down, down - toothLength), cell - .024 * (1.0 - down / max(.001, toothLength)));
+        tooth = max(tooth, max(.60 - q.x, q.x - .89));
+        teeth = (1.0 - smoothstep(-.007, .010, tooth))
+          * (1.0 - smoothstep(-.014, .001, opening));
+      }
+
+      // At the turn the two broadside silhouettes meet in a rounded front view.
+      float front = (length(local / vec2(.65, .27)) - 1.0) * .27;
+      front = smin(front, sdSegment(local, vec2(0, .17), vec2(0, .46)) - .08, .09);
+      float broadside = smoothstep(.08, .50, abs(heading));
+      float distance = mix(front, outline, broadside);
+      return vec3(1.0 - smoothstep(-blur * .90, blur, distance), teeth * broadside, cavity * broadside);
+    }
+  `;
 
   // ---------------------------------------------------------------------------
   // 共用 GLSL：極速高效流動水波焦散（零 LAG！）＋細修統一糊度魚影＋魚嘴吐泡泡＋音波互動
@@ -326,13 +398,26 @@ const HUE_FISHTANK_AUDIO = {
         uRipple: { value: 0 },
         uWaveEnergy: { value: 0 },
         uWavePos: { value: 0 },
+        uSharkCenter: { value: new THREE.Vector2() },
+        uSharkSize: { value: new THREE.Vector2(1, 1) },
+        uSharkMotion: { value: new THREE.Vector4() },
+        uSharkStyle: { value: new THREE.Vector4() },
+        uSharkJaw: { value: 0 },
+        uSharkLightPhase: { value: 0 },
+        uWakeNdc: { value: new THREE.Vector2() },
+        uWakeDirection: { value: new THREE.Vector2(1, 0) },
+        uWake: { value: 0 },
+        uWakeSurge: { value: 0 },
+        uWakeRadius: { value: 0 },
         uOpacity: { value: 0 },
       },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
+        varying vec4 vClip;
         void main() {
           vUv = uv;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vClip = gl_Position;
         }
       `,
       fragmentShader: /* glsl */ `
@@ -348,10 +433,24 @@ const HUE_FISHTANK_AUDIO = {
         uniform float uRipple;
         uniform float uWaveEnergy;
         uniform float uWavePos;
+        uniform vec2 uSharkCenter;
+        uniform vec2 uSharkSize;
+        uniform vec4 uSharkMotion;
+        uniform vec4 uSharkStyle;
+        uniform float uSharkJaw;
+        uniform float uSharkLightPhase;
+        uniform vec2 uWakeNdc;
+        uniform vec2 uWakeDirection;
+        uniform float uWake;
+        uniform float uWakeSurge;
+        uniform float uWakeRadius;
         uniform float uOpacity;
         varying vec2 vUv;
+        varying vec4 vClip;
 
         ${COMMON_WATER_GLSL}
+        ${FISH_PALETTE_GLSL}
+        ${SHARK_SHADOW_GLSL}
 
         void main() {
           vec2 wp = (vUv - 0.5) * vec2(uAspect, 1.0) * 1.35;
@@ -379,7 +478,31 @@ const HUE_FISHTANK_AUDIO = {
           // 2) 柔焦魚影＋與魚影完全同色系的柔焦小泡泡（隨音波脈衝加速甩尾與吐泡！）
           vec2 fb = fishAndBubbles(vUv, uAspect, uTime, uSwimDrive, uFishCount, uAscend, uPulse, uRipple, waterGrad);
           float fishAndBubbleSh = max(fb.x, fb.y);
-          vec3 fishColor = mix(vec3(0.52, 0.63, 0.76), vec3(0.60, 0.67, 0.77), uWarmth * 0.4);
+          float sharkShade = 0.0;
+          float sharkTeeth = 0.0;
+          float sharkCavity = 0.0;
+          float sharkLight = 0.0;
+          vec2 screen = vClip.xy / vClip.w;
+          if (uSharkStyle.x > .001) {
+            vec2 offset = screen - uSharkCenter + waterGrad * .55;
+            float c = cos(uSharkMotion.y), s = sin(uSharkMotion.y);
+            vec2 q = vec2(c * offset.x + s * offset.y, -s * offset.x + c * offset.y) / uSharkSize;
+            if (abs(q.x) < 1.45 && abs(q.y) < .95) {
+              vec3 shape = sharkShadow(q, uSharkMotion.z, uSharkMotion.w, uSharkMotion.x, uSharkStyle.y, uSharkJaw);
+              float surfaceWash = .82 + .18 * smoothstep(.22, .90, dot(caustRgb, vec3(.3333)));
+              sharkShade = shape.x * uSharkStyle.x * surfaceWash;
+              sharkCavity = shape.z * uSharkStyle.x;
+              float cycle = uSharkLightPhase;
+              float flash = smoothstep(.02, .13, cycle) * (1.0 - smoothstep(.82, .98, cycle));
+              float fishX = q.x * (uSharkMotion.x < 0.0 ? -1.0 : 1.0);
+              float ribbon = fishX - mix(1.18, -1.30, cycle) + .24 * q.y;
+              float beam = exp(-ribbon * ribbon * 12.0) * flash * uSharkStyle.z;
+              float spine = exp(-4.1 * abs(q.y - (.18 - .075 * fishX * fishX)));
+              sharkLight = beam * spine * sharkShade;
+              sharkTeeth = shape.y * uSharkStyle.x * (.30 + .70 * beam);
+            }
+          }
+          vec3 fishColor = fishShadowColor(uWarmth);
 
           // 3) 陽光穿過魚缸玻璃投射在牆上的「震動彩虹水光波紋」（桌機在右側白牆、手機在右上留白處，隨歌曲震動！）
           vec2 patchCenter = uAspect < 1.0 ? vec2(0.72, 0.80) : vec2(0.81, 0.66);
@@ -428,8 +551,33 @@ const HUE_FISHTANK_AUDIO = {
           vec3 col = waterShade;
           float a = shadowStrength;
 
-          col = mix(col, fishColor, fishAndBubbleSh / max(a + fishAndBubbleSh, 1e-4));
-          a = clamp(a + fishAndBubbleSh * 0.88, 0.0, 0.38);
+          if (uWake > 0.001) {
+            vec2 wakeUv = (screen - uWakeNdc) * vec2(uAspect * .5, .825);
+            float along = dot(wakeUv, uWakeDirection);
+            float across = dot(wakeUv, vec2(-uWakeDirection.y, uWakeDirection.x));
+            float bend = along * along * (.18 + .46 * uWakeSurge) * sin(uTime * .48);
+            float gap = .010 + max(0.0, along) * (.09 + .16 * uWakeSurge);
+            float wisp = exp(-abs(abs(across - bend) - gap) / (.010 + .014 * uWakeSurge));
+            wisp *= smoothstep(-.025, .04, along) * (1.0 - smoothstep(.14, .42 + .44 * uWakeSurge, along));
+            float dist = length(vec2(along, across * 1.32));
+            float swell = exp(-abs(dist - uWakeRadius) * 13.0) * smoothstep(-.10, .16, along);
+            float wakeAlpha = (.40 * wisp + .46 * swell * uWakeSurge) * uWake;
+            col = mix(col, vec3(.87, .97, 1.0), wakeAlpha / max(a + wakeAlpha, 1e-4));
+            a = clamp(a + wakeAlpha, 0.0, .38);
+          }
+
+          float fishShade = max(fishAndBubbleSh, sharkShade);
+          float sharkShare = sharkShade / max(fishAndBubbleSh + sharkShade, 1e-4);
+          vec3 shadowColor = mix(fishColor, fishColor * vec3(.60, .69, .82), sharkShare);
+          shadowColor = mix(shadowColor, vec3(.79, .91, .96), .62 * sharkLight);
+          col = mix(col, shadowColor, fishShade / max(a + fishShade, 1e-4));
+          a = min(.38 + .28 * sharkShade, a + max(fishAndBubbleSh * (.88 - .23 * uWake), sharkShade * .91));
+          float cavityAlpha = sharkCavity * .39;
+          col = mix(col, vec3(.29, .39, .54), cavityAlpha / max(a + cavityAlpha, 1e-4));
+          a = min(.60, a + cavityAlpha);
+          float teethAlpha = sharkTeeth * .64;
+          col = mix(col, vec3(.83, .91, .96), teethAlpha / max(a + teethAlpha, 1e-4));
+          a = min(.60, a + teethAlpha);
 
           col = mix(col, specCol, patchAlpha / max(a + patchAlpha, 1e-4));
           a = clamp(a + patchAlpha * 0.85, 0.0, 0.60);
@@ -526,6 +674,52 @@ const HUE_FISHTANK_AUDIO = {
   // ---------------------------------------------------------------------------
   let rig = null;
 
+  function updateShark(u, aspect, time, state, mobile) {
+    const pass = sharkPasses.find(p => time >= p.start && time < p.end);
+    u.uWake.value = 0;
+    u.uWakeSurge.value = 0;
+    u.uSharkJaw.value = 0;
+    u.uSharkStyle.value.set(0, 0, 0, time);
+    if (!pass) return;
+
+    const age = time - pass.accent;
+    const hit = smooth((age + .35) / .5) * (1 - smooth((age - .5) / 5.5));
+    const approach = state.reduced || pass.shadow ? 0
+      : smooth((age + 4.1) / 4.1) * (1 - smooth((age - 4.5) / 5.6));
+    const fade = smooth((time - pass.start) / 3) * (1 - smooth((time - pass.end + 4) / 4));
+    const progress = state.reduced ? .34 : (time - pass.start) / (pass.end - pass.start);
+    const turn = Math.PI * 2 * (.07 + progress * .77);
+    const heading = -Math.sin(turn);
+    const pitch = .10 * Math.cos(turn) - .18 * heading * approach;
+    const x = (mobile ? .04 : .39) + Math.cos(turn) * (mobile ? .42 : .14) * (1 - approach * (mobile ? .60 : .40))
+      - (mobile ? 0 : .18 * approach);
+    const y = (mobile ? .54 : .50) + .09 * Math.sin(turn) + (pass.shadow ? .07 : 0) - .07 * approach;
+    const profileWidth = lerp(.55, 1, smooth(Math.abs(heading)));
+    const scale = pass.width * (mobile ? 1 : .91) * (pass.shadow ? 1 : .66 + approach * .34);
+    const featherReserve = lerp(.23, .145, approach);
+    const radius = Math.min(scale * profileWidth, (.97 - Math.abs(x)) / (1.12 + featherReserve));
+    const height = Math.min(.68, radius * aspect, (.945 - y) / .77);
+    // Match the small fish in screen space even as the shark takes up most of the viewport.
+    const blur = lerp(.042, .025, approach) / Math.max(radius * aspect, height);
+    const alpha = fade * (pass.shadow ? .33 : .39 + .34 * approach);
+
+    u.uSharkCenter.value.set(x, y);
+    u.uSharkSize.value.set(radius, height);
+    u.uSharkMotion.value.set(heading, pitch, time * 4.3, state.reduced ? 0 : .075 + .026 * state.pulse + .025 * hit);
+    u.uSharkStyle.value.set(alpha, blur, approach, time);
+    const lightTime = (age + .65) / 4.8;
+    u.uSharkLightPhase.value = state.reduced ? 0 : lightTime - Math.floor(lightTime);
+    if (!state.reduced && pass.jaw) {
+      u.uSharkJaw.value = pass.jaw * smooth((age + .55) / 1.02) * (1 - smooth((age - 3.15) / 2.35));
+    }
+    const tail = -heading * .81 * radius;
+    u.uWakeNdc.value.set(x + tail * Math.cos(pitch), y + tail * Math.sin(pitch));
+    u.uWakeDirection.value.set(-heading * aspect * .5, -.23 * Math.cos(turn)).normalize();
+    u.uWake.value = state.reduced ? 0 : fade * (hit * (.38 + state.pulse * .38) + state.waveEnergy * .12) * pass.power;
+    u.uWakeSurge.value = !state.reduced && pass.power === 1 ? hit : 0;
+    u.uWakeRadius.value = .07 + clamp(age / 6.3) * 1.22;
+  }
+
   function ensureRig(THREE, scene) {
     if (rig && rig.scene === scene) return rig;
 
@@ -596,11 +790,14 @@ const HUE_FISHTANK_AUDIO = {
   // ---------------------------------------------------------------------------
   // 5. 3D 場景同步入口（由 build_play_edition.py 每幀呼叫）
   // ---------------------------------------------------------------------------
-  window.__syncHueFishtankScene = function (THREE, scene, camera, floor, active, opacity, mobile) {
+  window.__syncHueFishtankScene = function (THREE, scene, camera, floor, active, opacity, mobile, playbackTime) {
     if (!active || opacity <= 0.002) {
       if (rig) {
         rig.wallMesh.visible = false;
         rig.floorMesh.visible = false;
+        rig.wallMat.uniforms.uSharkStyle.value.x = 0;
+        rig.wallMat.uniforms.uWake.value = 0;
+        rig.wallMat.uniforms.uWakeSurge.value = 0;
       }
       return;
     }
@@ -613,6 +810,7 @@ const HUE_FISHTANK_AUDIO = {
     const wallDepth = camDist * (mobile ? 1.56 : 1.48); // 穩居 3D 專輯與歌詞本後方
     const wallHalfH = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * wallDepth / (camera.zoom || 1);
     const wallHalfW = wallHalfH * camera.aspect;
+    const time = Number.isFinite(playbackTime) ? playbackTime : s.time;
 
     r.wallMesh.position.copy(camera.position).addScaledVector(r.forward, wallDepth);
     r.wallMesh.quaternion.copy(camera.quaternion);
@@ -647,6 +845,7 @@ const HUE_FISHTANK_AUDIO = {
     wu.uWaveEnergy.value = s.waveEnergy;
     wu.uWavePos.value = s.wavePos;
     wu.uOpacity.value = opacity;
+    updateShark(wu, camera.aspect, time, s, mobile);
 
     // CD 專輯以下不放置地板水波特效，保持下方完全乾淨純白
     r.floorMesh.visible = false;
@@ -672,6 +871,7 @@ const HUE_FISHTANK_AUDIO = {
     if (!__wrappedDrawCache[track] || __wrappedDrawCache[track]._raw !== raw) {
       var fn = function (ctx, width, height, time, liveBass, reduced) {
         var fx = window.__hueCinemaFX;
+        if (fx && fx.outgoingTrack() && document.body.classList.contains('hue-prism-active')) return;
         var bass = fx && typeof fx.smoothBass === 'function' ? fx.smoothBass(liveBass, track) : liveBass;
         return raw(ctx, width, height, time, bass, reduced);
       };
@@ -680,21 +880,38 @@ const HUE_FISHTANK_AUDIO = {
     }
     return __wrappedDrawCache[track];
   };
+  var lastVisualTime;
   window.__syncHueBackdropScene = function (THREE, scene, camera, floor, envMap, trackNum, opacity, mobile, renderer) {
+    const audio = window.audioPlayer;
+    const fx=window.__hueCinemaFX;
+    const active=fx && trackNum && document.body.classList.contains('hue-prism-active');
+    if (active) opacity*=fx.backdropMix(trackNum);
+    const outgoing=active && fx.outgoingTrack();
+    if (outgoing) trackNum=outgoing;
+    const playbackTime=outgoing ? lastVisualTime : audio && audio.readyState>=1 ? audio.currentTime : undefined;
+    if (active && !outgoing) lastVisualTime=playbackTime;
     if (window.__syncHueMorePrismScene) {
-      const audio = window.audioPlayer;
-      const playbackTime = audio && audio.readyState >= 1 ? audio.currentTime : undefined;
       window.__syncHueMorePrismScene(THREE, scene, camera, trackNum === '01', opacity, mobile, renderer, playbackTime);
     }
-    if (window.__syncHueMajestyScene) window.__syncHueMajestyScene(THREE, scene, camera, floor, envMap, trackNum === '03', trackNum === '03' ? opacity : 0, mobile, renderer);
-    if (window.__syncHueFishtankScene) window.__syncHueFishtankScene(THREE, scene, camera, floor, trackNum === '04', trackNum === '04' ? opacity : 0, mobile);
-    if (window.__syncHueConquestScene) window.__syncHueConquestScene(THREE, scene, camera, floor, trackNum === '05', trackNum === '05' ? opacity : 0, mobile);
+    if (window.__syncHueMajestyScene) {
+      window.__syncHueMajestyScene(THREE, scene, camera, floor, envMap, trackNum === '03', trackNum === '03' ? opacity : 0, mobile, renderer, playbackTime);
+    }
+    if (window.__syncHueFishtankScene) window.__syncHueFishtankScene(THREE, scene, camera, floor, trackNum === '04', trackNum === '04' ? opacity : 0, mobile, playbackTime);
+    if (window.__syncHueConquestScene) window.__syncHueConquestScene(THREE, scene, camera, floor, trackNum === '05', trackNum === '05' ? opacity : 0, mobile, playbackTime);
     if (window.__syncHueWeightScene) window.__syncHueWeightScene(THREE, scene, camera, floor, trackNum === '06', trackNum === '06' ? opacity : 0, mobile);
-    if (window.__syncHueHeroScene) window.__syncHueHeroScene(THREE, scene, camera, floor, trackNum === '07', trackNum === '07' ? opacity : 0, mobile);
+    const heroSelected = trackNum === '07';
+    const heroWall = window.__syncHueHeroScene &&
+      window.__syncHueHeroScene(THREE, scene, camera, floor, heroSelected, heroSelected ? opacity : 0, mobile, audio);
     if (window.__syncHuePlaydeadScene) window.__syncHuePlaydeadScene(THREE, scene, camera, floor, trackNum === '08', trackNum === '08' ? opacity : 0, mobile);
     if (window.__syncHueDevourScene) window.__syncHueDevourScene(THREE, scene, camera, floor, trackNum === '09', trackNum === '09' ? opacity : 0, mobile);
     if (opacity > 0.001 && window.__hueCinemaFX && typeof window.__hueCinemaFX.apply3DParallax === 'function') {
       window.__hueCinemaFX.apply3DParallax(scene, camera);
+    }
+    if (trackNum === '05' && window.__updateHueConquestRefraction) {
+      window.__updateHueConquestRefraction(THREE, renderer, mobile, camera);
+    }
+    if (window.__syncHueGlassDog) {
+      window.__syncHueGlassDog(THREE, scene, camera, renderer, heroWall, heroSelected, opacity, mobile, playbackTime);
     }
   };
 })();

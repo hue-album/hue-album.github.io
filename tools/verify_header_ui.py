@@ -1,11 +1,17 @@
 """Header grouping, touch targets, native fullscreen and idle wake checks."""
-import argparse, json, os, subprocess, time, tempfile, shutil
-from contextlib import suppress
+import argparse, json, os, time
 from pathlib import Path
 import verify_play_edition as v
+from contextlib import ExitStack
+from browser_test_process import browser_process, test_cdp, test_http_server, test_profile
 from browser_test_support import render_scale_preload
 
 def main():
+    with ExitStack() as resources:
+        run(resources)
+
+
+def run(resources):
     ap = argparse.ArgumentParser()
     ap.add_argument('--site-dir', default=v.REPO_ROOT)
     ap.add_argument('--out-dir', default=str(Path(v.REPO_ROOT) / 'artifacts/header-ui'))
@@ -13,12 +19,11 @@ def main():
     args = ap.parse_args()
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    s, thread, port, stats, lock = v.start_local_http_server(args.site_dir)
+    s, thread, port, stats, lock = resources.enter_context(test_http_server(v.start_local_http_server, args.site_dir))
     cp = v.find_free_port()
-    profile = Path(tempfile.mkdtemp(prefix='hue-header-')).resolve()
-    c = None
+    profile = Path(resources.enter_context(test_profile(prefix='hue-header-'))).resolve()
     results = []
-    p = subprocess.Popen([v.find_browser_binary(), f'--remote-debugging-port={cp}', '--remote-allow-origins=*', f'--user-data-dir={profile}', '--headless=new', '--guest', '--no-first-run', '--autoplay-policy=no-user-gesture-required', '--mute-audio', 'about:blank'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    resources.enter_context(browser_process([v.find_browser_binary(), f'--remote-debugging-port={cp}', '--remote-allow-origins=*', f'--user-data-dir={profile}', '--headless=new', '--guest', '--no-first-run', '--autoplay-policy=no-user-gesture-required', '--mute-audio', 'about:blank']))
 
     def click(sel):
         xy = c.eval_js(f'(() => {{const r=document.querySelector({json.dumps(sel)}).getBoundingClientRect();return {{x:r.x+r.width/2,y:r.y+r.height/2}};}})()')
@@ -322,8 +327,7 @@ def main():
 
     def layout():
         return c.eval_js("(() => {const r=id=>{let e=document.getElementById(id),x=e.getBoundingClientRect();return {x:x.x,y:x.y,right:x.right,bottom:x.bottom,w:x.width,h:x.height};};const h=r('albumTrackHeader'),sw=r('mobileViewSwitcher'),title=r('btnPlayerToggleTracks'),play=r('btnPlayerPlayPause'),right=r('musicTopRightControls'),rgb=r('btnTopShelfToggle');const buttons=[...document.querySelectorAll('#mobileViewSwitcher button,#musicTopRightControls button')].filter(x=>getComputedStyle(x).display!=='none');const homeButtonSize=parseFloat(getComputedStyle(document.querySelector('#floatingDock .mode-btn')).width),active=document.querySelector('.mobile-view-btn.is-active'),activeInset=parseFloat(getComputedStyle(active,'::before').left);return {h,sw,title,play,right,rgb,homeButtonSize,activeDiscSize:active.getBoundingClientRect().width-2*activeInset,homeIconSize:['width','height'].map(key=>getComputedStyle(document.querySelector('#floatingDock .mode-btn svg'))[key]),viewIconSizes:[...document.querySelectorAll('#mobileViewSwitcher svg')].map(svg=>[getComputedStyle(svg).width,getComputedStyle(svg).height]),parent:document.getElementById('mobileViewSwitcher').parentElement.id,buttons:buttons.map(x=>({id:x.id||x.dataset.view,w:x.getBoundingClientRect().width,h:x.getBoundingClientRect().height})),scrollW:document.documentElement.scrollWidth,windowW:innerWidth};})()")
-    try:
-        c = v.CDPClient(v.wait_for_cdp(cp))
+    with test_cdp(v.CDPClient, v.wait_for_cdp(cp)) as c:
         c.call('Page.enable')
         c.call('Runtime.enable')
         c.call('Page.addScriptToEvaluateOnNewDocument', {'source': render_scale_preload() + "\ntry{localStorage.removeItem('hue_play_unlocked_v1')}catch(e){}"})
@@ -582,24 +586,6 @@ def main():
         assert not [e for e in c.events if e.get('method') == 'Runtime.exceptionThrown']
         (out / 'header-results.json').write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding='utf-8')
         print('[HEADER_ALL_PASSED]', flush=True)
-    finally:
-        if c:
-            # Give the browser a chance to exit before force-terminating the test profile.
-            c.ws.settimeout(2)
-            with suppress(Exception):
-                c.call('Browser.close')
-            c.close()
-        try:
-            try:
-                p.wait(timeout=4)
-            except subprocess.TimeoutExpired:
-                p.terminate()
-                p.wait(timeout=10)
-        finally:
-            s.shutdown()
-            s.server_close()
-            thread.join(timeout=5)
-            assert profile.parent == Path(tempfile.gettempdir()).resolve() and profile.name.startswith('hue-header-'), profile
-            shutil.rmtree(profile, ignore_errors=True)
+
 if __name__ == '__main__':
     main()

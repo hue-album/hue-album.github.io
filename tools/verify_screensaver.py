@@ -1,13 +1,20 @@
 """Real idle / wake / audio-time choreography tests via Edge CDP."""
-import argparse, json, os, subprocess, time, shutil, tempfile
+import argparse, json, os, time
 from pathlib import Path
 import verify_play_edition as v
+from contextlib import ExitStack
+from browser_test_process import browser_process, test_cdp, test_http_server, test_profile
 from browser_test_support import render_scale_preload
 
 CONTROLS_IDLE_MS = 10000
 BACKDROP_IDLE_MS = 15000
 
 def main():
+    with ExitStack() as resources:
+        run(resources)
+
+
+def run(resources):
     p = argparse.ArgumentParser()
     p.add_argument('--site-dir', default=v.REPO_ROOT)
     p.add_argument('--out-dir', default=str(Path(v.REPO_ROOT) / 'artifacts/screensaver'))
@@ -15,6 +22,7 @@ def main():
     p.add_argument('--more-only', action='store_true', help='Run the track 01 backdrop checks on desktop and mobile')
     p.add_argument('--majesty-only', action='store_true', help='Run the track 03 desktop and mobile backdrop checks')
     p.add_argument('--crown-flight-only', action='store_true', help='Check camera-side crown close-ups and halo alignment')
+    p.add_argument('--shark-only', action='store_true', help='Check the three Fishtank shark passages')
     p.add_argument('--prism-framing-only', action='store_true', help='Check all manual backdrop viewports')
     p.add_argument('--seek-bar-only', action='store_true', help='Check pointer and keyboard seeking in the three player views')
     p.add_argument('--prism-interaction-only', action='store_true', help='Check backdrop persistence and Escape dismissal')
@@ -22,12 +30,11 @@ def main():
     args = p.parse_args()
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    server, thread, port, stats, lock = v.start_local_http_server(args.site_dir)
+    server, thread, port, stats, lock = resources.enter_context(test_http_server(v.start_local_http_server, args.site_dir))
     cp = v.find_free_port()
-    profile = tempfile.mkdtemp(prefix='hue-saver-')
-    c = None
+    profile = resources.enter_context(test_profile(prefix='hue-saver-'))
     results = []
-    proc = subprocess.Popen([v.find_browser_binary(), f'--remote-debugging-port={cp}', '--remote-allow-origins=*', f'--user-data-dir={profile}', '--headless=new', '--guest', '--no-first-run', '--autoplay-policy=no-user-gesture-required', '--mute-audio', 'about:blank'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    resources.enter_context(browser_process([v.find_browser_binary(), f'--remote-debugging-port={cp}', '--remote-allow-origins=*', f'--user-data-dir={profile}', '--headless=new', '--guest', '--no-first-run', '--autoplay-policy=no-user-gesture-required', '--mute-audio', 'about:blank']))
 
     def state():
         return c.eval_js('window.__hueScreensaver.getState()')
@@ -131,13 +138,19 @@ def main():
                 const stage = scene.getObjectByName('hue-more-prism-stage');
                 const glass = scene.getObjectByName('hue-more-prism-glass');
                 const beams = scene.getObjectByName('hue-more-prism-beams');
+                const emission = scene.getObjectByName('hue-more-prism-emission');
                 const shadow = scene.getObjectByName('hue-more-prism-shadow');
-                if (!stage || !stage.visible || !glass || !beams || !shadow) return false;
+                if (!stage || !stage.visible || !glass || !beams || !emission || !shadow) return false;
                 const position = beams.geometry.getAttribute('position');
-                const kinds = beams.geometry.getAttribute('lightKind');
-                if (!kinds) return false;
-                const red = 7, violet = kinds.array.findIndex(kind => kind > 0) - 2;
+                const colors = emission.geometry.getAttribute('lightColor');
+                const red = 7, violet = position.count - 2;
+                const onlySpectrum = emission.geometry.drawRange.start === 6 &&
+                    emission.geometry.drawRange.count === colors.count - 6 &&
+                    Array.from({length: colors.count - 6}, (_,i) => i + 6).every(i =>
+                        Math.max(colors.getX(i), colors.getY(i), colors.getZ(i)) -
+                        Math.min(colors.getX(i), colors.getY(i), colors.getZ(i)) > .05);
                 return glass.geometry.type === 'ExtrudeGeometry' &&
+                    onlySpectrum &&
                     violet > red &&
                     position.array.every(Number.isFinite) &&
                     position.getX(red) > position.getX(violet) && position.getX(violet) > .5 &&
@@ -147,16 +160,26 @@ def main():
             response = c.eval_js("""(() => {
                 const {scene, camera, renderer} = hueViewer;
                 const beams = scene.getObjectByName('hue-more-prism-beams');
-                const {power, echo, whiteEcho, cloudLight} = beams.material.uniforms;
+                const {power, cloudLight} = beams.material.uniforms;
+                const effects = scene.getObjectByName('hue-more-concert-lights');
+                const {light, form} = effects.geometry.attributes;
                 function at(time) {
                     __syncHueMorePrismScene(THREE, scene, camera, false, 0, innerWidth < 768, renderer, time);
                     __syncHueMorePrismScene(THREE, scene, camera, true, 1, innerWidth < 768, renderer, time);
-                    return [power.value, echo.value, whiteEcho.value];
+                    let side = 0, bundle = 0, solo = 0;
+                    for (let i = 0; i < form.count; i += 6) {
+                        if (light.getX(i) < .022) continue;
+                        if (form.getX(i) === 0) side++;
+                        if (form.getX(i) === -1) bundle++;
+                        if (form.getX(i) === 6) solo++;
+                    }
+                    return {power: power.value, side, bundle, solo};
                 }
                 try {
-                    return {quiet: at(115), first: at(48.13), rainbowOnly: at(133.02), two: at(133.14),
-                        peak: at(133.40), last: at(184.32), cleared: at(134.12),
-                        mainAccent: at(133.20)[0], laterAccent: at(184.12)[0],
+                    return {bridge: at(115), interlude: [94, 97, 101].map(at), opening: at(1), riffs: [2.25, 48.58, 64.1, 115, 125, 207.6].map(at),
+                        vocals: [176.7, 179.55, 182.2].map(at), soloPeak: [170.6, 174.48].map(at), soloEdges: [154.9, 156.68, 175.65].map(at),
+                        peak: at(133.59), cleared: at(134.12), relay: at(136.24),
+                        mainAccent: at(133.20).power, beforeReentry: at(183.40), edgeReentry: at(183.85), reentry: at(184.03),
                         cloud: [119.8, 132.28, 132.77, 133.2].map(time => {
                             at(time);
                             return cloudLight.value;
@@ -165,13 +188,22 @@ def main():
                     at(audioPlayer.currentTime);
                 }
             })()""")
-            assert response["quiet"][1:] == [0, 0] and response["cleared"][1:] == [0, 0], response
-            assert response["first"][1] > .3 and response["first"][2] == 0, response
-            assert response["rainbowOnly"][0] > .45 and response["rainbowOnly"][1:] == [0, 0], response
-            assert response["two"][1] > .3 and response["two"][2] == 0, response
-            assert min(response["peak"][1:] + response["last"][1:]) > .3, response
-            assert response["peak"][0] > response["quiet"][0] + .25, response
-            assert response["mainAccent"] > response["laterAccent"], response
+            assert response["opening"]["side"] == 0 and response["bridge"]["side"] >= 1, response
+            assert all(1 <= riff["side"] <= 2 and riff["bundle"] == 0 for riff in response["riffs"]), response
+            assert all(voice["side"] <= 2 and voice["bundle"] == 0 for voice in response["vocals"]), response
+            assert all(frame["side"] >= 1 for frame in response["interlude"]), response
+            assert all(frame["solo"] in (10, 14) for frame in response["soloPeak"]), response
+            before_solo, first_row, after_solo = response["soloEdges"]
+            assert before_solo["solo"] == after_solo["solo"] == 0 and first_row["solo"] in (5, 7), response
+            assert after_solo["side"] <= 2, response
+            assert response["peak"]["side"] >= 10 and response["peak"]["bundle"] in (3, 4), response
+            assert response["cleared"]["bundle"] == 0, response
+            assert response["relay"]["bundle"] == response["peak"]["bundle"], response
+            assert response["peak"]["power"] > response["bridge"]["power"] + .25, response
+            assert response["mainAccent"] > .85, response
+            assert response["beforeReentry"]["bundle"] == response["edgeReentry"]["bundle"] == 0, response
+            assert response["reentry"]["bundle"] in (3, 4), response
+            assert response["reentry"]["power"] > response["beforeReentry"]["power"] + .20, response
             shade, before_open, opening, bright = response["cloud"]
             assert shade < .4 and opening > before_open and bright >= opening and bright > .9, response
             for position, cue in ((23, 'mist'), (44.8, 'light'), (54, 'wake'), (77, 'reach'), (111, 'void'),
@@ -346,7 +378,8 @@ def main():
             assert reaction[0] >= .40 and reaction[1] >= 1, reaction
             assert 0 < reaction[2] < reaction[0] and 0 < reaction[3] < reaction[1], reaction
             assert 0 < reaction[4] < .5 and 0 < reaction[5] < .90 and .015 <= reaction[6] <= .75, reaction
-            assert reaction[7] <= 512 and .002 < reaction[8] < .65 and reaction[9] > 0, reaction
+            # At the finale cue the crown has flown in front of the album.
+            assert reaction[7] <= 512 and .002 < reaction[8] < .65 and reaction[9] < 0, reaction
             assert abs(reaction[10] - 1.0) < 0.02, ('gem scale distorted', reaction[10])
             print('[MAJESTY_AUDIO_RESPONSE]', reaction, flush=True)
         print('[PRISM_PROFILE_PASSED]', label, layer, flush=True)
@@ -361,8 +394,8 @@ def main():
             };
         })()'''
         tracks = [(1, None, 77), (2, None, 65), (3, 'hue-gem-scatter', 74),
-                  (4, 'hue-fishtank-wall', 55), (5, 'hue-conquest-wall', 95),
-                  (5, 'hue-conquest-wall', 246), (6, 'hue-weight-wall', 70),
+                  (4, 'hue-fishtank-wall', 55), (5, 'hue-conquest-wall', 90.5),
+                  (5, 'hue-conquest-wall', 243.55), (6, 'hue-weight-wall', 70),
                   (7, 'hue-hero-wall', 80), (8, 'hue-playdead-wall', 27),
                   (9, 'hue-devour-wall', 76)]
         for label, width, height, mobile in [('desktop', 1440, 900, False),
@@ -384,6 +417,8 @@ def main():
                     assert time.monotonic() < deadline, (label, track, 'audio not ready')
                     time.sleep(.1)
                 c.eval_js(f"window.__huePlayControls.seekToTime({at}); setMobileMusicView('prism');")
+                if track == 5:
+                    c.eval_js(f"Object.defineProperty(audioPlayer, 'currentTime', {{configurable:true, get:()=>{at}}})")
                 if not mobile:
                     c.call('Input.dispatchMouseEvent', {'type': 'mouseMoved', 'x': 1, 'y': 1})
                 probe = """(() => {
@@ -406,11 +441,13 @@ def main():
                         if (!sparks?.visible || offset < .176) return null;
                         sparks.updateMatrixWorld(true);
                         const {position, aVel, aSeed} = sparks.geometry.attributes;
+                        const finale = sparks.material.uniforms.uFinale?.value > .5;
                         let top = -Infinity;
                         for (let i = 0; i < position.count; i++) {
                             const velocity = Math.max(0, aVel.getY(i));
                             const maxRise = velocity * (aSeed.getY(i) < .5 ? 2.4 : 1.06);
-                            top = Math.max(top, position.getY(i) + maxRise);
+                            const baseY = finale ? (position.getY(i) - .49) * .51 : position.getY(i);
+                            top = Math.max(top, baseY + maxRise);
                         }
                         const sparkTop = new THREE.Vector3(0, top, 0).applyMatrix4(sparks.matrixWorld).project(camera).y;
                         return {xs, ys, offset, sparkTop};
@@ -447,6 +484,8 @@ def main():
                 else:
                     assert result['ys'][0] < -1 and result['ys'][1] > 1, (label, track, result)
                     assert result['xs'][0] < -1 and result['xs'][1] > 1, (label, track, result)
+                if track == 5:
+                    c.eval_js("delete audioPlayer.currentTime")
                 assert result.get('sparkTop', 0) < .985, (label, track, at, result)
                 assert result.get('crownTop', 0) < .94, (label, track, result)
                 assert c.eval_js("document.body.classList.contains('hue-prism-only') && !audioPlayer.paused")
@@ -466,11 +505,133 @@ def main():
             assert not [e for e in c.events if e.get('method') == 'Runtime.exceptionThrown'], c.events
         print('[PRISM_FRAMING_ALL_PASSED]', flush=True)
 
-    try:
-        c = v.CDPClient(v.wait_for_cdp(cp))
+    with test_cdp(v.CDPClient, v.wait_for_cdp(cp)) as c:
         c.call('Page.enable')
         c.call('Runtime.enable')
         c.call('Page.addScriptToEvaluateOnNewDocument', {'source': render_scale_preload() + "\ntry{localStorage.removeItem('hue_play_unlocked_v1')}catch(e){}"})
+        if args.shark_only:
+            sample = """(() => {
+                const { scene } = hueViewer;
+                const wall = scene.getObjectByName('hue-fishtank-wall');
+                if (!wall) return null;
+                const u = wall.material.uniforms;
+                const center = u.uSharkCenter.value, size = u.uSharkSize.value, style = u.uSharkStyle.value;
+                return { time: audioPlayer.currentTime, renderTime: style.w, visible: wall.visible && style.x > .001,
+                    opacity: style.x, feather: style.y * Math.max(size.x * innerWidth, size.y * innerHeight) / 2,
+                    swim: u.uSharkMotion.value.w, reveal: style.z, jaw: u.uSharkJaw.value, x: center.x,
+                    heading: u.uSharkMotion.value.x, wakeX: u.uWakeNdc.value.x, wakeY: u.uWakeNdc.value.y,
+                    wakeDirection: u.uWakeDirection.value.length(), surge: u.uWakeSurge.value,
+                    waveRadius: u.uWakeRadius.value, lightPhase: u.uSharkLightPhase.value,
+                    left: center.x - size.x * 1.15, right: center.x + size.x * 1.15,
+                    bottom: center.y - size.y * .64, top: center.y + size.y * .74,
+                    width: size.x, wake: u.uWake.value };
+            })()"""
+
+            def seek_shark(at, visible, tolerance=.65):
+                c.eval_js(f"__huePlayControls.seekToTime({at})")
+                deadline = time.monotonic() + 8
+                while True:
+                    now = c.eval_js(sample)
+                    if now and abs(now['time'] - at) < tolerance and now['visible'] == visible:
+                        if not visible or abs(now['time'] - now['renderTime']) < min(.45, tolerance) and abs(now['renderTime'] - at) < tolerance:
+                            return now
+                    assert time.monotonic() < deadline, (at, now)
+                    time.sleep(.08)
+
+            for label, width, height, mobile, reduced in [
+                ('desktop', 1440, 900, False, False), ('wide', 1920, 820, False, False),
+                ('mobile', 390, 844, True, False),
+                ('narrow', 320, 740, True, False), ('reduced', 390, 844, True, True),
+            ]:
+                c.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': height, 'deviceScaleFactor': 1, 'mobile': mobile})
+                c.call('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': 'reduce' if reduced else 'no-preference'}]})
+                c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html'})
+                c.call('Page.bringToFront')
+                v.wait_gate_interactive(c)
+                v.wait_ready(c)
+                v.type_gate_chars(c, 'RGB')
+                v.wait_gate_hidden(c)
+                c.eval_js("document.getElementById('btnEnterMusicPlayer').click(); loadTrack(3,true); setMobileMusicView('prism');")
+                deadline = time.monotonic() + 14
+                while not c.eval_js("audioPlayer.currentSrc.includes('/04.mp3') && audioPlayer.readyState >= 2 && __hueScreensaver.prismOpacity() > .98"):
+                    assert time.monotonic() < deadline, (label, 'track 04 not ready')
+                    time.sleep(.1)
+                seek_shark(65, False)
+                teaser = seek_shark(85, True)
+                assert teaser['jaw'] == 0 and teaser['opacity'] > .25, (label, teaser)
+                seek_shark(90, False)
+                assert seek_shark(119, True)['jaw'] == 0, label
+                shadow = seek_shark(125, True)
+                assert .31 < shadow['opacity'] <= .34 and shadow['width'] > .24 and 12 < shadow['feather'] < 26 and shadow['reveal'] == shadow['jaw'] == 0, (label, shadow)
+                if label == 'desktop':
+                    v.save_shot(c, str(out), 'desktop_shadow.png')
+                assert seek_shark(135, True)['jaw'] == 0, label
+                seek_shark(141, False)
+                for name, early, peak, late, gone in [
+                    ('middle', 159, 163.8, 179, 185),
+                    ('second', 211, 217.1, 237, 241),
+                    ('final', 271, 277.65, 299, 303),
+                ]:
+                    start = seek_shark(early, True)
+                    highlight = seek_shark(peak, True)
+                    v.save_shot(c, str(out), label + '_' + name + '.png')
+                    linger = seek_shark(peak + 2.6, True)
+                    if label == 'desktop' and name == 'final':
+                        v.save_shot(c, str(out), 'desktop_final_linger.png')
+                    end = seek_shark(late, True)
+                    assert start['jaw'] == end['jaw'] == 0, (label, name, start, end)
+                    assert (highlight['jaw'] == 0 if reduced else highlight['jaw'] > .75), (label, name, highlight)
+                    assert (linger['jaw'] == 0 if reduced else linger['jaw'] > .65), (label, name, linger)
+                    if reduced:
+                        assert highlight['surge'] == highlight['lightPhase'] == 0, (label, name, highlight)
+                    else:
+                        assert abs(highlight['wakeDirection'] - 1) < .001 and .1 < highlight['lightPhase'] < .6, (label, name, highlight)
+                        if name == 'final':
+                            assert highlight['surge'] > .7 and linger['waveRadius'] > highlight['waveRadius'] + .25, (label, highlight, linger)
+                        else:
+                            assert highlight['surge'] == linger['surge'] == 0, (label, name, highlight)
+                    assert highlight['width'] > .20 and (.37 if reduced else .68) < highlight['opacity'] <= .74, (label, name, highlight)
+                    if not reduced:
+                        assert 8 < highlight['feather'] < 15 and highlight['feather'] < shadow['feather'], (label, name, highlight)
+                    for pose in (start, highlight, end):
+                        assert -1 < pose['left'] < pose['right'] < 1 and (-.07 if mobile else -.15) < pose['bottom'] < pose['top'] < .95, (label, name, pose)
+                        if not mobile:
+                            assert pose['left'] > -.25 or pose['bottom'] > .04, (label, name, pose)
+                    if reduced:
+                        assert all(p['swim'] == p['wake'] == p['reveal'] == 0 for p in (start, highlight, end)), (label, name)
+                    else:
+                        xs = [p['x'] for p in (start, highlight, end)]
+                        assert highlight['wake'] > .14 and max(xs) - min(xs) > .09, (label, name, start, highlight, end)
+                        start_area = start['width'] * (start['top'] - start['bottom'])
+                        highlight_area = highlight['width'] * (highlight['top'] - highlight['bottom'])
+                        assert highlight['reveal'] > .9 and highlight_area > start_area * 1.15, (label, name, start, highlight)
+                        if name == 'final':
+                            min_width = .66 if mobile else .54
+                            assert highlight['width'] >= min_width, (label, name, highlight)
+                    print('[FISHTANK_SHARK_PASS]', label, name, round(highlight['width'], 3), flush=True)
+                    seek_shark(gone, False)
+                if not reduced:
+                    for view in ('cd', 'pet'):
+                        c.eval_js(f"setMobileMusicView('{view}')")
+                        assert seek_shark(277.65, True)['width'] > .20, (label, view)
+                    c.eval_js("setMobileMusicView('prism'); __huePlayControls.setPlayingState(false)")
+                    for start, duration in [(157.5, 26.5), (205, 35), (265, 37)]:
+                        turn_at = start + duration * (.5 - .07) / .77
+                        before = seek_shark(turn_at - .16, True, .045)
+                        after = seek_shark(turn_at + .16, True, .045)
+                        assert -.08 < before['heading'] < 0 < after['heading'] < .08, (label, before, after)
+                        assert abs(after['wakeX'] - before['wakeX']) < .04 and abs(after['wakeY'] - before['wakeY']) < .02, (label, before, after)
+                c.eval_js("loadTrack(4,true)")
+                deadline = time.monotonic() + 5
+                while c.eval_js(sample)['visible']:
+                    assert time.monotonic() < deadline, (label, 'shark remained visible after changing tracks')
+                    time.sleep(.1)
+                errors = [e for e in c.events if e.get('method') == 'Runtime.exceptionThrown'
+                          or e.get('method') == 'Runtime.consoleAPICalled'
+                          and any('VALIDATE_STATUS' in arg.get('value', '') for arg in e['params']['args'] if isinstance(arg.get('value'), str))]
+                assert not errors, (label, errors)
+                print('[FISHTANK_SHARK_PASSED]', label, flush=True)
+            return
         if args.crown_flight_only:
             sample_crown = """(() => {
                 const { scene, camera } = hueViewer;
@@ -496,7 +657,8 @@ def main():
                     .applyMatrix4(halo.matrixWorld).project(camera);
                 return { minX, maxX, minY, maxY, fraction: (maxX-minX) / 2, nearGap: nearest - camera.near,
                     gap: Math.hypot((light.x-crownCenter.x) * innerWidth / 2, (light.y-crownCenter.y) * innerHeight / 2),
-                    approach: crown.parent.userData.closeUp, time: u.uTime.value };
+                    approach: crown.parent.userData.closeUp, time: u.uTime.value,
+                    x: crownCenter.x, y: crownCenter.y, yaw: crown.rotation.y };
             })()"""
 
             def seek_crown(at, in_flight):
@@ -527,32 +689,50 @@ def main():
                 while not c.eval_js("audioPlayer.currentSrc.includes('/03.mp3') && audioPlayer.readyState >= 2 && __hueScreensaver.prismOpacity() > .98"):
                     assert time.monotonic() < deadline, (label, 'track 03 not ready')
                     time.sleep(.1)
-                distant = seek_crown(68, False)
-                first = seek_crown(73.26, not reduced)
-                v.save_shot(c, str(out), label + '_first.png')
-                final = seek_crown(244.25, not reduced)
-                v.save_shot(c, str(out), label + '_final.png')
+                distant = seek_crown(60, False)
                 # Portrait lyrics sit below the crown; landscape lyrics sit to its left.
                 min_y = -.18 if mobile else -.55
                 assert distant['fraction'] < .15 and distant['gap'] < 2, (label, distant)
-                if reduced:
-                    assert final['fraction'] < distant['fraction'] * 1.25, (label, distant, final)
-                else:
-                    assert max(.145, distant['fraction'] * 2.4) < first['fraction'] < final['fraction'] <= .46, (label, distant, first, final)
-                    assert seek_crown(245.6, True)['fraction'] > first['fraction'], label
+                for name, start, mid, finish in [('first', 66, 76, 86), ('second', 180, 190, 200), ('final', 244, 252, 260)]:
+                    poses = [seek_crown(at, not reduced) for at in (start, mid, finish)]
+                    v.save_shot(c, str(out), label + '_' + name + '.png')
+                    for pose in poses:
+                        assert -.94 < pose['minX'] < pose['maxX'] < .94 and min_y < pose['minY'] < pose['maxY'] < .94, (label, name, pose)
+                        if not mobile:
+                            assert pose['minX'] > 0, (label, name, 'crown entered the lyrics half', pose)
+                        assert pose['nearGap'] > 0 and pose['gap'] < 2, (label, name, pose)
+                    if reduced:
+                        assert max(p['fraction'] for p in poses) < distant['fraction'] * 1.30, (label, name, poses)
+                    else:
+                        assert all(max(.12, distant['fraction'] * 1.65) < p['fraction'] <= .46 for p in poses), (label, name, poses)
+                        for before, after, minimum in zip(poses, poses[1:], (.06, .04)):
+                            motion = (after['x'] - before['x']) ** 2 + (after['y'] - before['y']) ** 2
+                            assert motion > minimum ** 2, (label, name, poses)
+                        assert poses[0]['yaw'] + .8 < poses[1]['yaw'] < poses[2]['yaw'] - .8, (label, name, poses)
+                    print('[CROWN_FLIGHT_SEGMENT]', label, name, [round(p['fraction'], 3) for p in poses], flush=True)
+                if not reduced:
                     for view in ('cd', 'pet'):
                         c.eval_js(f"setMobileMusicView('{view}')")
-                        close = seek_crown(244.25, True)
+                        close = seek_crown(255, True)
                         assert close['gap'] < 2 and min_y < close['minY'] < close['maxY'] < .92, (label, view, close)
-                for pose in (first, final):
-                    assert -.94 < pose['minX'] < pose['maxX'] < .94 and min_y < pose['minY'] < pose['maxY'] < .94, (label, pose)
-                    if not mobile:
-                        assert pose['minX'] > 0, (label, 'crown entered the lyrics half', pose)
-                    assert pose['nearGap'] > 0 and pose['gap'] < 2, (label, pose)
-                assert seek_crown(70, False)['fraction'] < .16, label
-                assert seek_crown(250, False)['fraction'] < .16, label
+                for at, visible in [(261.15, True), (273, False)]:
+                    c.eval_js(f"__huePlayControls.seekToTime({at}); __wakeHue3D(3000)")
+                    deadline = time.monotonic() + 8
+                    while not c.eval_js(f'''(() => {{
+                        const scene = hueViewer.scene;
+                        const crown = scene.getObjectByName('hue-cut-gem');
+                        const fracture = scene.getObjectByName('hue-crown-fracture');
+                        const time = scene.getObjectByName('hue-gem-scatter').material.uniforms.uTime.value;
+                        return Math.abs(time - {at}) < .55 && !crown.visible &&
+                            fracture.visible === {str(visible).lower()};
+                    }})()'''):
+                        assert time.monotonic() < deadline, (label, at, 'crown fracture visibility')
+                        time.sleep(.075)
+                    if visible:
+                        v.save_shot(c, str(out), label + '_fracture.png')
+                assert seek_crown(60, False)['fraction'] < .16, label
                 assert not [e for e in c.events if e.get('method') == 'Runtime.exceptionThrown'], label
-                print('[CROWN_FLIGHT_PASSED]', label, first['fraction'], final['fraction'], flush=True)
+                print('[CROWN_FLIGHT_PASSED]', label, flush=True)
             return
         if args.seek_bar_only:
             for mobile, width, height in [(False, 1440, 900), (True, 390, 844)]:
@@ -725,7 +905,7 @@ def main():
                 wait_for_trace(flat, 'player gain mute')
                 assert c.eval_js('!audioPlayer.paused && audioPlayer.volume > 0')
                 v.save_shot(c, str(out), label + '_muted.png')
-                c.eval_js("window.__hueSetVolume(.7)")
+                c.eval_js("window.__hueSetVolume(.5)")
                 wait_for_trace(lambda s: s['deviation'] >= 6, 'unmute did not restore motion')
                 c.eval_js("window.__originalPlaydeadAnalyser = window.__hueAudioAnalyser; window.__hueAudioAnalyser = {fftSize:128,frequencyBinCount:64,getFloatTimeDomainData: a=>a.fill(0),getByteFrequencyData:a=>a.fill(210)};")
                 wait_for_trace(flat, 'silent audio with nonzero stale spectrum')
@@ -734,12 +914,8 @@ def main():
                 c.eval_js("audioPlayer.muted = true")
                 wait_for_trace(flat, 'native audio mute')
                 c.eval_js("audioPlayer.muted = false; __huePlayControls.setPlayingState(false)")
-                deadline = time.monotonic() + 5
-                while state()['prismActive']:
-                    assert time.monotonic() < deadline, (label, 'pause should exit', state())
-                    time.sleep(.08)
-                c.eval_js("setMobileMusicView('prism')")
-                wait_for_trace(flat, 'manual backdrop while already paused')
+                wait_for_trace(flat, 'manual backdrop should stay and flatten on pause')
+                assert state()['prismActive'] and c.eval_js("document.body.classList.contains('hue-prism-only')"), (label, state())
                 assert c.eval_js("audioPlayer.paused")
                 deadline = time.monotonic() + 8
                 while c.eval_js("Number(document.body.style.getPropertyValue('--hue-prism-foreground') || 1)") != 0:
@@ -774,6 +950,8 @@ def main():
                 v.wait_ready(c)
                 v.type_gate_chars(c, 'RGB')
                 v.wait_gate_hidden(c)
+                default_volume = c.eval_js("[Number(document.getElementById('playerVolumeSlider').value), window.__hueGetVolume()]")
+                assert default_volume == [50, .5], (mobile, default_volume)
                 c.eval_js("document.getElementById('btnEnterMusicPlayer').click(); loadTrack(5,true)")
                 deadline = time.monotonic() + 12
                 while not c.eval_js('!audioPlayer.paused && audioPlayer.currentTime > .2'):
@@ -806,12 +984,21 @@ def main():
                     assert time.monotonic() < deadline, (mobile, state())
                     time.sleep(.15)
                 assert state()['prismActive'] and c.eval_js("document.body.classList.contains('hue-prism-only')")
-                c.eval_js('audioPlayer.pause()')
+                previous_time = c.eval_js("audioPlayer.pause(); audioPlayer.currentTime")
+                time.sleep(.3)
+                assert state()['prismActive'] and c.eval_js("audioPlayer.paused && document.body.classList.contains('hue-prism-only')"), (mobile, state())
+                assert abs(c.eval_js('audioPlayer.currentTime') - previous_time) < .1, (mobile, previous_time)
+                c.eval_js("__huePlayControls.setPlayingState(true)")
                 deadline = time.monotonic() + 4
-                while state()['prismActive']:
-                    assert time.monotonic() < deadline, (mobile, 'native pause did not exit', state())
+                while not c.eval_js(f"!audioPlayer.paused && audioPlayer.currentTime > {previous_time + .1}"):
+                    assert time.monotonic() < deadline, (mobile, 'view-three playback did not resume')
                     time.sleep(.1)
-                assert c.eval_js("audioPlayer.paused && !document.body.classList.contains('hue-prism-only')")
+                assert state()['prismActive'] and c.eval_js("document.body.classList.contains('hue-prism-only')"), (mobile, state())
+                c.eval_js("document.getElementById('btnPlayerPlayPause').click()")
+                time.sleep(.3)
+                assert state()['prismActive'] and c.eval_js("audioPlayer.paused && document.body.classList.contains('hue-prism-only')"), (mobile, state())
+                escape_prism()
+                assert not state()['prismActive'] and c.eval_js("audioPlayer.paused && !document.body.classList.contains('hue-prism-only')"), (mobile, state())
                 c.eval_js("__huePlayControls.setPlayingState(true); __hueScreensaver.activity()")
                 deadline = time.monotonic() + 23
                 while not state()['prismActive']:
@@ -873,7 +1060,8 @@ def main():
                 click_play(mobile)
                 assert state()['prismActive'] and not state()['controlsHidden'] and c.eval_js('!audioPlayer.paused')
                 escape_prism()
-                assert not [e for e in c.events if e.get('method') == 'Runtime.exceptionThrown']
+                exceptions = [e for e in c.events if e.get('method') == 'Runtime.exceptionThrown']
+                assert not exceptions, (label, exceptions)
                 continue
             if idle['active']:
                 c.eval_js('window.__huePlayControls.seekToTime(window.audioPlayer.duration*.70)')
@@ -978,17 +1166,6 @@ def main():
         assert not errors, errors
         (out / 'screensaver-results.json').write_text(json.dumps({'profiles': results, 'backgroundSleep': sleep, 'testRenderScale': os.environ.get('HUE_TEST_RENDER_SCALE', '1')}, ensure_ascii=False, indent=2), encoding='utf-8')
         print('[SCREENSAVER_ALL_PASSED]', flush=True)
-    finally:
-        if c:
-            c.close()
-        proc.terminate()
-        try:
-            proc.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=5)
-        shutil.rmtree(profile, ignore_errors=True)
+
 if __name__ == '__main__':
     main()

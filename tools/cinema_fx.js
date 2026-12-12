@@ -103,30 +103,55 @@
 
   // === #2 切歌「光學溶鏡轉場」 ===
   var lastTrackNum = (window.__hueCurrentTrack && window.__hueCurrentTrack.num) || '';
-  var dissolveTimer = null;
-
+  var visualTrack = lastTrackNum;
+  var pendingTrack = '';
+  var mix = 1, lastFadeFrame = 0, fadeStart = 0, fadeFrom = 1, fading = false;
+  var canvas = document.getElementById('huePrismVisual');
   function triggerDissolve(trackNum) {
-    if (!document.body.classList.contains('hue-prism-active')) return;
     if (!trackNum || trackNum === lastTrackNum) return;
-
-    // 切歌時重置阻尼峰值與光暈，避免上一首殘影帶入下一首
-    envBass *= 0.25;
-    slowBass *= 0.25;
+    envBass *= .25;
+    slowBass *= .25;
     streakAmp = 0;
-
-    dissolveEl.classList.remove('is-pulsing');
-    var prism = document.getElementById('huePrismVisual');
-    if (prism) prism.classList.remove('hue-prism-dissolve');
-    void dissolveEl.offsetWidth;
-    dissolveEl.classList.add('is-pulsing');
-    if (prism && !isReduced()) prism.classList.add('hue-prism-dissolve');
-
-    if (dissolveTimer) clearTimeout(dissolveTimer);
-    dissolveTimer = setTimeout(function () {
-      dissolveEl.classList.remove('is-pulsing');
-      if (prism) prism.classList.remove('hue-prism-dissolve');
-      dissolveTimer = null;
-    }, 660);
+    if (!visualTrack || !document.body.classList.contains('hue-prism-active')) {
+      visualTrack=trackNum;
+      pendingTrack='';
+      fading=false;
+      mix=1;
+      if (canvas) canvas.style.removeProperty('filter');
+      return;
+    }
+    // A new request replaces the pending destination, never the outgoing frame.
+    if (!pendingTrack || trackNum===visualTrack) {
+      lastFadeFrame=fadeStart=performance.now();
+      fadeFrom=mix;
+    }
+    pendingTrack=trackNum===visualTrack ? '' : trackNum;
+    fading=true;
+    if (window.__wakeHue3D) window.__wakeHue3D(1800);
+  }
+  function backdropMix(num) {
+    if (!fading) {visualTrack=num;return 1;}
+    var now=performance.now();
+    // Loading a shader must not consume the transition in one frame.
+    fadeStart+=Math.max(0,now-lastFadeFrame-65);
+    lastFadeFrame=now;
+    if (window.__wakeHue3D) window.__wakeHue3D(200);
+    var duration=isReduced()?180:(pendingTrack?460:740);
+    var x=Math.min(1,Math.max(0,(now-fadeStart)/duration));
+    mix=fadeFrom+((pendingTrack?0:1)-fadeFrom)*x*x*(3-2*x);
+    if (x===1) {
+      if (pendingTrack) {
+        visualTrack=pendingTrack;
+        pendingTrack='';
+        fadeFrom=0;
+        fadeStart=now;
+      } else fading=false;
+    }
+    if(canvas) {
+      if (fading) canvas.style.filter='opacity('+mix+')';
+      else canvas.style.removeProperty('filter');
+    }
+    return mix;
   }
 
   document.addEventListener('hue:trackchange', function (e) {
@@ -363,7 +388,8 @@
         ox += -curPx * halfW * mult;
         oy += curPy * halfH * (mult * 0.8);
       }
-      if (doCenter) {
+      // The Conquest cast frames itself. Keep its light wall covering the viewport.
+      if (doCenter && obj.name !== 'hue-conquest-wall') {
         if (isGem) {
           // 03 皇上吉祥：3D 水晶皇冠平滑降落至視覺正中央
           oy += -0.68 * halfH * centerBlend * (1 - (obj.userData.closeUp || 0));
@@ -394,6 +420,8 @@
   window.__hueCinemaFX = {
     smoothBass: smoothBass,
     triggerDissolve: triggerDissolve,
+    backdropMix: backdropMix,
+    outgoingTrack: function () { return pendingTrack ? visualTrack : ''; },
     apply3DParallax: apply3DParallax,
     renderPrismForeground: renderPrismForeground,
     triggerStreak: function (amp) {
@@ -471,7 +499,8 @@
     ['母帶後期處理工程師 Mastering Engineer', ['陳陸泰 LuTai Chen (A-Tai)']],
     ['母帶後期處理錄音室 Mastering Studio', ['原艾母帶工程（東京）Mugwort Mastering (Tokyo)']],
     ['器材支援 Equipment Support', ['錢煒安 Zen Chien @112F Recording Studio']],
-    ['專輯設計 Album Design', ['知更 John Stoniae', '姆貓 Cape Lee']]
+    ['專輯設計 Album Design', ['知更 John Stoniae', '姆貓 Cape Lee']],
+    ['07 狗英雄 · 3D 模型', ['Dalmatian by vinish.dev · CC BY 4.0 · 玻璃材質與耳形改作']]
   ];
 
   var creditsOverlay = document.createElement('div');

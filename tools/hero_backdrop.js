@@ -147,6 +147,7 @@ const HUE_HERO_AUDIO = {
         uWaveEnergy: { value: 0 },
         uWavePos: { value: 0 },
         uOpacity: { value: 0 },
+        uLightLevel: { value: 0 },
       },
       vertexShader: /* glsl */ `
         uniform float uPrismOffsetY;
@@ -174,12 +175,10 @@ const HUE_HERO_AUDIO = {
         // 單道電影寬銀幕水平流光（平時俐落平順，遇 138 BPM 重拍與音波時產生電吉他弦般的震動與色散爆發！）
         float anamorphicStreak(vec2 uv, float yPos, float speedMul, float phaseOff, float thick, float pulse, float waveE, float spark, float phase, float t, float vibSeed) {
           // 音樂驅動的橫向音波弦震（平時幾乎平直，重拍與高頻瞬態時上下高頻彈震！）
-          float centerEnv = exp(-pow((uv.x - 0.5) * 1.35, 2.0));
-          float bassVib = sin(uv.x * (16.0 + vibSeed * 5.0) - phase * 4.8 + vibSeed) * (0.009 * pulse + 0.015 * waveE) * centerEnv;
-          float hiVib = sin(uv.x * (36.0 + vibSeed * 8.0) + t * 32.0 + vibSeed * 3.1) * (0.0045 * spark + 0.003 * pulse);
-          float dy = (uv.y - yPos) - (bassVib + hiVib);
-
-          // 疾馳光頭從左向右飛掠並拖出細長流光，重拍時拖尾拉長、光束加粗震亮
+          float x=uv.x-.5;
+          float drift=t*.64+vibSeed;
+          float arc=sin(x*4.2+drift)*(.022+.011*waveE)+.029*x*cos(drift*.73);
+          float dy=uv.y-yPos-arc-.007*sin(x*8.3-phase*1.8+vibSeed)*(pulse+.38*spark);
           float headX = fract(phase * speedMul + phaseOff) * 1.9 - 0.45;
           float dx = uv.x - headX;
           float tailLen = 0.28 + 0.26 * pulse + 0.18 * waveE;
@@ -190,10 +189,10 @@ const HUE_HERO_AUDIO = {
           float beatSpan = (0.28 * pulse + 0.42 * waveE) * exp(-pow((uv.x - 0.5) * 1.15, 2.0));
           float xVis = clamp(envX + beatSpan, 0.0, 1.35);
 
-          float dynThick = thick * (1.0 + 0.65 * pulse + 0.45 * waveE);
-          float core = exp(-pow(dy / dynThick, 2.0));
-          float halo = exp(-pow(dy / (dynThick * 4.4), 2.0)) * (0.34 + 0.22 * pulse);
-          return (core + halo) * xVis;
+          float q=dy/(thick*(1.35+.62*pulse+.42*waveE));
+          float ridge=exp(-q*q*2.);
+          float band=exp(-.086*(q+1.8)*(q+1.8));
+          return (ridge*.68+band*.76)*xVis;
         }
 
         // 俐落斜切光痕（反咬瞬間的動感斜切刀光：核心銳利＋漸層尾跡）
@@ -213,7 +212,7 @@ const HUE_HERO_AUDIO = {
         void main() {
           // 1) CD 專輯底緣以上平滑淡出歸純白，保護歌詞與控制列
           float bottomFade = smoothstep(0.42, 0.62, vUv.y);
-          if (bottomFade <= 0.001) {
+          if (uOpacity <= 0.001 || bottomFade <= 0.001) {
             gl_FragColor = vec4(1.0, 1.0, 1.0, 0.0);
             return;
           }
@@ -228,17 +227,14 @@ const HUE_HERO_AUDIO = {
           float stB = 0.0;
 
           // R 紅通道流光
-          stR += anamorphicStreak(vUv, 0.65, 0.44, 0.10, 0.0055, uPulse, uWaveEnergy, uSpark, uStreakPhase, uTime, 1.1) * 1.00;
-          stR += anamorphicStreak(vUv, 0.80, 0.56, 0.58, 0.0064, uPulse, uWaveEnergy, uSpark, uStreakPhase, uTime, 3.7) * 1.08;
+          stR += anamorphicStreak(vUv, 0.67, 0.44, 0.10, 0.0055, uPulse, uWaveEnergy, uSpark, uStreakPhase, uTime, 1.1) * 1.00;
           // G 綠通道流光
-          stG += anamorphicStreak(vUv, 0.70, 0.62, 0.34, 0.0060, uPulse, uWaveEnergy, uSpark, uStreakPhase, uTime, 2.3) * 1.00;
-          stG += anamorphicStreak(vUv, 0.85, 0.42, 0.82, 0.0054, uPulse, uWaveEnergy, uSpark, uStreakPhase, uTime, 5.1) * 0.94;
+          stG += anamorphicStreak(vUv, 0.747, 0.62, 0.34, 0.0060, uPulse, uWaveEnergy, uSpark, uStreakPhase, uTime, 2.3) * 1.00;
           // B 藍通道流光
-          stB += anamorphicStreak(vUv, 0.75, 0.50, 0.22, 0.0066, uPulse, uWaveEnergy, uSpark, uStreakPhase, uTime, 4.3) * 1.05;
-          stB += anamorphicStreak(vUv, 0.90, 0.66, 0.69, 0.0048, uPulse, uWaveEnergy, uSpark, uStreakPhase, uTime, 6.8) * 0.88;
+          stB += anamorphicStreak(vUv, 0.827, 0.50, 0.22, 0.0066, uPulse, uWaveEnergy, uSpark, uStreakPhase, uTime, 4.3) * 1.05;
 
           // 重拍瞬間的 RGB 水平寬銀幕爆閃光帶（三原色微錯位震開）
-          float flareDy = (vUv.y - 0.75) - sin(vUv.x * 22.0 - uStreakPhase * 6.0) * 0.010 * uWaveEnergy;
+          float flareDy = (vUv.y - 0.75) - sin(vUv.x * 5.0 - uStreakPhase * 1.5) * 0.010 * uWaveEnergy;
           float burstGain = uWaveEnergy * (0.50 + 0.45 * uRoar);
           stR += exp(-pow((flareDy - splitY) / (0.007 + 0.013 * uWaveEnergy), 2.0)) * burstGain * 0.90;
           stG += exp(-pow(flareDy / (0.007 + 0.013 * uWaveEnergy), 2.0)) * burstGain * 0.85;
@@ -285,7 +281,7 @@ const HUE_HERO_AUDIO = {
           vec3 col = (rgbRed * wR + rgbGreen * wG + rgbBlue * wB + rainbowCol * wRain) / totalW;
           float sharedCore = min(stR, min(stG, stB));
           float lensWhite = smoothstep(0.24, 1.18, sharedCore) * (0.44 + 0.32 * uWaveEnergy);
-          col = mix(col, vec3(0.97, 0.98, 1.0), lensWhite);
+          col = mix(col, vec3(0.97, 0.98, 1.0), 0.22 + 0.78 * lensWhite);
 
           float alpha = clamp(wR + wG + wB + wRain, 0.0, 0.32);
           gl_FragColor = vec4(col, alpha * bottomFade * uOpacity);
@@ -298,6 +294,24 @@ const HUE_HERO_AUDIO = {
   // 2. 場景整合
   // ---------------------------------------------------------------------------
   let rig = null;
+  let observedAudio = null;
+
+  function wakeHeroLights() {
+    if (window.__hueCurrentTrack && window.__hueCurrentTrack.num === '07' &&
+        document.body.classList.contains('hue-prism-layer') && window.__wakeHue3D) {
+      window.__wakeHue3D(900);
+    }
+  }
+
+  function watchHeroAudio(audio) {
+    if (!audio || observedAudio === audio) return;
+    const events = ['playing', 'pause', 'ended', 'volumechange', 'seeked'];
+    for (const event of events) {
+      if (observedAudio) observedAudio.removeEventListener(event, wakeHeroLights);
+      audio.addEventListener(event, wakeHeroLights);
+    }
+    observedAudio = audio;
+  }
 
   function ensureRig(THREE, scene) {
     if (rig && rig.scene === scene) return rig;
@@ -360,16 +374,18 @@ const HUE_HERO_AUDIO = {
   // ---------------------------------------------------------------------------
   // 4. 3D 場景同步入口
   // ---------------------------------------------------------------------------
-  window.__syncHueHeroScene = function (THREE, scene, camera, floor, active, opacity, mobile) {
+  window.__syncHueHeroScene = function (THREE, scene, camera, floor, active, opacity, mobile, audio) {
     if (!active || opacity <= 0.002) {
       if (rig) {
         rig.wallMesh.visible = false;
         rig.lastMs = 0;
+        rig.wallMat.uniforms.uLightLevel.value = 0;
       }
       return;
     }
 
     const r = ensureRig(THREE, scene);
+    watchHeroAudio(audio);
     const s = latest;
 
     camera.getWorldDirection(r.forward);
@@ -383,7 +399,8 @@ const HUE_HERO_AUDIO = {
     r.wallMesh.scale.set(wallHalfW * 2.4, wallHalfH * 2.4, 1);
 
     const nowMs = performance.now();
-    const dt = r.lastMs ? Math.min(0.05, Math.max(0.001, (nowMs - r.lastMs) * 0.001)) : 1 / 60;
+    const elapsed = r.lastMs ? Math.max(0.001, (nowMs - r.lastMs) * 0.001) : 1 / 60;
+    const dt = Math.min(0.05, elapsed);
     r.lastMs = nowMs;
 
     // 138 BPM 爽快搖滾包絡（38ms 快攻／220ms 俐落回彈）
@@ -401,11 +418,19 @@ const HUE_HERO_AUDIO = {
     const heroClimax = smooth((s.time - 176.5) / 2.2) * (1 - smooth((s.time - 205.5) / 3.5));
 
     // 單調遞增累積相位：流光與斜切永遠順向高速推進、終段高潮再提速！
-    const motionScale = s.reduced ? 0.30 : 1.0;
-    r.streakPhase += dt * (0.58 + 0.55 * s.rush + 0.85 * r.smoothPulse + 0.72 * heroClimax) * motionScale;
+    const wu = r.wallMat.uniforms;
+    const audible = audio && !audio.paused && !audio.ended && !audio.muted && audio.volume > 0 && audio.readyState >= 2;
+    const target = audible ? heroDogSoundLevel(audio.currentTime) : 0;
+    const light = wu.uLightLevel;
+    light.value += (target - light.value) * (1 - Math.exp(-elapsed / (target > light.value ? .17 : .105)));
+    if (target === 0 && light.value < .014) light.value = 0;
+    if (target === 0 && light.value > 0 && window.__wakeHue3D) window.__wakeHue3D(550);
+    const motionScale = (s.reduced ? 0.30 : 1.0) * light.value;
+    const kick = heroDogLastHit(HUE_HERO_DOG_EVENTS.low, s.time);
+    const beatPush = heroDogHitEnvelope(kick, heroDogHitAge(kick, s.time), .045, .31);
+    r.streakPhase += dt * (0.58 + 0.55 * s.rush + 0.85 * r.smoothPulse + 0.72 * heroClimax + .27 * beatPush) * motionScale;
     r.slashPhase += dt * (0.52 + 0.65 * s.bite + 1.05 * r.smoothSpark + 0.45 * r.smoothPulse + 0.85 * biteFlash + 0.60 * heroClimax) * motionScale;
 
-    const wu = r.wallMat.uniforms;
     wu.uPrismOffsetY.value = 0;
     wu.uAspect.value = camera.aspect;
     wu.uTime.value = s.reduced ? s.time * 0.30 : s.time;
@@ -418,8 +443,9 @@ const HUE_HERO_AUDIO = {
     wu.uSpark.value = clamp(r.smoothSpark + 0.65 * biteFlash + 0.28 * heroClimax);
     wu.uWaveEnergy.value = r.smoothWave;
     wu.uWavePos.value = s.wavePos;
-    wu.uOpacity.value = opacity;
+    wu.uOpacity.value = opacity * light.value * .62 * clamp((221.6-s.time)/10);
 
     r.wallMesh.visible = true;
+    return r.wallMesh;
   };
 })();
