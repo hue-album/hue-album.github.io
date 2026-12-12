@@ -350,6 +350,18 @@ def wait_scene_settled(cdp, timeout=45):
     raise TimeoutError('Scene failed to sleep after physical motion settled')
 
 
+def settle_album_without_backdrop(cdp):
+    # A slow runner may already have crossed the 15s idle threshold.
+    # Measure the album alone after the real fade and two rendered frames.
+    cdp.eval_js("window.__hueScreensaver.activity(false)")
+    deadline = time.monotonic() + 8
+    while cdp.eval_js("document.body.classList.contains('hue-prism-layer')"):
+        assert time.monotonic() < deadline, 'Idle backdrop did not finish fading out'
+        time.sleep(0.1)
+    pump_frames(cdp, 3)
+    assert not cdp.eval_js("document.body.classList.contains('hue-prism-layer')")
+
+
 def pump_frames(cdp, frames=35):
     """主動喚醒並推進指定數量之 rAF 動畫影格，確保相機運鏡與光暈完全收斂。"""
     # These fixtures represent an actively interacting user. Idle/screensaver
@@ -818,6 +830,7 @@ def main():
         pump_frames(cdp, 25)
         wait_gate_hidden(cdp)
         assert_gate_home_transition(cdp, reduced_motion=False)
+        settle_album_without_backdrop(cdp)
 
         unlocked_st = cdp.eval_js(
             f"""
@@ -1194,11 +1207,7 @@ def main():
         assert music_play_st["isMusic"] is True and music_play_st["paused"] is False and music_play_st["backVisible"] is True and music_play_st["causticMix"] > 0.5
         assert_reading_halo(cdp, 'desktop_music')
         # End any active backdrop before capturing the unobstructed player.
-        cdp.eval_js("window.__hueScreensaver.activity(false)")
-        deadline = time.monotonic() + 8
-        while cdp.eval_js("document.body.classList.contains('hue-prism-layer')"):
-            assert time.monotonic() < deadline, 'Idle backdrop did not finish fading out'
-            time.sleep(0.1)
+        settle_album_without_backdrop(cdp)
         save_shot(cdp, out_dir, "play_desktop_playing.png")
         assert_cd_spinning(cdp, 'DESKTOP_MUSIC')
 
@@ -1308,6 +1317,7 @@ def main():
         time.sleep(0.32)
         wait_gate_hidden(cdp)
         assert_gate_home_transition(cdp, reduced_motion=True)
+        settle_album_without_backdrop(cdp)
         mob_tucked = cdp.eval_js(
             """
             (() => {
