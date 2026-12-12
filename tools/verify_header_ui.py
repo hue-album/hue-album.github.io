@@ -460,7 +460,7 @@ def run(resources):
                     assert box['top'] >= box['header'] - 3 and abs(box['dpr'] - 1.5) < 0.001, (label, view, box)
             # 視角按鈕不得改變播放意圖、曲目或進度；使用原生輸入事件。
             audio_checks = []
-            c.eval_js("window.__viewPlayCalls=0;window.__viewOrigPlay=audioPlayer.play;audioPlayer.play=function(){window.__viewPlayCalls++;return window.__viewOrigPlay.apply(this,arguments)}")
+            c.eval_js("window.__viewSeekCount=0;audioPlayer.addEventListener('seeking',()=>window.__viewSeekCount++);window.__viewPlayCalls=0;window.__viewOrigPlay=audioPlayer.play;audioPlayer.play=function(){window.__viewPlayCalls++;return window.__viewOrigPlay.apply(this,arguments)}")
             for method in (['mouse', 'touch', 'space', 'enter'] if mob else ['mouse', 'space', 'enter']):
                 for playing in [False, True]:
                     c.eval_js('window.__hueScreensaver.activity();window.__huePlayControls.setPlayingState(true)')
@@ -470,7 +470,7 @@ def run(resources):
                     assert c.eval_js('!audioPlayer.paused') == playing
                     for view in ['pet', 'prism', 'cd']:
                         sel = view_control(view)
-                        before = c.eval_js('({time:audioPlayer.currentTime,track:window.__hueCurrentTrackIdx,calls:window.__viewPlayCalls})')
+                        before = c.eval_js('({time:audioPlayer.currentTime,clock:performance.now(),seeks:window.__viewSeekCount,track:window.__hueCurrentTrackIdx,calls:window.__viewPlayCalls})')
                         if method == 'mouse':
                             click(sel)
                         elif method == 'touch':
@@ -486,10 +486,13 @@ def run(resources):
                                     ev['text'] = ' ' if method == 'space' else '\r'
                                 c.call('Input.dispatchKeyEvent', ev)
                         check_view(view)
-                        after = c.eval_js('({paused:audioPlayer.paused,playing:window.__hueIsMusicPlaying,time:audioPlayer.currentTime,track:window.__hueCurrentTrackIdx,calls:window.__viewPlayCalls,view:document.body.classList.contains("hue-prism-only")?"prism":window.__mobileMusicView})')
+                        after = c.eval_js('({paused:audioPlayer.paused,playing:window.__hueIsMusicPlaying,time:audioPlayer.currentTime,clock:performance.now(),seeks:window.__viewSeekCount,track:window.__hueCurrentTrackIdx,calls:window.__viewPlayCalls,view:document.body.classList.contains("hue-prism-only")?"prism":window.__mobileMusicView})')
                         assert after['paused'] == (not playing) and after['playing'] == playing and after['view'] == view, (label,method,after)
                         assert after['track'] == before['track'] and after['calls'] == before['calls'], (label,method,before,after)
-                        assert abs(after['time']-before['time']) < (2 if playing else 0.05), (label,method,before,after)
+                        # Audio continues during a slow software-rendered view transition.
+                        elapsed = (after['clock'] - before['clock']) / 1000 if playing else 0
+                        assert after['seeks'] == before['seeks'], (label,method,before,after)
+                        assert abs(after['time']-before['time']-elapsed) < (.5 if playing else .05), (label,method,before,after)
                         audio_checks.append({'method':method,**after})
             lyric_checks = []
             for playing in [False, True]:
@@ -498,11 +501,13 @@ def run(resources):
                 if not playing:
                     click('#btnPlayerPlayPause')
                 target = c.eval_js("(()=>{let a=[...document.querySelectorAll('#playerLyricsScroll .ig-lyric-line')],el=a.find(e=>e.classList.contains('active'));el=el.nextElementSibling||el;el.id='viewSeekTarget';return {time:window.__hueCurrentTrack.lyricTimes[a.indexOf(el)],calls:window.__viewPlayCalls}})()")
+                c.eval_js("window.__lyricSeekAt=null;audioPlayer.addEventListener('seeking',()=>{window.__lyricSeekAt=audioPlayer.currentTime},{once:true})")
                 click('#viewSeekTarget')
+                wait_expr('window.__lyricSeekAt!==null && !audioPlayer.seeking')
                 time.sleep(0.2)
                 st = c.eval_js('({paused:audioPlayer.paused,playing:window.__hueIsMusicPlaying,time:audioPlayer.currentTime,calls:window.__viewPlayCalls})')
                 assert st['paused'] == (not playing) and st['playing'] == playing and st['calls'] == target['calls'], (label,'lyric',st)
-                assert abs(st['time']-target['time']) < (2 if playing else 0.1), (label,target,st)
+                assert abs(c.eval_js('window.__lyricSeekAt')-target['time']) < (.5 if playing else .1), (label,target,st)
                 c.eval_js("document.getElementById('viewSeekTarget').removeAttribute('id')")
                 lyric_checks.append(st)
             print('[LYRIC_SEEK_STATE_PASSED]', label, flush=True)
