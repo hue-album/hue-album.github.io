@@ -240,7 +240,13 @@ def run(resources):
                 };
                 const pixelDelta = (a,b) => a.reduce((sum,value,i) => sum + Math.abs(value - b[i]), 0);
                 return [[480, 270], [224, 380]].map(([width,height]) => {
+                    // CPU rasterization can blend a subpixel ray into its neighbour.
+                    // Sample onset and sustain at native size, and the same instant at
+                    // DPR 2 with the same minimum colour area in CSS pixels.
+                    canvas.width = width * 2; canvas.height = height * 2;
+                    const spectrum2x = draw(at).stats.spectral;
                     canvas.width = width; canvas.height = height;
+                    const onset = draw(at - .10);
                     const onBeat = draw(at);
                     const reduced = draw(at, true);
                     const eclipse = draw(119.8);
@@ -251,7 +257,8 @@ def run(resources):
                         const quietBeat = draw(at);
                         const quietReduced = draw(at, true);
                         return { viewport: [width,height], cue: onBeat.stats.cue,
-                            spectrum: onBeat.stats.spectral, motion,
+                            spectrum: onBeat.stats.spectral, onset: onset.stats.spectral,
+                            spectrum2x, motion,
                             normalBeat: pixelDelta(onBeat.image, quietBeat.image),
                             reducedBeat: pixelDelta(reduced.image, quietReduced.image),
                             eclipse: eclipse.stats.light, returned: returned.stats.light,
@@ -263,7 +270,8 @@ def run(resources):
             })()""")
             for probe in response:
                 assert probe["cue"] == "reach" and probe["bottomWhite"], probe
-                assert min(probe["spectrum"]) >= 12, probe
+                assert max(min(probe["onset"]), min(probe["spectrum"])) >= 12, probe
+                assert min(probe["spectrum2x"]) >= 12 * 4, probe
                 assert probe["motion"] > 6500 and probe["normalBeat"] > probe["reducedBeat"] > 800, probe
                 assert probe["returned"] > probe["eclipse"] * 1.25, probe
             print('[MORE_GLASS_PRISM_WAVEFORM]', response, flush=True)
