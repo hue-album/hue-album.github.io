@@ -578,7 +578,7 @@ def run(resources):
                 for name, early, peak, late, gone in [
                     ('middle', 159, 163.8, 179, 185),
                     ('second', 211, 217.1, 237, 241),
-                    ('final', 271, 277.65, 299, 303),
+                    ('final', 242.95, 246.37, 256, 260),
                 ]:
                     start = seek_shark(early, True)
                     highlight = seek_shark(peak, True)
@@ -618,12 +618,14 @@ def run(resources):
                             assert highlight['width'] >= min_width, (label, name, highlight)
                     print('[FISHTANK_SHARK_PASS]', label, name, round(highlight['width'], 3), flush=True)
                     seek_shark(gone, False)
+                for after in (271, 277.65, 299, 310):
+                    seek_shark(after, False)
                 if not reduced:
                     for view in ('cd', 'pet'):
                         c.eval_js(f"setMobileMusicView('{view}')")
-                        assert seek_shark(277.65, True)['width'] > .20, (label, view)
+                        assert seek_shark(246.37, True)['width'] > .20, (label, view)
                     c.eval_js("setMobileMusicView('prism'); __huePlayControls.setPlayingState(false)")
-                    for start, duration in [(157.5, 26.5), (205, 35), (265, 37)]:
+                    for start, duration in [(157.5, 26.5), (205, 35), (241.1, 18.65)]:
                         turn_at = start + duration * (.5 - .07) / .77
                         before = seek_shark(turn_at - .16, True, .045)
                         after = seek_shark(turn_at + .16, True, .045)

@@ -1099,7 +1099,7 @@ html body #btnPlayerToggleTracks:focus-visible {
 }
 #dotShuffleActive, #dotRepeatActive { visibility: hidden; }
 </style>
-<script defer src="assets/play-ui-bd08ff3b3776.js"></script>
+<script defer src="assets/play-ui-ee82a7d2c20b.js"></script>
 </head>
 <body class="gate-locked h-[100dvh] w-screen overflow-hidden flex flex-col bg-white text-slate-100 select-none">
 
@@ -1167,7 +1167,7 @@ html body #btnPlayerToggleTracks:focus-visible {
         </button>
       </div>
     </div>
-    <small id="hueGateVersion">va9034a27</small>
+    <small id="hueGateVersion">vf6d26230</small>
   </div>
   <script id="hueGatePrepaint">
     (function () {
@@ -13954,6 +13954,18 @@ function attachAudio(){
     else reconcile();
   });
   ['ended','loadedmetadata'].forEach(t=>audio.addEventListener(t,reconcile));
+  audio.addEventListener('seeked',paintPausedBackdrop);
+}
+// The playback clock sleeps on pause. Repaint just the requested still frame.
+function paintPausedBackdrop(){
+  if(!prismActive||!audio||!audio.paused||audio.ended||audio.seeking||
+    !body.classList.contains('hue-prism-only')||!window.__hueCurrentTrack)return;
+  const n=window.__hueCurrentTrack.num,draw=n==='04'?window.__drawHueFishtank:null;
+  if(!draw)return;
+  if(!sizePrism(!!window.__isHueMobileDevice||innerWidth<768||!!window.__isHueSmartTV))return;
+  prismCue=draw(prismContext,prism.width,prism.height,audio.currentTime,0,reduce.matches);
+  prismFrame=-Infinity;
+  if(window.__wakeHue3D)window.__wakeHue3D(180);
 }
 function setHidden(v){if(hidden===v)return;hidden=v;if(v)nodes().forEach(n=>{n.classList.add('hue-saver-control');inertBefore.set(n,n.hasAttribute('inert'));n.setAttribute('inert','');});else{inertBefore.forEach((w,n)=>{if(!w)n.removeAttribute('inert');});inertBefore.clear();}body.classList.toggle('hue-idle-ui',v);}
 function restoreCamera(){const v=window.hueViewer;if(base&&v&&body.classList.contains('music-mode')){v.targetSpherical.radius=base.radius;v.targetSpherical.theta=base.theta;v.targetSpherical.phi=base.phi;window.__musicCamShiftTarget=base.x;window.__musicCamShiftYTarget=base.y;}base=null;pose=null;lastTick=null;}
@@ -14009,7 +14021,7 @@ function tickPrism(now,bass,mobile){
   }
   const lowPower=mobile||!!window.__isHueSmartTV;
   if(!sizePrism(lowPower))return;
-  const iv=reduce.matches?.125:window.__isHueSmartTV?1/15:mobile?1/20:1/30;
+  const iv=reduce.matches? .125:window.__isHueSmartTV?1/15:mobile?1/20:1/30;
   if(now-prismFrame>=iv){prismCue=draw(prismContext,prism.width,prism.height,(audio.paused&&window.__isHueSmartTV)?now*.4:audio.currentTime,Math.max(0,Math.min(1,bass||0)),reduce.matches);prismFrame=Number.isFinite(prismFrame)?now-(now-prismFrame)%iv:now;}
   if(!prismActive){clearTimeout(prismFadeTimer);prismActive=true;body.classList.add('hue-prism-layer','hue-prism-active');}
 }
@@ -14046,7 +14058,7 @@ function input(e){
 ['pointerdown','pointermove','pointerup','pointercancel','touchstart','touchmove','touchend','touchcancel','click','keydown','keyup','wheel','focusin','mousemove'].forEach(t=>window.addEventListener(t,input,{capture:true,passive:false}));
 document.addEventListener('visibilitychange',()=>{down=false;eating=false;eatKey=null;activity();});
 window.addEventListener('blur',()=>{down=false;eating=false;eatKey=null;activity();});
-window.addEventListener('resize',()=>{base=null;pose=null;lastTick=null;if(prismActive){sizePrism(!!window.__isHueMobileDevice||innerWidth<768,true);prismFrame=-Infinity;}activity();});
+window.addEventListener('resize',()=>{base=null;pose=null;lastTick=null;if(prismActive){sizePrism(!!window.__isHueMobileDevice||innerWidth<768,true);prismFrame=-Infinity;paintPausedBackdrop();}activity();});
 document.addEventListener('hue:trackchange',e=>{
   // loadTrack emits this before pausing the old audio source.
   playedCurrentTrack=false;
@@ -14071,9 +14083,9 @@ function tick(now,bass){
   progress=Math.max(0,Math.min(1,(audio.currentTime||0)/Math.max(1,audio.duration||(window.__hueCurrentTrack&&window.__hueCurrentTrack.duration)||1)));
   const p=progress*4;stage=Math.min(3,Math.floor(p));
   const u=p-stage,sm=u*u*(3-2*u),a=keys[stage],b=keys[stage+1],vals=a.map((val,i)=>val+(b[i]-val)*sm);
-  const calm=reduce.matches,gain=calm?0:(mobile?.45:1),ch=window.__musicCurrentChoreo||{},tm=audio.currentTime||0,br=Math.sin(tm*(ch.bpm||90)/60*Math.PI/8);
-  const dt=lastTick===null?.016:Math.max(0,Math.min(.1,now-lastTick));lastTick=now;
-  const bl=1-Math.exp(-dt/1.8),des={theta:base.theta+vals[0]*gain+.009*gain*br,phi:base.phi+vals[1]*gain,radius:base.radius*(1+(vals[2]-1)*(calm?.18:1)+.004*gain*(bass||0)),x:base.x+(mobile||calm?0:vals[3]),y:base.y+(mobile||calm?0:2*br)};
+  const calm=reduce.matches,gain=calm?0:(mobile? .45:1),ch=window.__musicCurrentChoreo||{},tm=audio.currentTime||0,br=Math.sin(tm*(ch.bpm||90)/60*Math.PI/8);
+  const dt=lastTick===null? .016:Math.max(0,Math.min(.1,now-lastTick));lastTick=now;
+  const bl=1-Math.exp(-dt/1.8),des={theta:base.theta+vals[0]*gain+.009*gain*br,phi:base.phi+vals[1]*gain,radius:base.radius*(1+(vals[2]-1)*(calm? .18:1)+.004*gain*(bass||0)),x:base.x+(mobile||calm?0:vals[3]),y:base.y+(mobile||calm?0:2*br)};
   for(const k of Object.keys(des))pose[k]+=(des[k]-pose[k])*bl;
   v.targetSpherical.theta=pose.theta;v.targetSpherical.phi=pose.phi;v.targetSpherical.radius=pose.radius;
   window.__musicCamShiftTarget=pose.x;window.__musicCamShiftYTarget=pose.y;
@@ -14089,6 +14101,7 @@ function startPrism(opts){
   prismTrack=tr;prismFrame=-Infinity;
   sizePrism(!!window.__isHueMobileDevice||innerWidth<768);
   clearTimeout(prismFadeTimer);prismActive=true;body.classList.add('hue-prism-layer','hue-prism-active');
+  paintPausedBackdrop();
   if(keepUI){lastActivity=performance.now();setHidden(false);arm();}else{setHidden(true);}
   if(window.__wakeHue3D)window.__wakeHue3D(1000);
 }
