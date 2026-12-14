@@ -100,7 +100,7 @@
     const signature = body.className + '|' + (drawer ? drawer.className : '');
     if (signature === lastA11y) return;
     lastA11y = signature;
-    [['btnTopShelfToggle','rgbLightboxBar','top-bar-open'],['btnBottomShelfToggle','playBottomControls','bottom-bar-open']].forEach(([id,target,state]) => {
+    [['btnTopShelfToggle','rgbLightboxBar','top-bar-open']].forEach(([id,target,state]) => {
       const e = document.getElementById(id);
       if (e) { e.setAttribute('aria-controls',target); e.setAttribute('aria-expanded',String(body.classList.contains(state))); }
     });
@@ -128,15 +128,15 @@
     const music = body.classList.contains('music-mode');
     if (!music) musicSince = null;
     else if (musicSince === null) musicSince = performance.now();
-    if (body.classList.contains('bottom-bar-open')) complete('shelf');
-    const viewOpen = viewButton.getAttribute('aria-expanded') === 'true';
+
+
     if (music && (body.classList.contains('hue-prism-only') || window.__mobileMusicView === 'pet')) complete('view');
     if (active && active.name === 'shelf' && !canHint()) stop();
     if (active && (active.name === 'align' ? !lightbox :
-        active.name === 'view' ? !music || viewOpen || !canHint() : !isHome())) stop();
+        active.name === 'view' ? !music || !canHint() : !isHome())) stop();
     if (active) return;
     if (lightbox) { if (!offered.align) start('align'); return; }
-    if (music && !viewOpen && !heldPointers.size && canHint() && !offered.view && !records.view.done && records.view.shown < 1) {
+    if (music && !heldPointers.size && canHint() && !offered.view && !records.view.done && records.view.shown < 1) {
       const delay = Math.max(musicSince+1800,quietUntil)-performance.now();
       if (delay > 0) plan(delay);
       else if (innerWidth < 768 || viewButton.matches(':hover,:focus-visible')) start('view');
@@ -150,8 +150,9 @@
     if (rotated && canHint() && !records.shelf.done && records.shelf.shown < 1 && !offered.shelf &&
         !(offered.rgb && offered.tilt) && shelfButton.getClientRects().length) start('shelf');
   }
+  shelfButton.addEventListener('click', () => complete('shelf'));
   const views = document.getElementById('mobileViewSwitcher');
-  new MutationObserver(refresh).observe(views,{subtree:true,attributes:true,attributeFilter:['aria-pressed']});
+  new MutationObserver(refresh).observe(views,{attributes:true,attributeFilter:['data-selected']});
   viewButton.addEventListener('pointerenter',refresh);
   viewButton.addEventListener('focus',refresh);
   new MutationObserver(refresh).observe(viewButton,{attributes:true,attributeFilter:['aria-expanded']});

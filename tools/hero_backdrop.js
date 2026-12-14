@@ -313,6 +313,11 @@ const HUE_HERO_AUDIO = {
     observedAudio = audio;
   }
 
+  window.__hueFXFactories['07']=function(T,scene,mobile,renderer){
+    ensureRig(T,scene);
+    return window.__prepareDog(T,scene);
+  };
+
   function ensureRig(THREE, scene) {
     if (rig && rig.scene === scene) return rig;
 

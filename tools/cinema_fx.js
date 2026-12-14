@@ -238,11 +238,11 @@
     if (Math.abs(curPx - tx) < 0.0005) curPx = tx;
     if (Math.abs(curPy - ty) < 0.0005) curPy = ty;
 
-    var targetCenter = (prismOn && document.body.classList.contains('hue-prism-only')) ? 1 : 0;
+    var targetCenter = document.body.classList.contains('hue-prism-only') ? 1 : 0;
     var ck = 1 - Math.exp(-dt / 0.24);
     centerBlend += (targetCenter - centerBlend) * ck;
     if (Math.abs(targetCenter - centerBlend) < 0.001) centerBlend = targetCenter;
-    var fadeStep = dt / (isReduced() ? 0.18 : 0.7);
+    var fadeStep = dt / (isReduced() ? 0.18 : 1);
     foregroundProgress = targetCenter
       ? Math.min(1, foregroundProgress + fadeStep)
       : Math.max(0, foregroundProgress - fadeStep);
@@ -274,7 +274,7 @@
       var sy = (0.65 + streakAmp * 0.55).toFixed(3);
       var shiftX = (-curPx * 22).toFixed(1);
       var shiftY = (streakTargetY - curPy * 10).toFixed(1);
-      streakEl.style.opacity = (streakAmp * 0.68).toFixed(3);
+      streakEl.style.opacity = (streakAmp * (0.68 - 0.42 * prismForegroundOpacity())).toFixed(3);
       streakEl.style.transform = 'translate3d(' + shiftX + 'px,' + shiftY + 'px,0) scale(' + sx + ',' + sy + ')';
     } else if (streakEl.style.opacity !== '0') {
       streakAmp = 0;
@@ -297,61 +297,355 @@
     return 1 - progress * progress * (3 - 2 * progress);
   }
 
-  function renderPrismForeground(THREE, renderer, drawPass) {
-    var opacity = prismForegroundOpacity();
-    if (opacity <= 0 || opacity >= 1) {
-      if (prismComposite && prismComposite.active) {
-        prismComposite.album.dispose();
-        prismComposite.backdrop.dispose();
-        prismComposite.active = false;
+  // Per-track exposure, saturation and defocus multipliers, in album order.
+  var focusLooks = [
+    [1,1,1],[1.06,.98,.96],[.91,.96,1.08],[1.12,1,.9],
+    [.86,.92,1.2],[1.08,.97,.96],[.96,.91,1.06],[.96,.94,1.02],[.77,.93,1.14]
+  ];
+  // Song time, not frame count: approach, near, release, return.
+  var focusScore=[
+    [[4,9,11,15],[21,24,27,31],[41,43.3,45,48],[61,64,69,72],[73,75,87,91],[122,125,130,134],[153,155,174,175.1],[175.1,175.3,181,182.6],[182.6,183.6,200,207]],
+    [[41,44,47,51],[90,94,98,102],[113,115,123,127],[191,194,197,201],[220,223,226,231],[234,236,245,249],[325,329,331,334],[334,336,342,347]],
+    [[27,41,56,61],[62.8,65.48,87,90.8],[176.5,179.17,201,204.6],[201.8,203,235,240.8],[239.5,242.54,267,271.5]],
+    [[52,54,56,58.6],[87,90,94,98],[101,104,107,110],[145,149,152,156],[184,187,191,195],[216,220,226,229],[231,233,238,242],[248,251,254,257],[257,260,264,269],[283,285,292,298]],
+    [[51,53,54,57],[65,67,69,71],[119,121,122,124],[124,126,128,131],[178,181,184,188],[211,213,217.9,221.8],[217.7,218.15,220.3,223.6],[228,231,233,236]],
+    [[26,29,32,36],[67,70,77,81],[86,89,93,97],[101,104,105,109],[134,137,142,148],[164,168,172,176],[176,179,185,191],[271,274,278,283],[285,289,293,298],[350,353,357,361]],
+    [[19,20,23,26],[28,30,32,35],[46,49,52,55],[57,60,62,65],[100,103,107,111],[158,161,164,168],[170,172,175,179],[186,188.64,192,197],[198,200,204,209]],
+    [[59,61,64,68],[86,89,91,95],[103,106,109,112],[132,135,140,145],[221,224,227,231],[238,241,245,250],[257,261,264,265],[265,266.5,268,269.9]],
+    [[39,41,42,45],[73,76.34,79,83],[150,153.52,156,160],[218,222.53,226,231],[241,243,247,249],[251,253,255,257],[258,261.34,263,266]]
+  ];
+  function easeFocus(x){
+    x=Math.min(1,Math.max(0,x));return x*x*(3-2*x);
+  }
+  function cueFocus(track,t){
+    if(isReduced())return 0;
+    var cues=focusScore[Number(track)-1]||[];
+    var amount=0;
+    for(var i=0;i<cues.length;i++){
+      var q=cues[i];
+      if(t>q[0] && t<q[3])amount=Math.max(amount,easeFocus((t-q[0])/(q[1]-q[0]))*easeFocus((q[3]-t)/(q[3]-q[2])));
+    }
+    return amount;
+  }
+  // Only move a named model or a selected set of its meshes, never the whole sky.
+  var stageNames=['','hue-more-prism-stage','hue-iris-crystal','hue-cut-gem',
+    'hue-fishtank-wall','hue-conquest-orbit','hue-weight-cast','hue-glass-dog','hue-playdead-marionette'];
+  function depthWindow(t,a,b,c,d){
+    return easeFocus((t-a)/(b-a))*easeFocus((d-t)/(d-c));
+  }
+  function takeDepth(scene,id,t,pass){
+    if(id===9)return null;
+    if(id===3&&t<62.8 || id===4&&t<220.17&&!(t>54.111&&t<58.6) || id===5&&(t<217.7||t>224) ||
+       id===7&&t>97&&t<158)return null;
+    var group=scene.getObjectByName(stageNames[id]);
+    if(!group||!group.visible)return null;
+    pass.split=null;
+    if(id===4||id===3&&t>=201.8&&t<241.6){
+      var part=id===4?group:group.getObjectByName('hue-crown-facets');
+      if(!part||!part.visible||!part.material.uniforms||!part.material.uniforms.uPlanePass)return null;
+      pass.split=part.material.uniforms.uPlanePass;
+    }
+    return group;
+  }
+  function nearMesh(id,obj,split){
+    if(id>=6&&id<=8){
+      for(var node=obj;node;node=node.parent)if(node.userData.rackSubject)return true;
+      return false;
+    }
+    if(id===1)return obj.name==='hue-more-prism-emission'||obj.name==='hue-more-concert-lights';
+    if(id===3&&split)return obj.name==='hue-crown-facets';
+    if(id===5)return obj.name.indexOf('hue-conquest-slice-chunk')===0;
+    return true;
+  }
+  var focusShader = `
+    varying vec2 vUv;
+    uniform sampler2D uAlbum,uBackdrop,uSubject;
+    uniform float uRack,uFront,uSongId,uMoment,uClose,uRatio,uGlass;
+    uniform vec3 uHole;
+    uniform vec2 uSoft;
+    uniform vec4 uDisc,uPage;
+    uniform vec3 uLook;
+    uniform vec2 uStep;
+    uniform float uOpacity,uFade,uMusic,uFloorY;
+    float zone(vec4 rect){
+      vec2 d=abs(vUv-rect.xy)/rect.zw;
+      return 1.-smoothstep(.55,1.85,length(d*d)*.78);
+    }
+    void main(){
+      float shield=max(zone(uDisc),zone(uPage));
+      vec2 s=uStep*(.62+.5*shield)*uOpacity;
+      vec4 b=texture2D(uBackdrop,vUv)*.2;
+      vec2 a=s*vec2(.42,.91), c=s*vec2(.91,-.42);
+      b+=.1*(texture2D(uBackdrop,vUv+a)+texture2D(uBackdrop,vUv-a)
+            +texture2D(uBackdrop,vUv+c)+texture2D(uBackdrop,vUv-c));
+      a=s*vec2(1.65,.56); c=s*vec2(.56,-1.65);
+      b+=.1*(texture2D(uBackdrop,vUv+a)+texture2D(uBackdrop,vUv-a)
+            +texture2D(uBackdrop,vUv+c)+texture2D(uBackdrop,vUv-c));
+      float y=dot(b.rgb,vec3(.2126,.7152,.0722));
+      b.rgb=mix(b.rgb,vec3(y),uOpacity*(1.-uLook.y));
+      // Premultiplied white also softens the separate 2D sky beneath WebGL.
+      float strength=mix(uLook.x+.13,uLook.x*.55,shield);
+      // White floor behind the music views, clear above the lower third of the album.
+      float floorY=uFloorY;
+      float whiteFloor=1.-smoothstep(floorY*.48,floorY+.24,vUv.y);
+      strength*=1.-whiteFloor*uMusic;
+      b=mix(b,vec4(1.),(1.-strength)*uOpacity*uFade);
+      if(uOpacity<1. || uRack>0.){
+        vec2 uv=vUv, aspect=vec2(uRatio,1.);
+        vec2 local=(vUv-uDisc.xy)*aspect;
+        float radius=length(local);
+        float ring=0.;
+        if(uSongId==9.){
+          vec2 d=(vUv-uHole.xy)*aspect;
+          float r=max(.001,length(d)), edge=max(.025,uHole.z);
+          float peak=uMoment<110.?76.34:(uMoment<200.?153.52:222.53);
+          float age=uMoment-peak;
+          float wave=exp(-36.*abs(r-edge-.26*age))*step(0.,age);
+          float band=exp(-7.*abs(r/edge-1.13));
+          uv+=d/aspect/r*(.021*wave+.036*band)*uGlass;
+          ring=band*.42+wave*.55;
+        }else if(uSongId==6.||uSongId==4.){
+          float age=uMoment-(uSongId==6.?177.6:220.17);
+          ring=exp(-51.*abs(radius-.24*age))*step(0.,age);
+          uv+=local/aspect/max(.001,radius)*.017*ring*uGlass;
+        }else if(uSongId==5.){
+          float slash=vUv.y-.54+(vUv.x-.5)*.49;
+          float pulse=exp(-7.*abs(uMoment-218.12));
+          ring=exp(-92.*abs(slash))*pulse;
+          uv.y+=.014*sign(slash)*pulse*uGlass;
+        }else if(uSongId==2.){
+          vec2 drop=(vUv-vec2(.53,.93-.138*(uMoment-191.)))*aspect;
+          float dist=length(drop*vec2(1.,.73));
+          float lip=1.-smoothstep(.021,.026,dist);
+          uv-=drop*lip*.63*uGlass/aspect;
+          ring=.54*lip*smoothstep(.016,.024,dist);
+        }
+        vec4 f=texture2D(uAlbum,uv);
+        if(uRack>0.){
+          vec2 d=uSoft*uRack;
+          vec4 soft=.25*(texture2D(uAlbum,uv+d)+texture2D(uAlbum,uv-d)
+             +texture2D(uAlbum,uv+vec2(d.x,-d.y))+texture2D(uAlbum,uv+vec2(-d.x,d.y)));
+          f=mix(f,soft,.64*uRack)*(1.-.28*uRack);
+        }
+        f*=uOpacity;
+        f.rgb+=ring*uGlass*vec3(.81,.93,1.)*f.a;
+        if(uSongId==9.)f*=1.-.65*ring*uGlass;
+        if(uSongId==5. && uMoment<120.)f.rgb+=vec3(.1,.012,.008)*uGlass*f.a*exp(-9.*radius)*(.6+.4*cos(8.*uMoment));
+        if(uFront>0.){
+          vec4 g=texture2D(uSubject,vUv);
+          if(uClose>.001){
+            vec2 d=uClose*uSoft*1.65;
+            g=.32*g+.17*(texture2D(uSubject,vUv+d)+texture2D(uSubject,vUv-d)
+              +texture2D(uSubject,vUv+vec2(-d.x,d.y))+texture2D(uSubject,vUv+vec2(d.x,-d.y)));
+          }
+          g.rgb=mix(g.rgb,vec3(g.a),.42*(1.-uFront));
+          if(uSongId==7.||uSongId==4.||uSongId==3.){
+            vec2 bend=vec2(g.r-g.b,g.g-.41*g.a)*.065/aspect;
+            vec4 image=texture2D(uAlbum,uv+bend);
+            float amount=uGlass*g.a*image.a*.36;
+            vec3 glass=vec3(texture2D(uAlbum,uv+1.32*bend).r,image.g,texture2D(uAlbum,uv+.69*bend).b);
+            g.rgb=mix(g.rgb,glass*g.a,amount);
+          }
+          vec4 behind=g+b*(1.-g.a);
+          vec4 front=f+b*(1.-f.a);
+          b=mix(f+behind*(1.-f.a),g+front*(1.-g.a),uFront);
+        }else b=f+b*(1.-f.a);
       }
-      drawPass(null, opacity > 0);
+      gl_FragColor=b;
+    }`;
+  function projectFocus(pass,node,cam,rect,half,spin){
+    if(!node){rect.set(-5,-5,1,1);return;}
+    node.updateWorldMatrix(true,false);
+    var p=pass.point,x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+    // Unwind disc spin so the focus mask follows the case, not rotating corners.
+    var co=Math.cos(spin||0),si=Math.sin(spin||0);
+    for(var j=0;j<4;j++){
+      var x=j&1?half:-half,y=j&2?half:-half;
+      p.set(x*co+y*si,y*co-x*si,0).applyMatrix4(node.matrixWorld).project(cam);
+      x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);
+      y0=Math.min(y0,p.y);y1=Math.max(y1,p.y);
+    }
+    rect.set(.5+(x0+x1)*.25,.5+(y0+y1)*.25,
+      Math.max(.065,Math.min(.65,(x1-x0)*.25)),Math.max(.065,Math.min(.65,(y1-y0)*.25)));
+  }
+  function releaseFocus(){
+    if(!prismComposite)return;
+    var pass=prismComposite;
+    if(pass.albumLive)pass.album.dispose();
+    if(pass.active)pass.backdrop.dispose();
+    if(pass.subjectLive)pass.subject.dispose();
+    pass.subjectLive=false;
+    pass.albumLive=pass.active=false;
+  }
+  function renderPrismForeground(THREE,renderer,drawPass,scene,camera,disc,page,studio,track,fade){
+    var opacity=prismForegroundOpacity();
+    if(opacity<=0||((!track||fade<=.001)&&opacity>=1)){
+      releaseFocus();
+      drawPass(null,opacity>0);
       return;
     }
-
-    if (!prismComposite) {
-      var options = { format: THREE.RGBAFormat };
-      var album = new THREE.WebGLRenderTarget(1, 1, options);
-      var backdrop = new THREE.WebGLRenderTarget(1, 1, options);
-      album.texture.encoding = backdrop.texture.encoding = renderer.outputEncoding;
-      var material = new THREE.ShaderMaterial({
-        uniforms: {
-          uAlbum: { value: album.texture },
-          uBackdrop: { value: backdrop.texture },
-          uOpacity: { value: 1 }
+    if(!prismComposite){
+      var album=new THREE.WebGLRenderTarget(1,1),backdrop=new THREE.WebGLRenderTarget(1,1);
+      album.texture.encoding=backdrop.texture.encoding=renderer.outputEncoding;
+      var material=new THREE.ShaderMaterial({
+        uniforms:{
+          uSongId:{value:0},uMoment:{value:0},uGlass:{value:0},uRatio:{value:1},uClose:{value:0},uHole:{value:new THREE.Vector3()},
+          uRack:{value:0},uFront:{value:0},uSubject:{value:null},uSoft:{value:new THREE.Vector2()},
+          uAlbum:{value:null},uBackdrop:{value:backdrop.texture},uOpacity:{value:1},uFade:{value:1},uMusic:{value:0},uFloorY:{value:.3},
+          uDisc:{value:new THREE.Vector4()},uPage:{value:new THREE.Vector4()},
+          uLook:{value:new THREE.Vector3()},uStep:{value:new THREE.Vector2()}
         },
-        vertexShader: 'varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}',
-        fragmentShader: 'varying vec2 vUv; uniform sampler2D uAlbum,uBackdrop; uniform float uOpacity;' +
-          'void main(){gl_FragColor=mix(texture2D(uBackdrop,vUv),texture2D(uAlbum,vUv),uOpacity);}',
-        blending: THREE.NoBlending,
-        depthTest: false,
-        depthWrite: false,
-        toneMapped: false
+        vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
+        fragmentShader:focusShader,blending:THREE.NoBlending,depthTest:false,depthWrite:false,toneMapped:false
       });
-      var quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
-      quad.frustumCulled = false;
-      var compositeScene = new THREE.Scene();
+      var quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),material);
+      quad.frustumCulled=false;
+      var compositeScene=new THREE.Scene();
       compositeScene.add(quad);
-      prismComposite = {
-        album: album, backdrop: backdrop, material: material, scene: compositeScene,
-        camera: new THREE.Camera(), size: new THREE.Vector2(), active: false
-      };
+      prismComposite={album:album,backdrop:backdrop,material:material,scene:compositeScene,
+        camera:new THREE.Camera(),point:new THREE.Vector3(),size:new THREE.Vector2(),hidden:[],last:0};
     }
-    var pass = prismComposite;
+    var pass=prismComposite,u=pass.material.uniforms,now=performance.now();
+    var music=document.body.classList.contains('music-mode');
+    var book=music&&window.__mobileMusicView==='pet'?1:0;
+    var look=focusLooks[Number(track)-1]||focusLooks[0];
+    var k=pass.active?1-Math.exp(-(now-pass.last)/165):1;
+    pass.last=now;
+    var t=window.audioPlayer ? window.audioPlayer.currentTime : 0;
+    if(Math.abs(t-pass.lastT)>.65)k=1;
+    pass.lastT=t;
+    var cue=cueFocus(track,t);
+    var target=cue*opacity*fade;
+    pass.rack=pass.active && pass.track===track ? pass.rack+(target-pass.rack)*k : target;
+    pass.track=track;
+    var rack=pass.rack>.002?pass.rack:0;
+    pass.cross=pass.active && pass.trackId===track ? pass.cross+((book?0:1)-pass.cross)*k : (book?0:1);
+    pass.trackId=track;
+    var flight=rack*pass.cross;
+    var id=Number(track);
+    pass.split=null;
+    var hero=flight>.002 && takeDepth(scene,id,t,pass);
+    var split=pass.split;
+    var crown=id===3 && hero && !split ? hero:null;
+    var hole=id===9 && rack && scene.getObjectByName('hue-devour-wall');
+    u.uSongId.value=id;
+    u.uRatio.value=camera.aspect;
+    u.uMoment.value=t;
+    u.uGlass.value=flight*(music ? .7:1);
+    u.uClose.value=flight*(id===3 ? depthWindow(t,75,77,78,80)+depthWindow(t,189,191,192,194)+depthWindow(t,258,260,261,263):
+      id===2 ? depthWindow(t,116,118,119,121)+depthWindow(t,237,239,240,242):
+      id===7 ? depthWindow(t,59,61,62,64)+depthWindow(t,188,190,191,193):0);
+    var depthGain=rack*(book ? .26:music ? .71:1);
+    var reveal=depthGain*(crown ? .12:.87);
+    var radius=(3+2*book)*look[2]*(1-.94*reveal);
+    u.uRack.value=depthGain;
+    u.uSoft.value.set(1.8/innerWidth,1.8/innerHeight);
+    var strength=[0,.63,.58,1,1,.94,.84,.97,.72][id];
+    if(id===5)strength*=depthWindow(t,217.7,218.16,220.3,223.5);
+    if(id===4 && t>100)strength*=depthWindow(t,220.17,221,296,298);
+    u.uFront.value=hero?Math.max(.0001,easeFocus((flight-.06)/.87)*strength*(music ? .8:1)):0;
+    
+    u.uLook.value.lerp(pass.point.set((.55-.2*book)*look[0]+.39*reveal,(.75-.15*book)*look[1]+.22*reveal,radius),k); u.uStep.value.set(u.uLook.value.z/innerWidth,u.uLook.value.z/innerHeight);
+    u.uOpacity.value=opacity;u.uFade.value=fade;
+    u.uFloorY.value=.24+.17*Math.max(0,Math.min(1,(1.25-innerWidth/innerHeight)/.75));
+    u.uMusic.value+=((music?1:0)-u.uMusic.value)*k;
+    camera.updateMatrixWorld();
+    projectFocus(pass,disc,camera,u.uDisc.value,63,disc.rotation.z);
+    projectFocus(pass,music?page:null,camera,u.uPage.value,63);
     renderer.getDrawingBufferSize(pass.size);
-    pass.album.setSize(pass.size.x, pass.size.y);
-    pass.backdrop.setSize(pass.size.x, pass.size.y);
-    pass.active = true;
-    // Blend the completed frames so transparent cases, custom shaders and shadows fade together.
-    try {
-      drawPass(pass.backdrop, false);
-      drawPass(pass.album, true);
-    } finally {
+    var blend=opacity<1||rack>0,auto=renderer.autoClear,hidden=pass.hidden;
+    var scale=blend ? 1 :Math.min(.75,1/renderer.getPixelRatio());
+    pass.backdrop.setSize(Math.max(1,Math.round(pass.size.x*scale)),Math.max(1,Math.round(pass.size.y*scale)));
+    var parts=pass.parts||(pass.parts=[]),rest=pass.rest||(pass.rest=[]);
+    var selective=id===1||id===5||(id>=6&&id<=8)||!!split;
+    pass.active=true;
+    try{
+      if(hole)hole.userData.measureFocus=u.uHole.value;
+      if(crown){
+        if(!pass.from){pass.from=new THREE.Vector3();pass.dest=new THREE.Vector3();}
+        var travel=flight*(1-depthWindow(t,199.5,201.8,241.6,244.3));
+        pass.from.copy(crown.position);
+        var ndc=pass.dest.copy(pass.from).project(camera);
+        var arc=t<120?t-65.48:t<210?t-179.17:t-242.54;
+        var x=music ? u.uDisc.value.x*2-1 : 0;
+        var y=music ? u.uDisc.value.y*2-1 : (camera.aspect<1 ? .245:.04);
+        var sweep=Math.cos(arc*.31);
+        ndc.x+=travel*(x+(camera.aspect<1 ? .265:.21)*sweep-ndc.x);
+        ndc.y+=travel*(y+.105+.116*Math.sin(arc*.31)-ndc.y);
+        crown.position.copy(ndc.unproject(camera));
+        var swell=1+travel*(camera.aspect<1 ? .44:.33);
+        crown.scale.multiplyScalar(swell);
+        crown.updateMatrixWorld(true);
+      }
+      if(hero){
+        if(selective){
+          hero.traverseVisible(function(o){
+            if(o.isMesh||o.isPoints||o.isLine||o.isSprite)
+              (nearMesh(id,o,split)?parts:rest).push(o);
+          });
+          if(split)split.value=-1;
+          else for(var p of parts)p.visible=false;
+        }else hero.visible=false;
+      }
+      drawPass(pass.backdrop,false);
+      if(hero)hero.visible=true;
+      for(var root of scene.children){
+        if(root.visible&&root.name.indexOf('hue-')===0){
+          hidden.push(root);root.visible=false;
+        }
+      }
+      var showStudio=studio.visible;
+      studio.visible=false;
+      if(hero && (!selective||parts.length)){
+        if(!pass.subject){
+          pass.subject=new THREE.WebGLRenderTarget(1,1);
+          pass.subject.texture.encoding=renderer.outputEncoding;
+        }
+        pass.subject.setSize(pass.size.x,pass.size.y);pass.subjectLive=true;
+        if(split)split.value=1;
+        for(var p of parts)p.visible=true;
+        for(var p of rest)p.visible=false;
+        hero.visible=true;
+        drawPass(pass.subject,false);
+        hero.visible=false;
+        u.uSubject.value=pass.subject.texture;
+      }else{
+        u.uFront.value=0;u.uSubject.value=null;
+        if(pass.subjectLive){pass.subject.dispose();pass.subjectLive=false;}
+      }
+      if(blend){
+        pass.album.setSize(pass.size.x,pass.size.y);
+        pass.albumLive=true;
+        drawPass(pass.album,true);
+        u.uAlbum.value=pass.album.texture;
+      }else{
+        u.uAlbum.value=null;
+        if(pass.albumLive){pass.album.dispose();pass.albumLive=false;}
+      }
       renderer.setRenderTarget(null);
+      renderer.render(pass.scene,pass.camera);
+      // Keep the steady foreground on the native multisampled drawing buffer.
+      if(!blend){renderer.autoClear=false;drawPass(null,true);}
+    }finally{
+      renderer.autoClear=auto;
+      renderer.setRenderTarget(null);
+      if(hole)hole.userData.measureFocus=null;
+      if(split)split.value=0;
+      for(var p of parts)p.visible=true;
+      for(var p of rest)p.visible=true;
+      parts.length=rest.length=0;
+      if(hero)hero.visible=true;
+      if(crown){
+        crown.position.copy(pass.from);
+        crown.scale.multiplyScalar(1/swell);
+        crown.updateMatrixWorld(true);
+      }
+      if(showStudio!==undefined)studio.visible=showStudio;
+      for(var obj of hidden)obj.visible=true;
+      hidden.length=0;
     }
-    pass.material.uniforms.uOpacity.value = opacity;
-    renderer.render(pass.scene, pass.camera);
   }
+
 
   // 供 3D 背景派發器（03~09）每幀呼叫：施加立體視差，並在「純背景特效（hue-prism-only）」時平滑將特效置中
   function apply3DParallax(scene, camera) {
@@ -366,6 +660,7 @@
     var fovRad = (camera.fov || 45) * Math.PI / 180;
     var tanHalf = Math.tan(fovRad * 0.5) / (camera.zoom || 1);
     var aspect = camera.aspect || 1.6;
+    var phone=portraitFrame();
     var children = scene.children || [];
     for (var i = 0; i < children.length; i++) {
       var obj = children[i];
@@ -398,14 +693,18 @@
           oy += -0.44 * halfH * centerBlend;
         } else if (obj.name === 'hue-fishtank-wall') {
           // 04 魚缸：微幅等比放大＋下移置中，確保頂部水面無接縫
-          var fScale = 1 + 0.26 * centerBlend;
+          var fScale = 1 + (.26-.115*phone.solo-.052*phone.caption)*centerBlend;
           obj.scale.x *= fScale;
           obj.scale.y *= fScale;
-          oy += -0.25 * halfH * centerBlend;
+          oy -= (.25-.103*phone.solo-.124*phone.caption)*halfH*centerBlend;
         } else if (obj.material && obj.material.uniforms && obj.material.uniforms.uPrismOffsetY) {
           // Move the procedural pattern within its full-screen plane.
           // The crown's halo follows the same offset as its hanging gem.
           var offset = obj.name === 'hue-gem-scatter' ? 0.68 : 0.44;
+          if(obj.name==='hue-devour-wall')offset-=.025*phone.solo+.145*phone.caption;
+          if(obj.name==='hue-weight-wall')offset-=.045*phone.solo+.154*phone.caption;
+          if(obj.name==='hue-playdead-wall')offset-=.04*phone.solo+.154*phone.caption;
+          if(obj.name==='hue-hero-wall')offset-=.105*phone.caption;
           obj.material.uniforms.uPrismOffsetY.value = offset * halfH * centerBlend / obj.scale.y;
         } else {
           oy += -0.44 * halfH * centerBlend;
@@ -417,12 +716,28 @@
     }
   }
 
+  // Normalized, eased portrait framing. Do not follow per-line text width or audio pulses.
+  var phoneFrame={solo:0,caption:0}, lastFrameAt=-1;
+  function portraitFrame(){
+    var now=performance.now(),dt=now-lastFrameAt;
+    if(dt<1 && lastFrameAt>=0)return phoneFrame;
+    var k=lastFrameAt<0||isReduced()?1:1-Math.exp(-dt/195);
+    lastFrameAt=now;
+    var classes=document.body.classList;
+    var active=innerWidth<768 && innerWidth<innerHeight && classes.contains('hue-prism-only')?1:0;
+    var text=active && !classes.contains('hue-visual-only')?1:0;
+    phoneFrame.solo+=(active-phoneFrame.solo)*k;
+    phoneFrame.caption+=(text-phoneFrame.caption)*k;
+    return phoneFrame;
+  }
   window.__hueCinemaFX = {
+    portraitFrame:portraitFrame,
     smoothBass: smoothBass,
     triggerDissolve: triggerDissolve,
     backdropMix: backdropMix,
     outgoingTrack: function () { return pendingTrack ? visualTrack : ''; },
     apply3DParallax: apply3DParallax,
+    releaseFocus: releaseFocus,
     renderPrismForeground: renderPrismForeground,
     triggerStreak: function (amp) {
       if (isReduced()) return;

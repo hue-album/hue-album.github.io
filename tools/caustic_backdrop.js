@@ -1003,6 +1003,10 @@ const HUE_MORE_BANDS = [
   };
 
   let prismRig;
+  window.__hueFXFactories['01']=function(T,scene){
+    const canvas=document.getElementById('huePrismVisual');
+    if(canvas&&!prismRig)prismRig=makePrismRig(T,scene,canvas);
+  };
   const prefersReduced = matchMedia('(prefers-reduced-motion: reduce)');
   const glassVertex = `
     varying vec3 samplePoint;
@@ -2478,7 +2482,6 @@ const HUE_MORE_BANDS = [
       if (prismRig) {
         prismRig.root.visible = false;
         prismRig.lastFrame = -Infinity;
-        document.body.classList.remove('hue-more-instrumental','hue-more-prelude');
       }
       return;
     }
@@ -2495,9 +2498,10 @@ const HUE_MORE_BANDS = [
     const depth = Math.max(16, camera.position.length()) * 1.74;
     const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov * .5)) * depth / (camera.zoom || 1);
     const halfW = halfH * camera.aspect;
-    const centerX = portrait ? mix(.18, -.26, r.blend) : mix(.31, -.025, r.blend);
-    const centerY = portrait ? mix(.22, -.02, r.blend) : mix(.07, -.24, r.blend);
-    const scale = Math.min(halfW * (portrait ? .56 : .48), halfH * mix(.41, .58, r.blend));
+    const phone=window.__hueCinemaFX.portraitFrame();
+    const centerX = portrait ? mix(.18, -.26+.09*phone.solo, r.blend) : mix(.31, -.025, r.blend);
+    const centerY = portrait ? mix(.22, -.02+.11*phone.solo+.116*phone.caption, r.blend) : mix(.07, -.24, r.blend);
+    const scale = Math.min(halfW * (portrait ? .56+.138*phone.solo : .48), halfH * mix(.41, .58, r.blend));
     r.root.position.set(centerX * halfW, centerY * halfH, -depth).applyQuaternion(camera.quaternion).add(camera.position);
     r.root.quaternion.copy(camera.quaternion);
     r.root.scale.setScalar(scale);
@@ -2512,8 +2516,6 @@ const HUE_MORE_BANDS = [
       r.stage.rotation.set(stageMotion.pitch, stageMotion.yaw, stageMotion.roll);
       const {entry, pitch, azimuth} = opticsAt(state, portrait);
       r.primaryEntry = entry;
-      document.body.classList.toggle('hue-more-prelude', pure === 1 && state.seconds < 42.14);
-      document.body.classList.toggle('hue-more-instrumental', pure === 1 && state.seconds >= soloStart && state.seconds < soloEnd);
       r.prism.rotation.y = (portrait ? -.32 : -.24)
         + (state.reduced ? 0 : (Math.sin(state.seconds * .43) * .068 + state.notes * .043) *
           (1 - Math.max(state.riff ? state.riff.blend : 0, state.bridge)));

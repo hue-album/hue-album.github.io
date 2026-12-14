@@ -659,7 +659,8 @@ def build_head_css():
       transform: translateX(-50%);
       z-index: 54;
       height: var(--hue-shelf-handle-height);
-      padding: 0 14px;
+      width:56px;
+      padding: 0;
       border-radius: 9999px;
       display: inline-flex;
       align-items: center;
@@ -674,7 +675,7 @@ def build_head_css():
     #btnBottomShelfToggle::after {
       content: "";
       position: absolute;
-      top: -10px; right: -16px; bottom: -10px; left: -16px;
+      top: 50%;left:50%;width:60px;height:44px;transform:translate(-50%,-50%);
     }
     html body:not(.bottom-bar-open) #btnBottomShelfToggle:hover {
       transform: translateX(-50%) !important;
@@ -688,6 +689,29 @@ def build_head_css():
       border-radius: 9999px;
       background: #9a9ea6;
       display: block;
+    }
+    #btnBottomShelfToggle.show-angle {
+      width:28px;height:28px;bottom:calc(var(--hue-shelf-handle-center) - 14px);
+      background:linear-gradient(155deg,rgba(255,255,255,.96),rgba(240,245,251,.75));
+      backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+    }
+    #btnBottomShelfToggle .angle-icon {
+      position:absolute;left:50%;top:50%;margin:0;width:16px;height:16px;
+      transform:translate(-50%,-50%);color:#475569;opacity:0;pointer-events:none;
+    }
+    #btnBottomShelfToggle.show-angle .angle-icon {opacity:1}
+    #btnBottomShelfToggle.show-angle .shelf-bar-pill {opacity:0;transform:scaleX(.3)}
+    @media (prefers-reduced-motion:no-preference) {
+      #btnBottomShelfToggle {
+        --morph:.24s cubic-bezier(.22,1,.36,1);
+        transition:var(--hue-shelf-handle-motion),width var(--morph),height var(--morph),bottom var(--morph);
+      }
+      #btnBottomShelfToggle .angle-icon {transition:opacity .12s ease}
+      #btnBottomShelfToggle.show-angle .angle-icon {animation:hueAngleIn .2s ease-out both}
+      @keyframes hueAngleIn {
+        from {opacity:0;transform:translate(-50%,-50%) scale(.7)}
+        to {opacity:1;transform:translate(-50%,-50%) scale(1)}
+      }
     }
     body.bottom-bar-open #btnBottomShelfToggle {
       opacity: 0;
@@ -801,6 +825,10 @@ def build_head_css():
       bottom: var(--hue-player-bottom);
       z-index: 52;
     }
+    #playerLyricsScroll.crown-rest .ig-lyric-line {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
     body:not(.music-mode):not(.rgb-lightbox-open) #musicModeLyricsFloat {
       display: flex !important;
       top: 28px;
@@ -815,7 +843,7 @@ def build_head_css():
       pointer-events: auto !important;
       margin-bottom: 0 !important;
     }
-    body:not(.music-mode) #playerLyricsScroll,
+    body:not(.music-mode):not(.hue-captions-set) #playerLyricsScroll,
     body:not(.music-mode) #playerLyricsWatermark {
       display: none !important;
     }
@@ -1171,22 +1199,6 @@ def build_head_css():
       display: none;
       position: absolute;
     }
-    #mobileViewSwitcher {
-      bottom: calc(var(--hue-shelf-center) - var(--hue-player-bottom) - var(--hue-shelf-height) / 2);
-      height: var(--hue-shelf-height);
-      left: 50%;
-      z-index: 60;
-      transform: translateX(-50%) var(--hue-shelf-panel-fold);
-      opacity: 0;
-      pointer-events: none;
-      transition: var(--hue-shelf-panel-motion);
-      align-items: center;
-      padding: 0 3px;
-      gap: 2px;
-      border-radius: 9999px;
-      background: rgba(255, 255, 255, 0.92);
-      box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.09), 0 4px 14px -4px rgba(15, 23, 42, 0.14);
-    }
     body.music-mode #btnMusicViewHandle {
       bottom: calc(var(--hue-shelf-handle-center) - var(--hue-player-bottom) - 22px);
       height: 44px;
@@ -1219,55 +1231,15 @@ def build_head_css():
       border-radius: 9999px;
       background: #9a9ea6;
     }
-    #btnMusicViewHandle[aria-expanded="true"] {
-      transform: var(--hue-shelf-handle-fold);
-      opacity: 0;
-      pointer-events: none;
-    }
-    body.music-mode #mobileViewSwitcher { display: inline-flex; }
-    body.music-mode #btnMusicViewHandle[aria-expanded="true"] + #mobileViewSwitcher {
-      transform: translateX(-50%);
-      opacity: 1;
-      pointer-events: auto;
-    }
-    .mobile-view-btn {
-      position: relative;
-      border: none;
-      background: transparent;
-      color: #475569;
-      width: 44px;
-      height: 44px;
-      padding: 0;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      border-radius: 9999px;
-      cursor: pointer;
-      transition: color var(--hue-shelf-button-motion);
-    }
-    .mobile-view-btn::before {
-      content: "";
-      position: absolute;
-      inset: var(--hue-shelf-button-inset);
-      box-sizing: border-box;
-      border: 1px solid transparent;
-      border-radius: 9999px;
-      transition: box-shadow var(--hue-shelf-button-motion), border-color var(--hue-shelf-button-motion);
-    }
-    @media (hover: hover) {
-      .mobile-view-btn:hover:not(.is-active) { color: #0f172a; }
-      .mobile-view-btn:hover:not(.is-active)::before {
-        background: var(--glass-fill-btn-hover);
-        box-shadow: var(--glass-btn-shadow);
+    #huePlaybackViewControl,html body #playBottomControls {display:none!important}
+    @media (prefers-reduced-motion:no-preference) {
+      #btnMusicViewHandle .shelf-bar-pill,#btnBottomShelfToggle .shelf-bar-pill {
+        transition:transform .22s cubic-bezier(.2,1.6,.45,1);
+      }
+      #btnMusicViewHandle:active .shelf-bar-pill,#btnBottomShelfToggle:active .shelf-bar-pill {
+        transform:scale(.88);transition-duration:.06s;
       }
     }
-    .mobile-view-btn.is-active { color: #ffffff; }
-    .mobile-view-btn.is-active::before {
-      background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
-      border-color: rgba(15, 23, 42, 0.9);
-      box-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
-    }
-    .mobile-view-btn svg { position: relative; width: 18px; height: 18px; flex-shrink: 0; }
 
     #btnHueFullscreen {
       width: 44px;
@@ -1828,7 +1800,7 @@ def build_controls_html(html):
   </div>
 
   <!-- 下緣微縮拉把 -->
-  <button type="button" id="btnBottomShelfToggle" aria-label="展開 3D 拆解檢視控制">
+  <button type="button" id="btnBottomShelfToggle" aria-label="切換至下一個專輯角度">
     <span class="shelf-bar-pill" aria-hidden="true"></span>
   </button>
 
@@ -1858,10 +1830,11 @@ def build_controls_html(html):
         <path class="fs-exit" d="M3 8h5V3m13 5h-5V3M8 21v-5H3m13 5v-5h5"/>
       </svg>
     </button>
-    <button type="button" id="btnMusicViewHandle" aria-label="CD／歌詞／背景特效視角" aria-controls="mobileViewSwitcher" aria-expanded="false">
+    <button type="button" id="btnMusicViewHandle" aria-label="返回專輯展示">
       <span class="shelf-bar-pill" aria-hidden="true"></span>
     </button>
-    <div id="mobileViewSwitcher" role="group" aria-label="3D 視角切換" inert>
+    <div id="mobileViewSwitcher" hidden inert></div>
+    <template id="musicOrbIcons">
       <button type="button" class="mobile-view-btn is-active" data-view="cd" aria-pressed="true" aria-label="切換至 CD 視角" title="CD 視角">
         <!--HUE_MUSIC_CD_ICON-->
       </button>
@@ -1871,7 +1844,7 @@ def build_controls_html(html):
       <button type="button" class="mobile-view-btn" data-view="prism" aria-pressed="false" aria-label="切換至背景特效視角" title="背景特效">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z"/></svg>
       </button>
-    </div>
+    </template>
   </div>
 
   <!-- 手機封面檢視傾斜提示圖示 -->
@@ -2035,9 +2008,10 @@ def build_play_runtime_js():
     (function () {{
       const EXPECTED_HASH = "{PASS_HASH_SHA256}";
       const STORAGE_KEY = "hue_play_unlocked_v1";
-      const THREE_CDN_URL = (typeof window.__HUE_THREE_SRC__ === "string" && window.__HUE_THREE_SRC__)
+      const THREE_CDN_URL = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js";
+      const THREE_BOOT_URL = (typeof window.__HUE_THREE_SRC__ === "string" && window.__HUE_THREE_SRC__)
         ? window.__HUE_THREE_SRC__
-        : "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js";
+        : "vendor/three-r128-batch.min.js?v=__HUE_THREE_DIGEST__";
 
       // 輕量純 JS SHA-256（確保本機與 HTTPS 行為一致）
       function sha256Hex(str) {{
@@ -2098,6 +2072,7 @@ def build_play_runtime_js():
       window.__mobileMusicView = "cd";
 
       window.applyResponsiveMusicCamera = function (instant) {{
+        if (window.__hueAlbumUnderPrism) return;
         if (!document.body.classList.contains("music-mode")) return;
         const hv = window.hueViewer;
         const ch = window.__musicCurrentChoreo || {{ theta: Math.PI * 0.98, phi: Math.PI * 0.44, radius: 330, camShiftX: -45, camShiftY: 4 }};
@@ -2153,22 +2128,19 @@ def build_play_runtime_js():
       }};
 
       function syncMusicViewButtons(activeView) {{
-        const btns = document.querySelectorAll("#mobileViewSwitcher .mobile-view-btn");
-        btns.forEach(function (b) {{
-          const hit = b.getAttribute("data-view") === activeView;
-          if (hit) b.parentElement.dataset.selected = activeView;
-          b.classList.toggle("is-active", hit);
-          b.setAttribute("aria-pressed", String(hit));
-        }});
+        document.getElementById("mobileViewSwitcher").dataset.selected = activeView;
       }}
       window.setMobileMusicView = function (viewMode) {{
         const sv = window.__hueScreensaver;
         if (viewMode === "prism") {{
-          window.__mobileMusicView = "cd";
-          document.body.classList.add("hue-prism-only");
-          syncMusicViewButtons("prism");
-          window.applyResponsiveMusicCamera(false);
           if (sv && typeof sv.startPrism === "function") sv.startPrism({{ keepUI: true }});
+          // Keep the outgoing album or booklet pose for the entire foreground fade.
+          document.body.classList.add("hue-prism-only");
+          if (!document.body.classList.contains("music-mode")) {{
+            window.__hueAlbumUnderPrism = true;
+            window.setMusicMode(true);
+          }}
+          syncMusicViewButtons("prism");
           return;
         }}
         document.body.classList.remove("hue-prism-only");
@@ -2178,6 +2150,11 @@ def build_play_runtime_js():
         }}
         const nextView = (viewMode === "pet") ? "pet" : "cd";
         window.__mobileMusicView = nextView;
+        if (window.__hueAlbumUnderPrism) {{
+          window.__hueAlbumUnderPrism = false;
+          window.dispatchEvent(new Event('resize'));
+          window.enterMusicShowcase3D(true);
+        }}
         syncMusicViewButtons(nextView);
         window.applyResponsiveMusicCamera(false);
       }};
@@ -2395,62 +2372,12 @@ def build_play_runtime_js():
 
       const switcherEl = document.getElementById("mobileViewSwitcher");
       const viewHandle = document.getElementById("btnMusicViewHandle");
-      let viewCloseTimer;
-      function setMusicViewShelfOpen(open) {{
-        clearTimeout(viewCloseTimer);
-        viewHandle.setAttribute("aria-expanded", String(open));
-        viewHandle.inert = open;
-        switcherEl.inert = !open;
-      }}
-      window.__setMusicViewShelfOpen = setMusicViewShelfOpen;
-      viewHandle.addEventListener("click", function (e) {{
-        e.stopPropagation();
-        const drawer = document.getElementById("playerTrackListDrawer");
-        if (drawer) drawer.classList.add("hidden");
-        if (typeof window.__hueDismissVolume === "function") window.__hueDismissVolume();
-        const isMob = !!window.__isHueMobileDevice || window.innerWidth < 768;
-        if (!isMob) {{
-          const curActive = document.body.classList.contains("hue-prism-only") ? "prism" : (window.__mobileMusicView || "cd");
-          syncMusicViewButtons(curActive);
-          setMusicViewShelfOpen(true);
-          if (e.detail === 0) {{
-            const selected = switcherEl.querySelector('[aria-pressed="true"]') || switcherEl.querySelector('button');
-            if (selected) selected.focus({{preventScroll:true}});
-          }}
-          return;
-        }}
-        // 手機版維持單手 1-Tap 三段循環：CD → 歌詞本 → 背景特效 → CD
-        const inPrism = document.body.classList.contains("hue-prism-only");
-        const nextView = inPrism ? "cd" : (window.__mobileMusicView === "pet" ? "prism" : "pet");
-        window.setMobileMusicView(nextView);
-      }});
-      if (switcherEl) {{
-        switcherEl.addEventListener("click", function (e) {{
-          const btn = e.target.closest(".mobile-view-btn");
-          if (btn) {{
-            e.stopPropagation();
-            const drawer = document.getElementById("playerTrackListDrawer");
-            if (drawer) drawer.classList.add("hidden");
-            window.setMobileMusicView(btn.getAttribute("data-view"));
-            clearTimeout(viewCloseTimer);
-            const finishSelection = () => {{
-              const restoreFocus = e.detail === 0 && switcherEl.contains(document.activeElement);
-              setMusicViewShelfOpen(false);
-              if (restoreFocus) viewHandle.focus({{preventScroll:true}});
-            }};
-            if (matchMedia("(prefers-reduced-motion: reduce)").matches) finishSelection();
-            else viewCloseTimer = setTimeout(finishSelection, 230);
-          }}
-        }});
-      }}
       window.addEventListener("resize", function () {{
         window.__cachedCanvasRect = null;
         window.__syncHueMobileDpr();
         if (typeof window.__wakeHue3D === "function") window.__wakeHue3D(1800);
         if (document.body.classList.contains("music-mode")) {{
           window.applyResponsiveMusicCamera(false);
-        }} else {{
-          setMusicViewShelfOpen(false);
         }}
       }});
 
@@ -2460,24 +2387,13 @@ def build_play_runtime_js():
           setTopBarOpen(true);
         }});
       }}
-      if (btnBottomShelfToggle) {{
-        btnBottomShelfToggle.addEventListener("click", function (e) {{
-          e.stopPropagation();
-          if (window.innerWidth < 768) {{
-            const mobDockBtn = document.getElementById("btnMobileDockToggle");
-            if (mobDockBtn) mobDockBtn.click();
-            return;
-          }}
-          setBottomBarOpen(true);
-        }});
-      }}
       document.addEventListener("pointerdown", function (e) {{
         if (!unlockedDone) return;
         if (document.body.classList.contains("rgb-lightbox-open")) return;
-        if (!viewHandle.contains(e.target) && !switcherEl.contains(e.target)) setMusicViewShelfOpen(false);
+
         if (!document.body.classList.contains("top-bar-open") && !document.body.classList.contains("bottom-bar-open")) return;
         const tgt = e.target;
-        if (tgt && tgt.closest && tgt.closest("#rgbLightboxBar, #playBottomControls, #btnTopShelfToggle, #btnBottomShelfToggle, #hueRgbGate")) {{
+        if (tgt && tgt.closest && tgt.closest("#rgbLightboxBar, #playBottomControls, #mobileViewSwitcher, #btnTopShelfToggle, #btnBottomShelfToggle, #hueRgbGate")) {{
           return;
         }}
         collapseHomeBars();
@@ -2747,7 +2663,8 @@ def build_play_runtime_js():
               closeRgbLightbox();
               collapseHomeBars();
             }}
-            origEnterShowcase(enable);
+            if (!window.__hueAlbumUnderPrism) origEnterShowcase(enable);
+            if (!enable) window.__hueAlbumUnderPrism = false;
             window.__syncHueMobileDpr();
             if (enable) {{
               window.applyResponsiveMusicCamera(false);
@@ -2896,7 +2813,7 @@ def build_play_runtime_js():
           window.__hue3DInitStage = "loading_three_script";
           kickDeferredDomImages();
           const sc = document.createElement("script");
-          sc.src = THREE_CDN_URL;
+          sc.src = THREE_BOOT_URL;
           sc.async = true;
           sc.onload = function () {{
             window.__hue3DInitStage = "three_script_loaded";
@@ -2915,6 +2832,15 @@ def build_play_runtime_js():
             }}
           }};
           sc.onerror = function () {{
+            if (!window.__HUE_THREE_SRC__ && sc.getAttribute("src") === THREE_BOOT_URL) {{
+              const fallback = document.createElement("script");
+              fallback.async = true;
+              fallback.onload = sc.onload;
+              fallback.onerror = function () {{ threeScriptLoading = false; window.__hue3DInitStage = "three_script_error"; }};
+              fallback.src = THREE_CDN_URL;
+              document.head.appendChild(fallback);
+              return;
+            }}
             threeScriptLoading = false;
             window.__hue3DInitStage = "three_script_error";
           }};
@@ -3364,10 +3290,11 @@ def play_release_version(html, assets_dir):
     """Identify the served HTML, its content-addressed UI script and local media."""
     digest = hashlib.sha256(html.encode("utf-8"))
     for directory, pattern in ((Path(assets_dir), "*.webp"),
-                               (Path(assets_dir), "conquest-*.glb"),
-                               (Path(assets_dir), "conquest-*.fluid"),
-                               (Path(assets_dir), "conquest-*.melt"),
-                               (Path(assets_dir), "conquest-*-fire.png"),
+                               # Only the shipped statues, skeletons and heart affect this release.
+                               (Path(assets_dir), "conquest-david*.glb"),
+                               (Path(assets_dir), "conquest-thinker*.glb"),
+                               (Path(assets_dir), "conquest-venus*.glb"),
+                               (Path(assets_dir), "conquest-heart.glb"),
                                (Path(REPO_ROOT, "audio"), "*.mp3"),
                                (Path(REPO_ROOT, "lyrics"), "*.lrc")):
         for path in sorted(directory.glob(pattern)):
@@ -3380,10 +3307,49 @@ def play_release_version(html, assets_dir):
     return "v" + digest.hexdigest()[:8]
 
 
+def sync_majesty_lyrics(html):
+    """Keep the player's display and seek targets on the same 03.lrc timeline."""
+    lines, times = [], []
+    for line in Path(REPO_ROOT, "lyrics", "03.lrc").read_text(encoding="utf-8-sig").splitlines():
+        if not line.strip():
+            continue
+        match = re.fullmatch(r"\[(\d+):([0-5]\d(?:\.\d+)?)\](.+)", line)
+        if not match:
+            raise ValueError("Invalid 03.lrc line: " + line)
+        seconds = round(60 * int(match[1]) + float(match[2]), 3)
+        if times and seconds <= times[-1]:
+            raise ValueError("03.lrc timestamps must increase")
+        times.append(seconds)
+        lines.append(match[3].strip())
+    if not lines:
+        raise ValueError("Empty 03.lrc")
+    key = "const ALBUM_TRACKS = "
+    start = html.index(key) + len(key)
+    tracks, end = json.JSONDecoder().raw_decode(html, start)
+    track, = (row for row in tracks if row["num"] == "03")
+    track.update(lyrics=lines, lyricTimes=times)
+    payload = json.dumps(tracks, ensure_ascii=False).replace("</", "<\\/")
+    return html[:start] + payload + html[end:]
+
+
+def remove_album_shuffle(html):
+    """Keep the studio controls intact but play the published album in track order."""
+    html = re.sub(r'<button [^>]*id="btnPlayerShuffle".*?</button>', '', html, count=1, flags=re.S)
+    html = re.sub(r'(?m)^ *(?:const (?:btnShuffle|dotShuffle) =|let isShuffle =|if \(btnShuffle\) btnShuffle\.).*\n', '', html)
+    html = re.sub(r'(?ms)^( +)if \(btnShuffle\) \{.*?(?=^\1if \(btnRepeat\) \{)', '', html)
+    html = re.sub(r'if \(isShuffle\) \{.*?\} else if \(repeatMode', 'if (repeatMode', html, count=1, flags=re.S)
+    html = html.replace('isShuffle || ', '').replace('updateShuffleRepeatColors', 'updateRepeatColors')
+    html = html.replace('#dotShuffleActive, ', '').replace('Upper Row: Shuffle /', 'Transport:')
+    if 'Shuffle' in html or 'btnPlayerRepeat' not in html:
+        raise RuntimeError('Unexpected album playback controls')
+    return html
+
+
 def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, assets_dir=DEFAULT_ASSETS_DIR, lyric_source_dir=None, stats_out=None):
     with open(src_html, encoding="utf-8") as f:
         html = f.read()
     orig_size = len(html.encode("utf-8"))
+    html = sync_majesty_lyrics(html)
 
     # 1. 更新標題與 viewport-fit=cover
     title_old = "<title>hue 精裝專輯 — 3D 結構打樣互動模型</title>"
@@ -3554,16 +3520,6 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         isHandleDrag = false;
       });""", html)
     assert touch_end_count == 1
-
-    music_escape = "            setMusicMode(false);\n            return;"
-    assert html.count(music_escape) == 1
-    html = html.replace(music_escape, """            const viewHandle = document.getElementById('btnMusicViewHandle');
-            if (viewHandle && viewHandle.getAttribute('aria-expanded') === 'true' && viewHandle.getClientRects().length) {
-              window.__setMusicViewShelfOpen(false);
-              viewHandle.focus();
-              return;
-            }
-""" + music_escape, 1)
 
     # 4.7 防止 Ctrl+R / Cmd+R / Alt+R 穿透到底層快捷鍵並鎖定白光
     keydown_guard_old = "if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;"
@@ -4357,7 +4313,12 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
           (typeof currentKinematics !== 'undefined' ? ((currentKinematics.pull||0) + (currentKinematics.unfold||0) + (currentKinematics.explode||0) + (currentKinematics.explodeH||0) + (currentKinematics.knolling||0) + (currentKinematics.lyricsFan||0) + (currentKinematics.petFold||0) + (currentKinematics.cdShowcase||0) + (currentKinematics.opticStage||0)) : 0) +
           cdSpinAngle + lenticularUniforms.uPhase.value +
           (window.__musicCamShiftCur || 0) + (window.__musicCamShiftTarget || 0);
-        const __isDirty = !!window.__hueForceRender ||
+        // A paused effects-only view has no visible album. Internal camera
+        // easing must not keep re-rendering the same offscreen passes.
+        const __stillFX = document.body.classList.contains('hue-prism-only') &&
+          window.audioPlayer && window.audioPlayer.paused && !isDragging &&
+          !isTweeningKinematics && !window.__hueForceRender && now > (window.__hueWakeUntil || 0);
+        const __isDirty = !__stillFX && (!!window.__hueForceRender ||
           (now <= (window.__hueWakeUntil || 0)) ||
           !!isDragging ||
           (!!state.autoRotate && (typeof audioPlayer === 'undefined' || !audioPlayer.paused)) ||
@@ -4368,7 +4329,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
           (typeof isMagneticSnapping !== 'undefined' && !!isMagneticSnapping) ||
           (Math.abs(cdAngularVelocity || 0) >= 0.0005) ||
           (window.__huePrevFp === undefined) ||
-          (Math.abs(__fp - window.__huePrevFp) >= 1e-4);
+          (Math.abs(__fp - window.__huePrevFp) >= 1e-4));
         window.__hueForceRender = false;
         window.__huePrevFp = __fp;
         if (__isDirty) {
@@ -4413,6 +4374,10 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
       });
 
       window.__hueAudioPreloadState = {
+        get nextFX() {
+          if (repeatMode === 'one' || (repeatMode === 'off' && currentTrackIdx === ALBUM_TRACKS.length-1)) return '';
+          return ALBUM_TRACKS[(currentTrackIdx+1)%ALBUM_TRACKS.length].num;
+        },
         get activeUrl() { return __loadedAudioUrl; },
         get pendingUrl() { return __pendingAudioUrl; },
         get nextPreloadedUrl() { return __nextPreloadEl.getAttribute('data-url') || ''; },
@@ -4436,7 +4401,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
       }
 
       function __tryNextTrackPreload() {
-        if (!__nextPreloadArmed || !isPlaying || isShuffle || repeatMode === 'one' || audioEl.paused || audioEl.seeking || audioEl.readyState < 3 || audioEl.error) return;
+        if (!__nextPreloadArmed || !isPlaying || repeatMode === 'one' || audioEl.paused || audioEl.seeking || audioEl.readyState < 3 || audioEl.error) return;
         if (document.body.classList.contains('gate-locked')) return;
         const nextTrack = ALBUM_TRACKS[(currentTrackIdx + 1) % ALBUM_TRACKS.length];
         if ((repeatMode === 'off' && currentTrackIdx === ALBUM_TRACKS.length - 1) || !nextTrack || !nextTrack.audio || __preloadedAudioSet.has(nextTrack.audio) || nextTrack.audio === __loadedAudioUrl) {
@@ -4465,7 +4430,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
           __nextPreloadTimer = null;
         }
         if (document.body.classList.contains('gate-locked')) return;
-        if (!isPlaying || isShuffle || repeatMode === 'one') return;
+        if (!isPlaying || repeatMode === 'one') return;
         __nextPreloadTimer = setTimeout(function () {
           __nextPreloadTimer = null;
           __nextPreloadArmed = true;
@@ -4568,7 +4533,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
           currentTimeSec = audioEl.currentTime;
           if (!document.hidden && !document.body.classList.contains('rgb-lightbox-open')) {
             updateProgressUI();
-            if (document.body.classList.contains('music-mode')) {
+            if (document.body.classList.contains('music-mode') || document.body.classList.contains('hue-captions-set')) {
               updateActiveLyricHighlight(false);
             }
           }
@@ -4590,7 +4555,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         currentTimeSec = audioEl.currentTime || 0;
         if (!document.hidden && !document.body.classList.contains('rgb-lightbox-open')) {
           updateProgressUI();
-          if (document.body.classList.contains('music-mode')) {
+          if (document.body.classList.contains('music-mode') || document.body.classList.contains('hue-captions-set')) {
             updateActiveLyricHighlight(false);
           }
         }
@@ -4836,6 +4801,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         ("isRepeat = !isRepeat;", """repeatMode = { all: 'one', one: 'off', off: 'all' }[repeatMode];
           audioEl.loop = repeatMode === 'one';
           __scheduleNextTrackPreload();"""),
+        ("const idx = findActiveLyricIndex(track, currentTimeSec);", "const idx = findActiveLyricIndex(track, currentTimeSec);\n        document.body.classList.toggle('hue-more-prelude', track.num === '01' && currentTimeSec < 42.14);\n        document.body.classList.toggle('hue-more-instrumental', track.num === '01' && currentTimeSec >= 152.8 && currentTimeSec < 175.55);\n        if (window.__hueIrisLyrics) window.__hueIrisLyrics(lyricsScroll, track.num, currentTimeSec, idx);\n        lyricsScroll.classList.toggle('crown-rest', track.num === '03' && (currentTimeSec < 26.85 || (currentTimeSec > 90.6 && currentTimeSec < 128.25) || currentTimeSec > 267.75));"),
         ("function updateProgressUI() {", "function updateProgressUI() {\n        const accessibleTime = formatTime(currentTimeSec) + ' / ' + formatTime(durationSec);\n        if (sliderEl && sliderEl.getAttribute('aria-valuetext') !== accessibleTime) sliderEl.setAttribute('aria-valuetext', accessibleTime);"),
         ("function setMusicMode(enable) {", "function setMusicMode(enable) {\n        if (typeof window.__wakeHue3D === 'function') window.__wakeHue3D(2200);"),
         ("if (nextState) {\n          setPlayingState(true);\n          updateActiveLyricHighlight(true);", "if (nextState) {\n          updateActiveLyricHighlight(true);"),
@@ -4954,23 +4920,23 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     render_target_anchor = "renderer.setRenderTarget(null);\n        if (window.__petStandaloneActive"
     assert html.count(render_target_anchor) == 1
     html = html.replace(render_target_anchor, render_target_anchor.replace("(null)", "(target || null)"), 1)
+    # Keep the floor reflection stationary even while the disc spins.
+    html = html.replace("_causticTimePhase += dtSway * _causticSpeedCur;", "_causticTimePhase = 0.0;", 1)
     html = html.replace(render_scene_anchor, """const prismGroundPoint = new THREE.Vector3();
       window.__huePrismFloor = function () {
         prismGroundPoint.set(0, groundGroup.position.y, 0).project(camera);
         return THREE.MathUtils.clamp((1 - prismGroundPoint.y) * 0.5, 0.47, 0.84);
       };
       window.__huePrewarm3DBackdrop = function (trk) {
-        if (!trk || !window.__syncHueBackdropScene) return;
-        window.__syncHueBackdropScene(THREE, scene, camera, groundGroup.position.y, stickerEnvironment, trk, 0.001, __isLowPowerGPU, renderer);
-        if (typeof renderer.compile === 'function') renderer.compile(scene, camera);
-        window.__syncHueBackdropScene(THREE, scene, camera, groundGroup.position.y, stickerEnvironment, '', 0, __isLowPowerGPU, renderer);
+        return !!window.__prepareHueFX && window.__prepareHueFX(trk, THREE, scene, camera, renderer, __isLowPowerGPU);
       };
       function renderHuePrismLayer() {
         const prismLayer = document.body.classList.contains('hue-prism-layer');
         const trk = (prismLayer && window.__hueCurrentTrack) ? window.__hueCurrentTrack.num : '';
         const op = prismLayer ? window.__hueScreensaver.prismOpacity() : 0;
         if (window.__syncHueBackdropScene) window.__syncHueBackdropScene(THREE, scene, camera, groundGroup.position.y, stickerEnvironment, trk, op, __isLowPowerGPU, renderer);
-        if (!prismLayer) {
+        if (!prismLayer && !document.body.classList.contains('hue-prism-only')) {
+          if(window.__hueCinemaFX) window.__hueCinemaFX.releaseFocus();
           renderSceneWithOpticalFilters();
           return;
         }
@@ -4986,6 +4952,8 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
           if (typeof albumRoot !== 'undefined' && albumRoot) albumRoot.visible = showAlbum && albumVisible;
           shadowMesh.visible = showAlbum && (shadowVisible || showPrismShadow);
           causticFloorMesh.visible = showAlbum && cdCausticsVisible;
+          if (showAlbum && trk === '03' && window.__renderHueCrownBehind &&
+              window.__renderHueCrownBehind(renderer, scene, camera, target, renderSceneWithOpticalFilters)) return;
           if (showAlbum && trk === '05' && window.__renderHueConquestBehind &&
               window.__renderHueConquestBehind(renderer, scene, camera, target, renderSceneWithOpticalFilters)) return;
           renderSceneWithOpticalFilters(target);
@@ -4994,7 +4962,8 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
           scene.background = null;
           if (showPrismShadow) shadowMesh.material.opacity = 0.16 * op;
           renderer.setClearAlpha(0);
-          if (window.__hueCinemaFX) window.__hueCinemaFX.renderPrismForeground(THREE, renderer, drawPass);
+          if (window.__hueCinemaFX) window.__hueCinemaFX.renderPrismForeground(THREE, renderer, drawPass,
+            scene, camera, cdDiscGroup, lyricMeshes[Math.max(0,currentLyricFocusSheet-1)], cycloramaMesh, trk, op);
           else drawPass(null, !prismOnly);
         } finally {
           scene.background = background;
@@ -5080,7 +5049,8 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     for old, new in (
         ("document.body.classList.toggle('music-mode', nextState);",
          """if (!nextState && document.body.classList.contains('hue-prism-only')) {
-          window.setMobileMusicView('cd');
+          document.body.classList.remove('hue-prism-only');
+          document.getElementById('mobileViewSwitcher').dataset.selected = 'home';
         }
         document.body.classList.toggle('music-mode', nextState);"""),
         ("if (progressFillEl) progressFillEl.style.width =",
@@ -5105,10 +5075,24 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         assert html.count(old) == 1, old
         html = html.replace(old, new, 1)
 
+    # Music controls can be visible while the 3D scene still uses the album pose.
+    # Restrict these guards to the studio camera and music choreography.
+    for start, end in (("camera.zoom = !document.body", "camera.updateProjectionMatrix();"),
+                       ("window.tickMusicPropsMorph = function", "window.enterMusicShowcase3D = function")):
+        i = html.index(start)
+        j = html.index(end, i)
+        section = html[i:j].replace("document.body.classList.contains('music-mode')",
+            "(document.body.classList.contains('music-mode') && !window.__hueAlbumUnderPrism)")
+        html = html[:i] + section + html[j:]
+
+    html = html.replace("      window.setMusicMode = setMusicMode;", """      window.__hueRefreshLyrics = function () {
+        updateActiveLyricHighlight(true);
+      };
+      window.setMusicMode = setMusicMode;""", 1)
     # Noncritical player modules are deferred and content-addressed.
     guide_js = "\n".join(
         Path(TOOLS_DIR, name).read_text(encoding="utf-8")
-        for name in ("onboarding.js", "player_volume.js", "tv_mode.js", "cinema_fx.js", "caustic_backdrop.js", "iris_audio_events.js", "iris_backdrop.js", "majesty_backdrop.js", "fishtank_backdrop.js", "conquest_audio_events.js", "conquest_backdrop.js", "weight_backdrop.js", "hero_dog_audio_events.js", "hero_backdrop.js", "hero_glass_dog.js", "playdead_backdrop.js", "devour_backdrop.js")
+        for name in ("onboarding.js", "player_volume.js", "tv_mode.js", "cinema_fx.js", "fx_prepare.js", "caustic_backdrop.js", "iris_audio_events.js", "iris_crystal.js", "iris_backdrop.js", "majesty_backdrop.js", "fishtank_backdrop.js", "conquest_audio_events.js", "conquest_backdrop.js", "weight_backdrop.js", "hero_dog_audio_events.js", "hero_backdrop.js", "hero_glass_dog.js", "playdead_backdrop.js", "devour_backdrop.js")
     )
     guide_name = "play-ui-" + hashlib.sha256(guide_js.encode("utf-8")).hexdigest()[:12] + ".js"
     os.makedirs(assets_dir, exist_ok=True)
@@ -5145,6 +5129,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     html = html.replace("</head>", pwa_head + '\n<style id="hueGuideStyles">' + guide_css + '</style>\n<script defer src="' + guide_url + '"></script>\n</head>', 1)
 
     # 掃描完整生成頁產出精簡靜態 Tailwind 3.4.17 CSS，並轉換新版空格 rgb() 語法以相容 Chromium 63（2019 Tizen 5.0 電視）
+    html = remove_album_shuffle(html)
     tw_static_css = build_static_tailwind_css(html)
     tw_static_css = re.sub(
         r"rgb\(\s*(\d+)\s+(\d+)\s+(\d+)\s*/\s*(var\([^)]+\)|[^)]+?)\s*\)",
@@ -5164,6 +5149,47 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
 
     # 壓縮多餘連續空行
     html = re.sub(r"\n(?:[ \t]*\n){2,}", "\n", html)
+
+    # Batch only the initial album scene. Offscreen passes keep stock r128 behavior.
+    scene_init = "const scene = new THREE.Scene();"
+    assert html.count(scene_init) == 1 and html.count("__HUE_THREE_DIGEST__") == 1
+    vendor = Path(REPO_ROOT, "vendor", "three-r128-batch.min.js")
+    digest = hashlib.sha256(vendor.read_bytes()).hexdigest()[:12]
+    html = html.replace("__HUE_THREE_DIGEST__", digest)
+    html = html.replace(scene_init, scene_init + "\n      scene.hueBatchFirstFrame = true;", 1)
+
+    # The groove map is radial. Write each pixel once, evaluate one octant only.
+    start = html.index("      for (let y = 0; y < 1024; y++)", html.index("const groovePixels ="))
+    end = html.index("      grooveCtx.putImageData", start)
+    assert "Math.sin(radius * 5.1)" in html[start:end]
+    html = html[:start] + """      const grooveWords = new Uint32Array(groovePixels.data.buffer);
+      for (let y = 0; y < 512; y++) for (let x = 0; x <= y; x++) {
+        const radius = Math.hypot(x - 511.5, y - 511.5);
+        const i = y * 1024 + x, j = x * 1024 + y;
+        const cell = i * 4;
+        const value = 128 + 32 * Math.sin(radius * 2.8) + 9 * Math.sin(radius * 5.1);
+        groovePixels.data[cell] = groovePixels.data[cell+1] = groovePixels.data[cell+2] = value;
+        groovePixels.data[cell+3] = 255;
+        const pixel = grooveWords[i];
+        grooveWords[i+1023-2*x] = grooveWords[j] = grooveWords[j+1023-2*y] = pixel;
+      }
+      for (let y=0;y<512;y++) grooveWords.copyWithin((1023-y)*1024,y*1024,(y+1)*1024);
+""" + html[end:]
+    # Reuse the same cube directions without allocating six arrays for each texel.
+    start = html.index("            const direction=[", html.index("function createAcrylicStudioEnvironment"))
+    end = html.index("            let brightness=", start)
+    assert "[-u,-v,-1]" in html[start:end]
+    html = html[:start] + """            const a=face===0?1:face===1?-1:face===5?-u:u;
+            const b=face===2?1:face===3?-1:-v;
+            const c=face===0?-u:face===1?u:face===2?v:face===3?-v:face===4?1:-1;
+            const length=Math.hypot(a,b,c);
+            const dx=a/length,dy=b/length,dz=c/length;
+""" + html[end:]
+    start = html.index("            let brightness=", start)
+    end = html.index("            const linear=", start)
+    loop = html[start:end].replace("softboxes.forEach(function(box){", "for(const box of softboxes){").replace("if(denominator<=0.04)return;", "if(denominator<=0.04)continue;").replace("});", "}")
+    assert "continue;" in loop and "for(const box" in loop
+    html = html[:start] + loop + html[end:]
 
     assert "cdn.tailwindcss.com" not in html, "輸出 index.html 不應殘留 Tailwind CDN"
     assert '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js' not in html, "輸出 index.html 不應保留同步阻塞 Three.js script 標籤"

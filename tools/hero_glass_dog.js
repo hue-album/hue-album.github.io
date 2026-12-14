@@ -869,7 +869,7 @@
 
   function makeTether(THREE,state) {
     const group = state.tether = new THREE.Group();
-    state.root.add(group);
+    group.userData.rackSubject=true;state.root.add(group);
     const pos = state.body.geometry.attributes.position;
     const point = state.anchor = new THREE.Vector3();
     let best = Infinity;
@@ -2011,6 +2011,7 @@
     return loaderPromise;
   }
 
+  window.__prepareDog=function(T,scene){if(!rig)rig=createRig(T,scene);return rig.loaded;};
   function createRig(THREE, scene) {
     const root = new THREE.Group();
     root.name = 'hue-glass-dog';
@@ -2074,7 +2075,7 @@
           #include <encodings_fragment>
         }`
     });
-    loadModel(THREE).then(gltf => {
+    state.loaded=loadModel(THREE).then(gltf => {
       gltf.scene.updateMatrixWorld(true);
       let hasBody = false;
       gltf.scene.traverse(mesh => {
@@ -2097,7 +2098,7 @@
       if (!hasBody || !clip) throw new Error('The dog rig or Run clip is missing');
       const dog = new THREE.Group();
       dog.add(gltf.scene);
-      root.add(dog);
+      dog.userData.rackSubject=true;root.add(dog);
       state.mixer = new THREE.AnimationMixer(gltf.scene);
       smoothRunClip(THREE, clip);
       state.mixer.clipAction(clip).play();
@@ -2188,8 +2189,9 @@
     const zoom=reduced?1:1+.012*Math.sin(seconds*.54)+.046*(bell((seconds-48.92)/1.24)+bell((seconds-161.07)/1.06))
       +.055*bell((seconds-176.42)/1.12)-.048*bell((seconds-179.52)/1.83)
       -.052*ramp(seconds,192,205)-.39*ramp(seconds,206,221);
-    const scale = zoom*approach*Math.min(halfH * (1.02 + .12 * state.center), halfW * (state.mobile ? .9 + .29 * state.center : .82));
-    const placement = (state.mobile ? .34 : .40) * (1 - state.center) + .12 * state.center;
+    const phone=window.__hueCinemaFX.portraitFrame();
+    const scale = (1+.092*phone.solo)*zoom*approach*Math.min(halfH * (1.02 + .12 * state.center), halfW * (state.mobile ? .9 + .29 * state.center : .82));
+    const placement = (state.mobile ? .34 : .40) * (1 - state.center) + .12 * state.center+.132*phone.caption;
     camera.getWorldDirection(state.forward);
     // Keep a shallow view across the plane even when the rig is raised behind the CD.
     state.root.quaternion.copy(camera.quaternion);
@@ -2247,6 +2249,10 @@
   window.__syncHueGlassDog = function (THREE, scene, camera, renderer, wall, selected, opacity, mobile, time) {
     if (!selected || !wall || !renderer) {
       if (rig) {
+        if(rig.hasOptics){
+          rig.hasOptics=false;
+          rig.mask.dispose();rig.background.dispose();rig.reflection.dispose();
+        }
         rig.root.visible = false;
         rig.lastTime = 0;
       }
@@ -2268,6 +2274,7 @@
     state.ground.material.uniforms.exitRing.value=opacity*(reduced ? .35:1);
     sceneAt(THREE, state, seconds, reduced, wall.material.uniforms.uLightLevel.value);
     animate(THREE, state, camera, seconds, reduced);
+    state.hasOptics=true;
     renderOptics(state, scene, camera, renderer, wall);
   };
 })();

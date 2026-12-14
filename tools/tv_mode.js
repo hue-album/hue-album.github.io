@@ -61,16 +61,6 @@
     body #mobileViewSwitcher {
       box-shadow:inset 0 0 0 1px rgba(15,23,42,.065),0 3px 11px -4px rgba(15,23,42,.12);
     }
-    #mobileViewSwitcher::before {
-      content:"";position:absolute;pointer-events:none;border-radius:50%;
-      width:calc(44px - 2 * var(--hue-shelf-button-inset));height:calc(44px - 2 * var(--hue-shelf-button-inset));
-      top:50%;left:calc(3px + var(--hue-shelf-button-inset));
-      background:linear-gradient(#1e293b,#0f172a);box-shadow:0 3px 8px rgba(15,23,42,.16);
-      transform:translate(0,-50%);transition:transform .22s cubic-bezier(.22,1,.36,1);
-    }
-    #mobileViewSwitcher[data-selected=pet]::before {transform:translate(46px,-50%)}
-    #mobileViewSwitcher[data-selected=prism]::before {transform:translate(92px,-50%)}
-    #mobileViewSwitcher .mobile-view-btn::before {display:none}
     #mobileViewSwitcher .mobile-view-btn {transition:color .16s ease}
     #btnHueFullscreen,#btnPlayerToggleTracks,#mobileViewSwitcher button svg,
     #musicModeBottomBar .hue-progress-button svg,#musicModeBottomBar .hue-transport button:not(#btnPlayerPlayPause) svg,

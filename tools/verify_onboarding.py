@@ -188,24 +188,25 @@ def run(resources):
         assert c.eval_js('window.__tiltTapCalls')==1
         assert state()['active'] is None and not state()['records']['tilt']['done']
         report['tilt_button_action']=state()
-        click('#btnEnterMusicPlayer')
+        # Start in CD without teaching the two shortcuts before the hint test.
+        c.eval_js('window.setMusicMode(true)')
         wait("document.body.classList.contains('music-mode')")
         assert state()['active'] is None
         wait("window.__hueGuides.getState().active==='view'")
         time.sleep(.55)
         v.save_shot(c,str(out),'view_hint.png')
         assert c.eval_js("getComputedStyle(document.querySelector('.hue-action-guide.show')).pointerEvents==='none'")
-        labels=c.eval_js("['btnPlayerShuffle','btnPlayerPrev','btnPlayerPlayPause','btnPlayerNext','btnPlayerRepeat','btnPlayerToggleTracks','playerProgressSlider'].map(id=>({id,label:document.getElementById(id).getAttribute('aria-label')}))")
+        labels=c.eval_js("['btnPlayerVolume','btnPlayerPrev','btnPlayerPlayPause','btnPlayerNext','btnPlayerRepeat','btnPlayerToggleTracks','playerProgressSlider'].map(id=>({id,label:document.getElementById(id).getAttribute('aria-label')}))")
         assert all(x['label'] for x in labels),labels
         report['accessible_names']=labels
-        c.eval_js("document.getElementById('btnPlayerShuffle').focus()")
-        before=c.eval_js("document.getElementById('btnPlayerShuffle').getAttribute('aria-pressed')")
+        assert c.eval_js("!document.getElementById('btnPlayerShuffle')")
+        c.eval_js("btnPlayerVolume.focus()")
         playing=c.eval_js('window.__hueIsMusicPlaying')
         key(' ','Space',32)
-        after=c.eval_js("document.getElementById('btnPlayerShuffle').getAttribute('aria-pressed')")
-        assert after!=before and c.eval_js('window.__hueIsMusicPlaying')==playing
-        if after!='true': key(' ','Space',32)
-        assert c.eval_js("getComputedStyle(document.getElementById('btnPlayerShuffle')).outlineWidth")=='2px'
+        wait("!hueVolumePanel.hidden")
+        key('Escape','Escape',27)
+        assert c.eval_js('window.__hueIsMusicPlaying')==playing
+        assert c.eval_js("getComputedStyle(btnPlayerVolume).outlineWidth")=='2px'
         c.eval_js("document.getElementById('btnPlayerRepeat').focus()")
         repeat_state = """(() => {
             const button = document.getElementById('btnPlayerRepeat');
@@ -238,9 +239,9 @@ def run(resources):
         assert c.eval_js("hueVolumePanel.hidden && document.activeElement === btnPlayerVolume")
         click('#btnPlayerPlayPause')
         assert c.eval_js("audioPlayer.paused && document.getElementById('btnPlayerPlayPause').getAttribute('aria-label')==='播放'")
-        # Mobile cycles directly. Never click the hidden desktop menu.
-        for expected in ('pet', 'prism', 'cd', 'pet'):
-            click('#btnMusicViewHandle')
+        # Both quick controls switch directly, including the reverse path.
+        for expected in ('pet', 'prism', 'cd', 'prism', 'pet', 'cd', 'pet'):
+            click('#btnMusicViewHandle' if expected=='prism' else f'[data-option={expected}]')
             wait(f"""(document.body.classList.contains('hue-prism-only') ? 'prism' :
                  window.__mobileMusicView) === '{expected}' && mobileViewSwitcher.inert""")
             assert c.eval_js('audioPlayer.paused && !window.__hueIsMusicPlaying'), expected

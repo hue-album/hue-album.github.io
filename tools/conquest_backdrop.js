@@ -2119,7 +2119,7 @@ const HUE_CONQUEST_AUDIO = {
     pass.scene.add(layer.heart);
     try {
       renderer.setRenderTarget(layer.heartTarget);
-      renderer.clear(true,true,false);
+      if(!renderer.autoClear||!renderer.autoClearColor||!renderer.autoClearDepth)renderer.clear(true,true,false);
       renderer.render(pass.scene,camera);
       u.uHeartMap.value=layer.heartTarget.texture;
     } finally { pass.scene.remove(layer.heart); }
@@ -2176,7 +2176,7 @@ const HUE_CONQUEST_AUDIO = {
         pass.scene.add(frame);
         try {
           renderer.setRenderTarget(target);
-          renderer.clear(true,true,false);
+          if(!renderer.autoClear||!renderer.autoClearColor||!renderer.autoClearDepth)renderer.clear(true,true,false);
           renderer.render(pass.scene,camera);
           uniforms.uBoneLayer.value = target.texture;
           uniforms.uBoneBase.value = .145;
@@ -2189,6 +2189,10 @@ const HUE_CONQUEST_AUDIO = {
       renderer.setRenderTarget(previous);
     }
   }
+
+  window.__hueFXFactories['05']=function(T,scene,mobile,renderer){
+    ensureRig(T,scene,mobile);
+  };
 
   function ensureRig(THREE, scene, mobile) {
     if (rig && rig.scene === scene) return rig;
@@ -2336,6 +2340,18 @@ const HUE_CONQUEST_AUDIO = {
       if (rig) {
         rig.wallMesh.visible = false;
         rig.sliceGlint.visible = false;
+        if(rig.stage.visible){
+          if(rig.bones)for(const layer of rig.bones.layers.values()){
+            layer.target.dispose();
+            if(layer.heartTarget)layer.heartTarget.dispose();
+          }
+          if(rig.glassBackdrop){
+            const pass=rig.glassBackdrop;
+            pass.last=-Infinity;
+            pass.target.dispose();
+            if(pass.rear)pass.rear.target.dispose();
+          }
+        }
         rig.stage.visible = false;
         for (const sculpture of rig.sculptures) sculpture.group.visible = false;
         rig.lastMs = 0;
@@ -2504,7 +2520,8 @@ const HUE_CONQUEST_AUDIO = {
     const portraitRing=Math.min(.92,1.55*camera.aspect);
     const ringSize=halfHeight*(closeFinale ? (mobile ? portraitRing : .92) : Math.min(.62,camera.aspect*.54));
     const initialSize=halfHeight*lerp(Math.min(.69,camera.aspect*.70),openingScale,opening);
-    const stageSize=lerp(lerp(initialSize,trioSize,settleFraming),ringSize,orbitReturn);
+    const phone=window.__hueCinemaFX.portraitFrame();
+    const stageSize=lerp(lerp(initialSize,trioSize,settleFraming),ringSize,orbitReturn)*(1-.046*phone.caption);
     const pivotHeight=lerp(lerp(lerp(mobile ? 1.82 : 2.12,closePortrait ? 2.68 : (mobile ? 2.39 : 2.65),opening),1.59,settleFraming),closeFinale ? 2.64 : (mobile ? 1.79 : 2.04),orbitReturn);
     // Ease the framing down from the standing figures to the seated one.
     // This changes neither the stage depth nor its angular velocity.
@@ -2523,7 +2540,7 @@ const HUE_CONQUEST_AUDIO = {
     const aim=r.portraitAim.set(0,pivotHeight,0).multiplyScalar(stageSize).applyQuaternion(r.stage.quaternion);
     r.stage.position.copy(camera.position).addScaledVector(r.forward,stageDepth)
       .addScaledVector(r.right,halfHeight*camera.aspect*(mobile ? finalePan-.39*Math.sin(3*orbitAngle)*opening : lerp(.21,.085,orbitReturn)+desktopPan))
-      .addScaledVector(r.up,halfHeight*(mobile ? lerp(.185,.235,steady)-.075*opening+portraitLift+finaleLift : -.055*(1-steady)-.055*opening+portraitLift+finaleLift))
+      .addScaledVector(r.up,halfHeight*(.082*phone.caption+ (mobile ? lerp(.185,.235,steady)-.075*opening+portraitLift+finaleLift : -.055*(1-steady)-.055*opening+portraitLift+finaleLift)))
       .sub(aim);
     r.stage.userData.elevation = elevation;
     r.stage.userData.azimuth = orbitAngle;

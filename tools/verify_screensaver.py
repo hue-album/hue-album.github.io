@@ -440,25 +440,22 @@ def run(resources):
                     }
                     const wall = scene.getObjectByName(name);
                     const offset = wall?.material?.uniforms?.uPrismOffsetY?.value;
-                    if (!wall?.visible || (typeof offset === 'number' && !(offset > .15))) return null;
+                    if (!wall?.visible || (name !== 'hue-conquest-wall' && typeof offset === 'number' && !(offset > .15))) return null;
                     wall.updateMatrixWorld(true);
                     const ys = [-.5, .5].map(y => new THREE.Vector3(0, y, 0).applyMatrix4(wall.matrixWorld).project(camera).y);
                     const xs = [-.5, .5].map(x => new THREE.Vector3(x, 0, 0).applyMatrix4(wall.matrixWorld).project(camera).x);
                     if (name === 'hue-conquest-wall') {
-                        const sparks = scene.getObjectByName('hue-conquest-sparks');
-                        if (!sparks?.visible || offset < .176) return null;
-                        sparks.updateMatrixWorld(true);
-                        const {position, aVel, aSeed} = sparks.geometry.attributes;
-                        const finale = sparks.material.uniforms.uFinale?.value > .5;
-                        let top = -Infinity;
-                        for (let i = 0; i < position.count; i++) {
-                            const velocity = Math.max(0, aVel.getY(i));
-                            const maxRise = velocity * (aSeed.getY(i) < .5 ? 2.4 : 1.06);
-                            const baseY = finale ? (position.getY(i) - .49) * .51 : position.getY(i);
-                            top = Math.max(top, baseY + maxRise);
-                        }
-                        const sparkTop = new THREE.Vector3(0, top, 0).applyMatrix4(sparks.matrixWorld).project(camera).y;
-                        return {xs, ys, offset, sparkTop};
+                        // The portrait stage frames its own camera. Wait for the
+                        // three real meshes, not the removed firework emitter.
+                        const stage = scene.getObjectByName('hue-conquest-orbit');
+                        if (!stage || !stage.visible) return null;
+                        const ready = new Set();
+                        stage.traverseVisible(mesh => {
+                            if (mesh.name.startsWith('hue-conquest-glass-body') &&
+                                mesh.userData.portraitReady && mesh.geometry.attributes.position.count > 100)
+                                ready.add(mesh.name);
+                        });
+                        return ready.size === 3 ? {xs, ys, portraits: ready.size} : null;
                     }
                     const crown = scene.getObjectByName('hue-cut-gem-body');
                     if (name !== 'hue-gem-scatter' || !crown) return {xs, ys, offset};
@@ -481,7 +478,7 @@ def run(resources):
                         (lightCenter.y - crownCenter.y) * innerHeight / 2);
                     return {xs, ys, offset, crownTop, lightGap};
                 })()""".replace('WALL_NAME', json.dumps(name))
-                deadline = time.monotonic() + 12
+                deadline = time.monotonic() + (20 if track == 5 else 12)
                 result = c.eval_js(probe)
                 while result is None or c.eval_js(floor_pass)['cd']:
                     assert time.monotonic() < deadline, (label, track, 'no visible centered wall', state())
@@ -494,7 +491,7 @@ def run(resources):
                     assert result['xs'][0] < -1 and result['xs'][1] > 1, (label, track, result)
                 if track == 5:
                     c.eval_js("delete audioPlayer.currentTime")
-                assert result.get('sparkTop', 0) < .985, (label, track, at, result)
+                    assert result['portraits'] == 3, (label, track, at, result)
                 assert result.get('crownTop', 0) < .94, (label, track, result)
                 assert c.eval_js("document.body.classList.contains('hue-prism-only') && !audioPlayer.paused")
                 rendered_floor = c.eval_js(floor_pass)
@@ -725,21 +722,70 @@ def run(resources):
                         c.eval_js(f"setMobileMusicView('{view}')")
                         close = seek_crown(255, True)
                         assert close['gap'] < 2 and min_y < close['minY'] < close['maxY'] < .92, (label, view, close)
-                for at, visible in [(261.15, True), (273, False)]:
+                # The original body and its glass pieces share a visible parent.
+                # Check both render state and the media clock after each seek,
+                # including the reduced-motion profile.
+                sample_fracture = """(() => {
+                    const scene = hueViewer.scene;
+                    const crown = scene.getObjectByName('hue-cut-gem');
+                    const body = crown && crown.getObjectByName('hue-cut-gem-body');
+                    const fracture = crown && crown.getObjectByName('hue-crown-fracture');
+                    const halo = scene.getObjectByName('hue-gem-scatter');
+                    const state = window.__hueCrownState;
+                    if (!crown || !body || !fracture || !halo || !state) return null;
+                    const mesh = fracture.getObjectByName('hue-crown-facets');
+                    if (!mesh) return null;
+                    // Match the batched vertex shader to test actual shard bounds, not the hidden body.
+                    let edge = 0, count = 0;
+                    if (fracture.visible && mesh.visible) {
+                        const {position, aSpin, aPivot, aId} = mesh.geometry.attributes;
+                        const camera = hueViewer.camera;
+                        const v = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Quaternion();
+                        const projection = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,
+                            camera.matrixWorldInverse).multiply(mesh.matrixWorld);
+                        for (let i = 0; i < position.count; i++) {
+                            if (!i || aId.getX(i) !== aId.getX(i-1)) {
+                                q.fromArray(aSpin.array, 4*i);
+                                p.fromBufferAttribute(aPivot, i);
+                                count++;
+                            }
+                            v.fromBufferAttribute(position, i).applyQuaternion(q)
+                                .multiplyScalar(aPivot.getW(i)).add(p).applyMatrix4(projection);
+                            edge = Math.max(edge, Math.abs(v.x), Math.abs(v.y));
+                        }
+                    }
+                    return { time: state.time, rendered: halo.material.uniforms.uTime.value, count, edge,
+                        phase: state.phase, pieces: state.pieces, core: state.core,
+                        container: crown.visible, body: body.visible, fracture: fracture.visible };
+                })()"""
+                for at, phase in [(204, 'suspend'), (218, 'gold'), (224, 'drift'),
+                                  (230, 'heart'), (244, 'openwork'),
+                                  (249.35, 'openwork'), (261.5, 'whole'), (269, 'release'), (273, 'jewel')]:
                     c.eval_js(f"__huePlayControls.seekToTime({at}); __wakeHue3D(3000)")
                     deadline = time.monotonic() + 8
-                    while not c.eval_js(f'''(() => {{
-                        const scene = hueViewer.scene;
-                        const crown = scene.getObjectByName('hue-cut-gem');
-                        const fracture = scene.getObjectByName('hue-crown-fracture');
-                        const time = scene.getObjectByName('hue-gem-scatter').material.uniforms.uTime.value;
-                        return Math.abs(time - {at}) < .55 && !crown.visible &&
-                            fracture.visible === {str(visible).lower()};
-                    }})()'''):
-                        assert time.monotonic() < deadline, (label, at, 'crown fracture visibility')
+                    while True:
+                        shot = c.eval_js(sample_fracture)
+                        if (shot and abs(shot['time'] - at) < .55 and abs(shot['rendered'] - at) < .55
+                                and shot['phase'] == phase):
+                            break
+                        assert time.monotonic() < deadline, (label, at, phase, shot)
                         time.sleep(.075)
-                    if visible:
-                        v.save_shot(c, str(out), label + '_fracture.png')
+                    assert shot['container'] and 0 <= shot['core'] <= 1, (label, at, shot)
+                    assert shot['pieces'] == shot['count'], (label, at, shot)
+                    if phase in ('suspend', 'gold', 'drift', 'heart', 'openwork'):
+                        assert 0 < shot['edge'] < 1, (label, at, 'shard out of frame', shot)
+                    if phase in ('suspend', 'gold', 'drift'):
+                        assert shot['core'] == 0, (label, at, shot)
+                    if phase == 'heart':
+                        assert shot['core'] > .9, (label, at, shot)
+                    if phase == 'whole':
+                        assert shot['body'] and shot['pieces'] == 0, (label, at, shot)
+                    elif phase == 'jewel':
+                        assert not shot['body'] and shot['core'] > 0 and shot['pieces'] == 0, (label, at, shot)
+                    else:
+                        assert not shot['body'] and shot['fracture'] and shot['pieces'] > 25, (label, at, shot)
+                    print('[CROWN_FRACTURE_PHASE]', label, at, shot, flush=True)
+                    v.save_shot(c, str(out), label + '_fracture_' + ('avenue' if at == 249.35 else phase) + '.png')
                 assert seek_crown(60, False)['fraction'] < .16, label
                 assert not [e for e in c.events if e.get('method') == 'Runtime.exceptionThrown'], label
                 print('[CROWN_FLIGHT_PASSED]', label, flush=True)
@@ -833,8 +879,14 @@ def run(resources):
                     c.call('Input.dispatchKeyEvent', {'type': kind, 'key': 'Home', 'code': 'Home', 'windowsVirtualKeyCode': 36})
                 assert c.eval_js('audioPlayer.paused && audioPlayer.currentTime < .5')
                 assert not [e for e in c.events if e.get('method') == 'Runtime.exceptionThrown']
-                c.eval_js("setMobileMusicView('prism');window.__seekCount=0;audioPlayer.addEventListener('seeking',()=>window.__seekCount++)")
+                c.eval_js("setMobileMusicView('prism')")
                 time.sleep(.45)
+                # Home may still be seeking. Count only the three subsequent pointer gestures.
+                deadline = time.monotonic() + 5
+                while c.eval_js('audioPlayer.seeking'):
+                    assert time.monotonic() < deadline, (mobile, 'Home seek timed out')
+                    time.sleep(.05)
+                c.eval_js("window.__seekCount=0;audioPlayer.addEventListener('seeking',()=>window.__seekCount++)")
                 for ratio in (.86, .56, .94):
                     x = left + ratio * width_css
                     if mobile:
@@ -1021,9 +1073,7 @@ def run(resources):
                     time.sleep(.15)
                 c.eval_js("__huePlayControls.setPlayingState(false)")
                 initial = c.eval_js('audioPlayer.currentTime')
-                c.eval_js("document.getElementById('btnMusicViewHandle').click()")
-                c.eval_js("document.getElementById('btnMusicViewHandle').click()" if mobile else
-                          """document.querySelector('#mobileViewSwitcher [data-view=prism]').click()""")
+                c.eval_js("document.querySelector('#btnMusicViewHandle').click()")
                 time.sleep(.7)
                 manual = c.eval_js("audioPlayer.paused && document.body.classList.contains('hue-prism-only')")
                 assert manual and abs(c.eval_js('audioPlayer.currentTime') - initial) < .05, (mobile, state())
@@ -1033,14 +1083,13 @@ def run(resources):
                 tap_blank(mobile, width * .55, height * .36)
                 assert not state()['controlsHidden'] and state()['prismActive'], (mobile, state())
                 assert c.eval_js("audioPlayer.paused && document.body.classList.contains('hue-prism-only')")
-                c.eval_js("document.getElementById('btnMusicViewHandle').click()")
-                if not mobile:
-                    c.eval_js('''document.querySelector('#mobileViewSwitcher [data-view=cd]').click()''')
-                assert state()['prismActive'] and c.eval_js('audioPlayer.paused')
-                assert c.eval_js("!document.body.classList.contains('hue-prism-only') && window.__mobileMusicView === 'cd'")
-                escape_prism()
+                c.eval_js("document.querySelector('.aux-caption').click()")
+                assert c.eval_js("document.body.classList.contains('hue-visual-only') && audioPlayer.paused")
+                c.eval_js("document.querySelector('.aux-fx').click()")
+                assert not state()['prismActive'] and c.eval_js('audioPlayer.paused')
+                assert c.eval_js("document.body.matches('.hue-prism-only.hue-visual-only') && window.__mobileMusicView === 'cd'")
                 assert c.eval_js('audioPlayer.paused')
-                c.eval_js("__huePlayControls.setPlayingState(true); setMobileMusicView('prism'); loadTrack(6,true)")
+                c.eval_js("__huePlayControls.setPlayingState(true); document.querySelector('.aux-caption').click();document.querySelector('.aux-fx').click(); loadTrack(6,true)")
                 deadline = time.monotonic() + 12
                 while not c.eval_js("!audioPlayer.paused && audioPlayer.currentTime > .15 && audioPlayer.currentSrc.includes('/07.mp3')"):
                     assert time.monotonic() < deadline, (mobile, state())
@@ -1075,9 +1124,7 @@ def run(resources):
                     assert time.monotonic() < deadline, (mobile, 'pause button did not exit', state())
                     time.sleep(.1)
                 assert not state()['controlsHidden'] and c.eval_js('audioPlayer.paused'), (mobile, state())
-                c.eval_js("document.getElementById('btnMusicViewHandle').click()")
-                if not mobile:
-                    c.eval_js('''document.querySelector('#mobileViewSwitcher [data-view=pet]').click()''')
+                c.eval_js("document.querySelector('[data-option=pet]').click()")
                 assert not state()['prismActive'] and c.eval_js("audioPlayer.paused && window.__mobileMusicView === 'pet'")
                 print('[PRISM_INTERACTION_PASSED]', 'mobile' if mobile else 'desktop', flush=True)
             return

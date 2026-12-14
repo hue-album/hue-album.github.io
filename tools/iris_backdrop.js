@@ -234,11 +234,30 @@
   ];
   const wetWordCue = 190.09; // Recorded beat near the sung “淋濕”.
   const waterSlides = [
-    [92.80,.171,.248,.70,.26,4.2,1],
-    [171.8,.902,.233,.53,.24,4.4,-1],
-    [wetWordCue,.210,.176,1.26,.48,4.8,1],
-    [wetWordCue+1.12,.850,.184,1.13,.55,5.2,-1],
-    [225.10,.901,.255,.67,.28,4.6,-1]
+    // Onset, screen x/y, volume scale, travel, duration, initial drift.
+    [73.55,.825,.206,.61,.24,4.9,-1],
+    [76.40,.157,.188,.53,.23,3.6,1],
+    [77.33,.906,.234,.41,.27,3.4,-1],
+    [78.63,.084,.306,.64,.31,4.0,1],
+    [92.80,.224,.220,1.14,.45,6.6,-1],
+    [116.72,.86,.283,.76,.29,4.8,1],
+    [171.8,.902,.233,.57,.29,4.4,-1],
+    [183.48,.134,.218,.69,.31,4.3,1],
+    [185.37,.862,.169,.68,.32,4.1,-1],
+    [187.57,.212,.273,.78,.29,3.2,1],
+    [wetWordCue,.280,.173,1.24,.46,4.9,-1],
+    [190.41,.809,.184,1.02,.51,5.2,1],
+    [191.35,.094,.242,.83,.40,4.0,1],
+    [192.59,.691,.118,.91,.39,4.3,-1],
+    [194.33,.935,.265,.76,.48,4.1,1],
+    [196.41,.175,.164,1.05,.53,4.8,-1],
+    [198.61,.891,.191,.66,.24,3.8,-1],
+    [225.15,.912,.255,.72,.28,4.6,-1],
+    [239.67,.142,.216,.76,.42,5.7,1],
+    [266.20,.825,.241,1.04,.27,9.1,1],
+    [269.47,.137,.152,.83,.23,8.2,-1,1.12],
+    [273.40,.691,.099,.56,.205,6.3,1],
+    [346.22,.130,.201,.66,.33,5.6,1]
   ];
 
   function beadOutline(ctx, shape) {
@@ -252,27 +271,53 @@
   }
 
   function makeScreenBead(shape) {
-    const canvas = surface(64, 64);
+    const canvas = surface(96, 96);
     const ctx = canvas.getContext('2d');
-    ctx.translate(32, 32);
-    ctx.scale(32, 32);
+    ctx.translate(48, 48);
+    ctx.scale(48, 48);
     const contact = ctx.createRadialGradient(.03,.14,.55,.08,.12,1.01);
     contact.addColorStop(0, 'rgba(42,67,95,0)');
-    contact.addColorStop(.48, 'rgba(57,79,107,.23)');
-    contact.addColorStop(.78, 'rgba(62,88,111,.12)');
+    contact.addColorStop(.48, 'rgba(57,79,107,.32)');
+    contact.addColorStop(.78, 'rgba(62,88,111,.10)');
     contact.addColorStop(1, 'rgba(62,88,111,0)');
     ctx.fillStyle = contact;
     ctx.fillRect(-1,-1,2,2);
     beadOutline(ctx, shape);
     ctx.clip();
-    const depth = ctx.createLinearGradient(-.12,-.82,.21,.87);
-    depth.addColorStop(0, 'rgba(74,98,131,.36)');
-    depth.addColorStop(.24, 'rgba(91,114,146,.16)');
-    depth.addColorStop(.51, 'rgba(238,248,255,.035)');
-    depth.addColorStop(.72, 'rgba(230,245,250,.15)');
-    depth.addColorStop(1, 'rgba(244,252,255,.81)');
+    const depth = ctx.createRadialGradient(.14,.33,.025,.07,.22,.98);
+    depth.addColorStop(0, 'rgba(251,255,255,.32)');
+    depth.addColorStop(.40, 'rgba(254,255,255,.04)');
+    depth.addColorStop(.58, 'rgba(106,143,168,.12)');
+    depth.addColorStop(.78, 'rgba(39,67,111,.41)');
+    depth.addColorStop(.94, 'rgba(37,55,86,.63)');
+    depth.addColorStop(1, 'rgba(132,161,199,.47)');
     ctx.fillStyle = depth;
     ctx.fillRect(-1,-1,2,2);
+    // The inverted distant horizon and a small caustic along the lower meniscus.
+    const rim = ctx.createLinearGradient(-.70,.41,.66,.40);
+    rim.addColorStop(0, 'rgba(110,136,188,0)');
+    rim.addColorStop(.18, 'rgba(135,199,255,.61)');
+    rim.addColorStop(.47, 'rgba(251,254,255,.96)');
+    rim.addColorStop(.68, 'rgba(255,253,225,.91)');
+    rim.addColorStop(.83, 'rgba(250,184,161,.50)');
+    rim.addColorStop(1, 'rgba(94,143,169,0)');
+    ctx.fillStyle = rim;
+    ctx.beginPath();
+    ctx.moveTo(-.68, .22);
+    ctx.bezierCurveTo(-.42,.88,.49,.75,.67,.19);
+    ctx.bezierCurveTo(.34,.50,-.31,.68,-.68,.22);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(43,65,103,.56)';
+    ctx.lineWidth = .056;
+    beadOutline(ctx, shape);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.87)';
+    ctx.beginPath();
+    ctx.ellipse(-.32,-.445,.213,.08,-.50,0,2*Math.PI);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(-.56,-.21,.044,0,2*Math.PI);
+    ctx.fill();
     return canvas;
   }
 
@@ -318,7 +363,7 @@
     return soften((time - start) / rise) * (1 - soften((time - end) / fall));
   }
 
-  function drawBead(ctx, x, y, radius, shape, stretch, amount, light, sx, sy, focus) {
+  function drawBead(ctx, x, y, radius, shape, stretch, amount, light, sx, sy, focus, emitLens) {
     if (amount < .015 || radius < .75) return;
     ctx.save();
     ctx.translate(x,y);
@@ -326,78 +371,183 @@
     ctx.globalAlpha = clamp(amount);
     const sample = textures.waterSample;
     if (focus) {
-      // A five-strip bulge samples the scene behind the glass without reading pixels back.
+      if (emitLens) emitLens(x, y, .765 * radius, stretch, clamp(amount));
+      // Invert the field across the focus. A second, wider sample compresses
+      // the outer edge of the lens. No per-frame CPU readback of the scene.
       ctx.save();
       beadOutline(ctx, shape * .5);
       ctx.clip();
-      for (let strip = 0; strip < 5; strip++) {
-        const dy = -.8 + strip * .34;
-        const curvature = Math.abs(dy + .17);
-        const crop = radius * (.84 + curvature * .33);
-        ctx.drawImage(sample, (x - crop * .5 + radius * .07) * sx,
-          (y + (dy * .59 - .11) * radius * stretch) * sy,
-          crop * sx, radius * .235 * stretch * sy, -.95, dy, 1.9, .365);
-      }
+      ctx.scale(-1,-1);
+      const reach = radius * 3.4;
+      ctx.drawImage(sample,(x - reach)*sx,(y - reach)*sy,2*reach*sx,2*reach*sy,-1,-1,2,2);
+      ctx.beginPath();
+      ctx.ellipse(-.015,-.08,.63,.57,.12,0,Math.PI*2);
+      ctx.clip();
+      ctx.drawImage(sample,(x - radius * 1.23)*sx,(y - radius * 1.5)*sy,
+        radius*2.64*sx,radius*2.64*sy,-.73,-.73,1.46,1.46);
       ctx.restore();
     }
     ctx.drawImage(textures.beads[shape], -1,-1,2,2);
     ctx.globalAlpha = clamp(amount * light);
-    ctx.drawImage(textures.wetGlint, -.66,-.70,.69,.55);
+    ctx.drawImage(textures.wetGlint, -.73,-.74,.81,.59);
     ctx.restore();
   }
 
-  function drawWaterSlide(ctx, width, height, time, slide, gain, sx, sy, glint) {
-    const [at,u,v,size,length,duration,side] = slide;
-    const age = time - at;
-    const keep = 1 - soften((age - duration + .95) / .95);
-    if (age < 0 || keep <= .005) return;
-    const join = soften(age / .69);
-    const falling = clamp((age - .56) / (duration - .56));
-    const travel = falling * falling * (.72 + .28 * falling);
-    const x = width * (u + side * (.017 * travel + .004 * Math.sin(travel * Math.PI)));
-    const y = height * (v + length * travel);
-    const head = Math.min(23, Math.min(width,height) * (.012 + size * .022));
-    const reveal = soften(age / .23) * keep * gain;
-    const split = 1 - join;
-    if (split > .04) {
-      drawBead(ctx, x - side * width * .018 * split, y - height * .022 * split,
-        head * .64, 2, .89, reveal * split, .59, sx, sy, false);
-    }
-    if (travel > .014) {
-      const tailLength = Math.min(height * .23, height * length * travel);
-      const tailY = y - tailLength;
-      const trail = ctx.createLinearGradient(0,tailY,0,y);
-      trail.addColorStop(0, 'rgba(154,180,210,0)');
-      trail.addColorStop(.43, 'rgba(153,178,205,.13)');
-      trail.addColorStop(1, 'rgba(132,161,191,.54)');
-      ctx.save();
-      ctx.globalAlpha = reveal * (.58 + .42 * travel);
-      ctx.strokeStyle = trail;
-      ctx.lineWidth = Math.max(1.3, head * .33);
-      ctx.beginPath();
-      ctx.moveTo(x - side * tailLength * .08, tailY);
-      ctx.quadraticCurveTo(x + side * tailLength * .033, y - tailLength * .50, x, y);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,255,255,.55)';
-      ctx.lineWidth *= .33;
-      ctx.stroke();
-      ctx.restore();
-    }
-    drawBead(ctx, x, y, head * lerp(.68,1,join), 0, .88 + .40 * falling,
-      reveal * (1 - soften((age - duration + .62) / .62)), .71 + glint * .25, sx, sy, true);
+  // Distance along the glass is a function of audio time. Capillary adhesion
+  // briefly pins a bead at two points, then the added mass pulls it free.
+  function slideDistance(t) {
+    return t * t * (.79 + .21 * t)
+      + .026 * Math.sin(11 * t) * Math.sin(Math.PI * t) * t;
   }
 
-  function drawScreenWater(ctx, width, height, time, bloom, low, glintStrength, reduced) {
-    const first = wetWindow(time, 83, 4, 119, 8);
+  function slideX(d, side, seed) {
+    return side * (.67 * d + .22 * Math.sin(9.5 * d) + .056 * Math.sin(22 * d + seed) - .056 * Math.sin(seed));
+  }
+
+  // A narrow meniscus forms before the two lenses overlap. Work in a
+  // coordinate system along their line of centres so it follows the glass.
+  function waterNeck(ctx, x, y, ax, ay, r, pressure, opacity) {
+    if (pressure < .025 || r < 3.5) return;
+    const dx = ax-x, dy = ay-y, d = Math.sqrt(dx*dx + dy*dy);
+    if (d < .43*r || d > 1.9*r) return;
+    const half = r*(.075 + .32*pressure);
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.rotate(Math.atan2(dy,dx));
+    ctx.globalAlpha = clamp(opacity * pressure * soften((d/r-.43)/.32));
+    const g = ctx.createLinearGradient(0,-half,0,half);
+    g.addColorStop(0,'rgba(92,123,164,.38)');
+    g.addColorStop(.32,'rgba(255,255,255,.89)');
+    g.addColorStop(.74,'rgba(182,203,234,.51)');
+    g.addColorStop(1,'rgba(71,98,138,.38)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(0,-half*1.6);
+    ctx.bezierCurveTo(d*.44,-half*.32,d*.62,-half*.48,d,-half);
+    ctx.lineTo(d,half);
+    ctx.bezierCurveTo(d*.62,half*.48,d*.44,half*.32,0,half*1.6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Taper the ribbon towards its older end. A horizontally inverted sample
+  // of the neighbouring sky bends through it like a narrow cylinder.
+  function waterTrail(ctx, startX, startY, run, travel, fall, head, side, seed, alpha, sx, sy) {
+    const origin = slideDistance(Math.max(0,fall-.31));
+    const top = startY + run*origin, len = (travel-origin)*run;
+    if (len < 1) return;
+    const n = head > 12 ? 13 : 8;
+    const low = startX - head*1.35, high = startX + head*1.35;
+    ctx.save();
+    ctx.beginPath();
+    for (let j=0;j<=2*n+1;j++) {
+      const p = j<=n ? j/n : (2*n+1-j)/n;
+      const d = lerp(origin,travel,p);
+      const width = head*(.044+.118*p+.16*p*p*p*p+.029*Math.sin(31*d+seed));
+      const x = startX + head*slideX(d,side,seed) + (j<=n ? -width : width);
+      if (!j) ctx.moveTo(x,top);
+      else ctx.lineTo(x,top+p*len);
+    }
+    ctx.closePath();
+    const film = ctx.createLinearGradient(0,top,0,top+len);
+    film.addColorStop(0,'rgba(103,133,169,0)');
+    film.addColorStop(.48,'rgba(103,133,169,.24)');
+    film.addColorStop(1,'rgba(85,113,157,.45)');
+    ctx.globalAlpha = clamp(alpha);
+    ctx.lineWidth = Math.max(.42,head*.068);
+    ctx.strokeStyle = film;
+    ctx.stroke();
+    ctx.clip();
+    if (head > 6 && len > head) {
+      ctx.save();
+      ctx.translate(high+low,0);
+      ctx.scale(-1,1);
+      ctx.globalAlpha = clamp(alpha*.51*soften((len-head)/head));
+      ctx.drawImage(textures.waterSample,(startX-head*3)*sx,top*sy,head*6*sx,len*sy,low,top,high-low,len);
+      ctx.restore();
+    }
+    const frost = ctx.createLinearGradient(0,top,0,top+len);
+    frost.addColorStop(0,'rgba(248,250,255,0)');
+    frost.addColorStop(.35,'rgba(232,241,255,.33)');
+    frost.addColorStop(.82,'rgba(253,255,255,.58)');
+    frost.addColorStop(1,'rgba(193,217,246,.57)');
+    ctx.fillStyle = frost;
+    ctx.fillRect(low,top,high-low,len);
+    ctx.restore();
+  }
+
+  function drawWaterSlide(ctx, width, height, time, slide, gain, sx, sy, glint, emitLens) {
+    const [at,u,v,size,length,duration,side,hold=.71] = slide;
+    const age = time - at;
+    if (age < 0 || age > duration + 3.6) return;
+    const seed = u*18+v*7;
+    const startX = width*u, startY = height*v;
+    const head = Math.min(26,Math.min(width,height) * (.011 + size*.023));
+    const join = soften((age-.18)/.61);
+    const fall = clamp((age-hold)/(duration-hold));
+    const travel = slideDistance(fall);
+    const run = height*length;
+    const x = startX + head * slideX(travel,side,seed);
+    const y = startY + run * travel;
+    const appear = soften(age/.23);
+    const fade = 1 - soften((age - duration + .47)/.63);
+    const volume = gain * appear * (1-.63*soften((y/height-.44)/.15));
+    const trailLife = 1 - soften((age-duration+.07)/1.24);
+    if (travel > .002 && trailLife > .01) {
+      waterTrail(ctx,startX,startY,run,travel,fall,head,side,seed,volume*trailLife,sx,sy);
+    }
+    for (let i=0;i<8;i++) {
+      const key = Math.round(u*1000);
+      const position = .15 + i*.104 + .04*hash2(key,i,35);
+      const residualAge = age - (hold + position*(duration-hold));
+      if (residualAge <= 0) continue;
+      const release = wetWindow(residualAge,0,.32,1.12+hash2(key,i,14)*.61,1.83);
+      const d = slideDistance(position);
+      const beadX = startX + head * (slideX(d,side,seed) + (hash2(key,i,88)-.5)*.29);
+      const r = head * (.132+.118*hash2(key,i,10)) * (.73+.27*release);
+      drawBead(ctx,beadX,startY+run*d,r,i%3,1.15,release*.56,.6,sx,sy,false);
+    }
+    if (fade < .005) return;
+    // Pair of buds briefly touch, recoil and then start falling as a single lens.
+    if (join < 1) {
+      const split = 1-join;
+      const ax=x-side*head*1.08*split, ay=y-head*1.69*split;
+      waterNeck(ctx,x,y,ax,ay,head,soften((join-.09)/.51),volume);
+      drawBead(ctx,ax,ay,head*.62*(1-.29*join),2,1+.36*join,
+        volume*(1-soften((join-.41)/.42)),.71,sx,sy,true,emitLens);
+    }
+    const stop = slideDistance(.57);
+    const collect = soften(1-(stop-travel)*run/(head*1.95));
+    if (collect < 1) {
+      const ax = lerp(startX+head*slideX(stop,side,seed),x,collect*.44);
+      const ay = lerp(startY+run*stop,y,collect*.44);
+      waterNeck(ctx,x,y,ax,ay,head,soften(collect/.58),volume);
+      drawBead(ctx,ax,ay,head*.5,1,1.11+.21*collect,
+        volume * (1-collect)*.83,.82,sx,sy,false);
+    }
+    const tug = bell((fall-.57)/.049);
+    const neck = bell((age-hold)/.19);
+    const recoil = .063*Math.sin(19*(age-.62))*bell((age-.72)/.31);
+    const stretch = .97 + .47*fall + .32*neck - .18*tug + recoil;
+    // Conserve the projected body while stretching, including absorbed pearls.
+    const radius = head*(.76+.17*join+.07*collect)/stretch;
+    drawBead(ctx,x,y,radius,0,stretch*stretch,volume*fade,
+      .66+.48*glint+.25*tug,sx,sy,true,emitLens);
+  }
+
+  function drawScreenWater(ctx, width, height, time, bloom, low, glintStrength, reduced, emitLens) {
+    if (time < 3 || width < 72 || height < 72) return;
+    const first = wetWindow(time, 73, 5, 119, 8);
     const strain = wetWindow(time, 163.94, 5, wetWordCue, 9);
-    const downpour = wetWindow(time, wetWordCue - .30, .72, wetWordCue + 5.5, 12);
+    const downpour = wetWindow(time, wetWordCue - .30, .72, wetWordCue + 6, 11);
     const returning = wetWindow(time, 221.8, 7, 245, 8);
-    const drying = soften((time - 326.04) / 18);
-    const rain = Math.max(first * .29, strain * .42, downpour, returning * .24) * (1 - drying);
+    const suspended = wetWindow(time, 260, 5, 280, 14);
+    const rain = Math.max(first * .32, strain * .46, downpour, returning * .38, suspended*.23);
     const smallView = width < height;
     const span = Math.min(width, height);
     const sample = textures.waterSample;
-    const sampleScale = Math.min(1, 480 / Math.max(width, height));
+    const sampleScale = Math.min(1, 560 / Math.max(width, height));
     const sampleWidth = Math.max(1, Math.round(width * sampleScale));
     const sampleHeight = Math.max(1, Math.round(height * sampleScale));
     if (sample.width !== sampleWidth || sample.height !== sampleHeight) {
@@ -406,32 +556,62 @@
     }
     textures.waterContext.drawImage(ctx.canvas, 0, 0, sampleWidth, sampleHeight);
     const sx = sampleWidth / width, sy = sampleHeight / height;
+    if (!reduced) {
+      for (const slide of textures.waterSlides) {
+        drawWaterSlide(ctx,width,height,time,slide,.77 + low*.19,sx,sy,glintStrength,emitLens);
+      }
+    }
+    const focalRangeA = wetWindow(time, 101.42, .35, 103.95, 1.45);
+    const focalRangeB = wetWindow(time, 223.30, .42, 225.85, 1.30);
+    const lastLight = wetWindow(time, 336.04, 3.6, 386.32, 3.86);
+    const focalRadius = Math.min(28, span * .039);
+    const light = reduced ? .55 + .41*glintStrength : .68 + .52*glintStrength;
+    if (!reduced && time >= 101.42 && time < 234) {
+      const firstChorus = time < 223.30;
+      const spot = firstChorus
+        ? [101.42,smallView ? .378 : .538,smallView ? .244 : .288,1.27,.205,6.72,-1,1.63]
+        : [223.30,smallView ? .633 : .662,smallView ? .273 : .326,1.16,.186,6.40,1,1.42];
+      if (time < spot[0]+spot[5]+3.6) drawWaterSlide(ctx,width,height,time,spot,.88,sx,sy,glintStrength,emitLens);
+    }
+    if (reduced && focalRangeA > .015) drawBead(ctx, width * (smallView ? .378 : .538), height * (smallView ? .244 : .288), focalRadius, 1, .94,
+      focalRangeA * .87, light, sx, sy, true, emitLens);
+    if (reduced && focalRangeB > .015) drawBead(ctx, width * (smallView ? .633 : .662), height * (smallView ? .273 : .326), focalRadius * .91, 2, 1.08,
+      focalRangeB * .83, light, sx, sy, true, emitLens);
+    if (lastLight > .015) drawBead(ctx, width * .778, height * .272,
+      focalRadius * (.89-.26*soften((time-354)/28)), 0, .93,
+      lastLight * .74, .64 + .37*glintStrength, sx, sy, true, emitLens);
 
     for (const [index, [u,v,size,shape]] of screenBeads.entries()) {
       if (smallView && index % 5 === 2 && size < .30) continue;
-      const hue = reduced ? .43 : .62 + glintStrength * (index % 3 === 0 ? .72 : .27) + drying * .21;
-      const material = (.33 + .17 * bloom + .18 * rain) * (1 - drying * (size >= .55 ? .29 : .78));
-      const radius = Math.min(14, span * (.0021 + .021 * size));
-      drawBead(ctx, width * u, height * v, radius, shape, .84 + (index % 5) * .086,
-        material, hue, sx, sy, size > .35);
-    }
-
-    const focalRangeA = wetWindow(time, 101.42, .35, 103.95, 1.45);
-    const focalRangeB = wetWindow(time, 223.30, .42, 225.85, 1.30);
-    const lateSun = wetWindow(time, 336.04, 2.8, 348.4, 7.0);
-    const focalRadius = Math.min(28, span * .039);
-    if (focalRangeA > .015) drawBead(ctx, width * .244, height * .212, focalRadius, 1, .94,
-      focalRangeA * .83, reduced ? .51 : .85 + glintStrength * .33, sx, sy, true);
-    if (focalRangeB > .015) drawBead(ctx, width * .822, height * .228, focalRadius * .87, 2, 1.08,
-      focalRangeB * .72, reduced ? .50 : .84 + glintStrength * .32, sx, sy, true);
-    if (lateSun > .015) drawBead(ctx, width * .846, height * .210, focalRadius * .78, 0, .96,
-      lateSun * .56, .91, sx, sy, true);
-
-    if (reduced) return;
-    for (const slide of textures.waterSlides) {
-      drawWaterSlide(ctx, width, height, time, slide, .74 + low * .26, sx, sy, glintStrength);
+      const form = soften((time-3.46-hash2(index,9,4)*15)/4.3);
+      const dew = index===5 || index===14 || index===18;
+      const drying = soften((time-(dew ? 338 : 305)-11*hash2(index,1,5))/(dew ? 7 : 11));
+      const life = form*(1-drying);
+      if (life <= .005) continue;
+      const hue = light + (index%3 === 0 ? .17 : -.1);
+      const material = (.42+.15*bloom+.25*rain)*life;
+      const radius = Math.min(17,span*(.0026+.024*size)) * (.46+.54*life);
+      drawBead(ctx,width*u,height*v,radius,shape,.84 + (index%5)*.086,
+        material,hue,sx,sy,size > .35,size >= .53 ? emitLens : null);
     }
     if (rain < .015) return;
+    // A spray striking the glass on “淋濕”. Handled as deterministic cohorts
+    // so a seek directly to a collision works without persistent particle state.
+    if (downpour > .002) {
+      const count = smallView ? 36 : 58;
+      for (let i=0;i<count;i++) {
+        const u = .04 + .92*hash2(i,81,3);
+        const v = .097 + .53*hash2(i,28,4);
+        const at = wetWordCue + (i%3)*.32 + hash2(i,4,8)*.23;
+        const life = wetWindow(time,at,reduced ? .75 : .14,at+3+hash2(i,27,6)*6,4.3);
+        const size = hash2(i,3,58);
+        const radius = Math.min(9,span*(.003+.014*size)) * (.72+.28*life);
+        const displacement = reduced ? 0 : soften((time-at-.42)/6.8)*radius*1.55;
+        drawBead(ctx,u*width,v*height+displacement,radius,i%3,1+size*.1,
+          life*downpour*(.38+.3*size),light,sx,sy,false);
+      }
+    }
+    if (reduced) return;
     const count = smallView ? 8 : 12;
     for (let i = 0; i < count; i++) {
       const speed = .105 + hash2(i, 3, 13) * .18;
@@ -448,6 +628,24 @@
     }
   }
 
+
+
+  function softTile(source,w,h){
+    const tile=surface(w,h), scaled=surface(w*4,h*4);
+    const bokeh=w<=10, inset=bokeh?1:0;
+    tile.getContext('2d').drawImage(source,inset,inset,w-inset*2,h-inset*2);
+    const ctx=scaled.getContext('2d');
+    ctx.drawImage(tile,0,0,w*4,h*4);
+    if(bokeh){
+      ctx.scale(w*2,h*2);
+      const mask=ctx.createRadialGradient(1,1,.47,1,1,.99);
+      mask.addColorStop(0,'#fff');mask.addColorStop(1,'rgba(255,255,255,0)');
+      ctx.globalCompositeOperation='destination-in';
+      ctx.fillStyle=mask;
+      ctx.fillRect(0,0,2,2);
+    }
+    return scaled;
+  }
   function prepare() {
     const standards = makePetal([104, 105, 161], [200, 190, 232], 'standard');
     const blue = makePetal([58, 75, 145], [143, 163, 220], 'fall');
@@ -467,6 +665,14 @@
       beads: [0, .5, 1].map(makeScreenBead),
       wetGlint: makeWetGlint(),
       waterSlides: waterSlides.map(([at,...shape]) => [at === wetWordCue ? at : waterSlideOnBeat(at),...shape]),
+      roseLight: makeVeil('#e799ae'),
+      distant: [blue,ivory].map(petal=>softTile(makeIris(petal,standards),17,17)),
+      bokeh: [blue,ivory].map(petal=>softTile(petal,10,14)),
+      nearGlass: [blue,ivory].map(petal => {
+        const image=surface(32,32);
+        image.getContext('2d').drawImage(makeIris(petal,standards),0,0,32,32);
+        return image;
+      }),
       waterSample,
       waterContext: waterSample.getContext('2d'),
       cloudCirrus: makeCloudPair('cirrus', 19),
@@ -539,6 +745,136 @@
     return 0;
   }
 
+  // The same wind bends the far bank, the bloom and the shafts between clouds.
+  function lightGarden(ctx, w, h, floor, q) {
+    const { clock, t, garden, call, word, hit, warm, sink, thorn, river, sustain, vanish, dawn, memory } = q;
+    const field = soften((t - 83) / 5) * (1 - soften((t - 122) / 10));
+    const {glassWind,autumn,lift,gather,radiance,silent,calm}=q;
+    const light = (.19 + .19 * call + .14 * word + .08 * hit + .52 * warm + .48*dawn
+                   +.18*glassWind+.24*lift+.12*gather+.16*radiance)*(1-.78*calm)*(1-silent);
+    const wind = Math.sin(.19 * clock);
+    ctx.save();
+    const dusk = ctx.createLinearGradient(0,0,0,floor*.9);
+    dusk.addColorStop(0, '#58568e');
+    dusk.addColorStop(1, '#c8daeb00');
+    ctx.globalAlpha = (.18 + .32 * Math.max(thorn,.74*autumn) + .18 * river + .15 * vanish+.21*sink+.22*calm) * (1 - .8*warm);
+    ctx.fillStyle = dusk;
+    ctx.fillRect(0,0,w,floor*.9);
+    if(autumn+calm>.001)drift(ctx,textures.violet,w*.39,h*.13,1.45*w,.92*h,-.34,.63*calm+.52*autumn);
+    if(gather+lift+radiance>.001)drift(ctx,textures.amber,w*(.52+.22*wind),h*.24,1.06*w,.82*h,-.59,
+      .57*gather+.24*lift+.34*radiance);
+    if(memory>.001 || sink>.001 || dawn>.001) {
+      drift(ctx,textures.roseLight,w*(.59+.06*wind),h*.29,w*.89,h*.69,-.36,memory*.51);
+      drift(ctx,textures.violet,w*.74,h*.17,w*1.02,h*.62,.31,sink*.51);
+      drift(ctx,textures.amber,w*(.24+.20*dawn),h*(.09+.19*dawn),w*1.16,h*.68,-.58,.54*sink+.32*dawn);
+    }
+    for (let j=0; j<5; j++) {
+      ctx.save();
+      const x = w * (.19 + .064*j + .169*wind + .043*Math.sin(clock*.36+j) - .12*dawn
+        + (.085*lift+.043*glassWind)*Math.sin(clock*.55-.4*j));
+      const tilt=.48+.055*j+.074*wind;
+      ctx.transform(1,0,tilt,1,x,0);
+      const spread = w*(j===2? .18:.038+.024*Math.cos(j*5.2));
+      const ray=ctx.createLinearGradient(-spread,0,spread,0);
+      ray.addColorStop(0,'#fffef000');
+      ray.addColorStop(.5,'rgb(255,'+Math.round(255-6*warm)+','+Math.round(255-39*warm)+')');
+      ray.addColorStop(1,'#fffffb00');
+      ctx.fillStyle=ray;
+      ctx.globalAlpha=clamp(light*(.41+.22*Math.sin(clock*.52+j*2.1)+.35*sustain+
+        .42*lift*q.power[j%3]));
+      ctx.fillRect(-spread,0,2*spread,floor);
+      ctx.restore();
+    }
+    if(field+garden>.001){
+      const count=w<h?15:27;
+      for(let j=0;j<count;j++) {
+        const seed=j*2.399;
+        const side=(j*.61803399)%1, depth=.5+.5*Math.cos(seed);
+        const wave=soften((t-342.92-Math.abs(side-.49)*5.4-depth*1.7)/3.7);
+        const strength=clamp(.56*field+wave);
+        const size=Math.min(h,w)*(.059+.108*depth)*(.38+.62*strength);
+        const breeze=garden*Math.sin(clock*.79-side*7.2);
+        const x=w*side+size*(.13*Math.sin(clock*.43+seed)+.12*breeze);
+        const y=floor*(.64-.18*Math.sin(seed*1.63)-.12*strength+.072*depth);
+        const angle=.18*Math.cos(seed)+.07*Math.sin(clock*.47+seed)+.091*breeze;
+        const a=strength*(.18+.35*depth)*(1-.19*garden);
+        ctx.globalAlpha=a*(1-.6*garden);
+        ctx.lineWidth=size*.022;
+        ctx.strokeStyle='#57877c';
+        ctx.beginPath();
+        ctx.moveTo(x,y+size*.022);
+        ctx.quadraticCurveTo(x-angle*size+size*.23*wave,y+size*.86,w*side,floor*.98);
+        ctx.stroke();
+        if(garden>.01){
+          ctx.save();
+          ctx.translate(x+size*(.07*wave-.31*angle),y+.83*size);
+          petal(ctx,textures.leaf,-.26+angle,size*.31,size*.68,a*.56*garden);
+          petal(ctx,textures.leaf,.38+angle,size*.28,size*.51,a*.44*garden);
+          ctx.restore();
+        }
+        ctx.globalAlpha=1;
+        drift(ctx, garden>0?textures.distant[j%2]:j%5===3?textures.ivory:textures.bend[1],
+          x,y,size,size*.89,angle+.033*hit*(1-garden),a);
+      }
+    }
+    if(garden>.001){
+      // Stagger the banks on opposite sides. Near blooms keep a clear
+      // center for the iris; their leaves move more than the distant field.
+      for(let j=0;j<10;j++){
+        const pair=Math.floor(j/2),side=(j%2)*2-1;
+        const near=pair>=3, seed=1.95*j;
+        const progress=soften((t-345.46-pair*1.86-(j%2)*.91)/5.25);
+        if(progress<.002)continue;
+        const scope=Math.min(w,h);
+        const wave=Math.sin(clock*.79-3.6-side*(2+.45*pair));
+        const angle=side*(.27+.16*Math.sin(seed))+.088*Math.sin(clock*.43+seed)+.082*wave;
+        const x=w*(.50+side*(.276+.064*pair+.042*Math.sin(seed)))+
+                scope*((near? .036:.019)*Math.sin(clock*.23+seed)+.012*wave);
+        const y=floor*(.51+.13*Math.sin(seed+.87)+.34*(1-progress)+(near? .16:0));
+        const s=scope*(near? .48:.26)*(.53+.47*progress)*(.94+.12*Math.cos(seed));
+        const a=(near? .59:.48)*progress*(.95+.09*wave+.08*radiance);
+        ctx.save();
+        ctx.translate(x,y+s*.53);
+        petal(ctx,textures.leaf,-.24+angle,s*.34,s*.78,a*.82);
+        petal(ctx,textures.leaf,.36+angle,s*.38,s*.73,a*.68);
+        ctx.restore();
+        drift(ctx,near?textures.nearGlass[j%2]:j%3?textures.bend[1]:textures.ivory,
+          x,y,s,s*.92,angle,a);
+        drift(ctx,textures.glint,x,y,s*.32,s*.26,angle,a*(.32+hit+.32*sustain));
+      }
+    }
+    ctx.fillStyle='#fff';
+    for(let j=0;j<24;j++){
+      const progress=(j*.638+clock*.032)%1;
+      ctx.globalAlpha=clamp((.10+.48*sustain+.26*hit+.26*warm+.55*sink+.25*memory)*Math.sin(progress*Math.PI));
+      ctx.beginPath();
+      ctx.arc(w*((j*.414+.12*Math.cos(clock*.29+j)+1)%1),floor*(.72-.65*progress),
+        (.0009+.0015*(.5+.5*Math.sin(j*21))+.0016*sink)*Math.min(w,h),0,Math.PI*2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Deliberately outside the focus plane, under the water on the screen.
+  // Tiny prefiltered petal textures avoid a full-frame blur on mobile.
+  function gardenEdges(ctx,w,h,floor,q) {
+    if(q.t<353)return;
+    const narrow=w<h;
+    for(let i=0;i<3;i++){
+      const entry=soften((q.t-353-i*3.7)/6.8);
+      if(entry<.002)continue;
+      const right=i!==1;
+      const phase=.28*q.clock+2.18*i;
+      const width=Math.min(w,h)*(i===2? .33:.49);
+      const x=(right?w:0)+width*((right?1:-1)*.14+.103*Math.sin(phase));
+      const y=floor*((i===2? .30:i? .64:.74)+.052*Math.cos(phase*.69));
+      const angle=(right? .93:-.87)+.154*Math.sin(phase*.83);
+      const opacity=entry*(narrow? .27:.35)*(.87+.11*Math.sin(phase)+.12*q.sustain);
+      drift(ctx,textures.bokeh[i%2],x,y,width,1.39*width,angle,opacity);
+    }
+  }
+
+
   window.__drawHueIris = function (ctx, width, height, time, _bass, reduced) {
     if (!textures) textures = prepare();
     let index = cues.length - 1;
@@ -547,7 +883,8 @@
     const from = cues[Math.max(0, index - 1)];
     const blend = soften((time - start) / 5);
     const [bloom, distance, rose, warm] = to.map((value, i) => lerp(from[i + 2], value, blend));
-    const phase = reduced ? 0 : time * .12;
+    const story = window.__irisCue(time,reduced);
+    const phase = story.clock * .12;
     const bendStrength = response(HUE_IRIS_AUDIO_EVENTS.low, time, .22, .75, 2.1);
     const flutter = petalFlutter(time, reduced);
     const glintStrength = response(HUE_IRIS_AUDIO_EVENTS.high, time, reduced ? .36 : .16, reduced ? .88 : .49, reduced ? 2.4 : 1.6);
@@ -572,7 +909,7 @@
       const c = skyClouds[ci];
       const u = (time * c.speed * windMul + c.off) % 1;
       // 左側凝聚進場 -> 中段飄逸舒展 -> 右側順風拉長羽化飄散
-      const lifeAlpha = soften(u / .22) * (1 - soften((u - .64) / .36));
+      const lifeAlpha = soften(u / .22) * (1 - soften((u - .64) / .36)) * (1-.66*story.calm);
       if (lifeAlpha <= .01) continue;
       const cx = lerp(-.14, 1.16, u);
       const cy = c.y + .026 * Math.sin(u * Math.PI * 2 + ci * 1.7) - (reduced ? 0 : .014 * bendStrength);
@@ -596,6 +933,7 @@
       }
     }
 
+    lightGarden(ctx,width,height,floor,story);
     const span = Math.min(width * 1.35, floor * 1.35);
     for (const [index, cluster] of clusters.entries()) {
       const wave = Math.sin(phase + cluster.phase);
@@ -607,7 +945,7 @@
       const y = floor * (cluster.y + .028 * rise);
       const size = span * cluster.size * (.84 + bloom * .20 + rise * .024);
       const angle = cluster.angle + wave * .055;
-      const opacity = cluster.fade * (.27 + bloom * .72);
+      const opacity = cluster.fade * (.27 + bloom * .72) * (.76 - .39*story.vanish - .45*story.sink - .29*story.garden);
       ctx.save();
       ctx.translate(x + size * .035, y + size * .61);
       petal(ctx, textures.leaf, -.30 - rise * .045, size * .35, size * .73, opacity * .67);
@@ -641,7 +979,18 @@
     wash.addColorStop(1, '#fff');
     ctx.fillStyle = wash;
     ctx.fillRect(0, washTop, width, height - washTop);
-    drawScreenWater(ctx, width, height, time, bloom, bendStrength, glintStrength, reduced);
+    gardenEdges(ctx,width,height,floor,story);
+    const lenses=[];
+    drawScreenWater(ctx, width, height, time, bloom, bendStrength, glintStrength, reduced,
+      (x,y,r,stretch,gain)=>{ if(lenses.length<9) lenses.push([x,y,r,stretch,gain]); });
+    if(story.silent>0){
+      ctx.save();
+      ctx.fillStyle='#ffffff';
+      ctx.globalAlpha=story.silent;
+      ctx.fillRect(0,0,width,height);
+      ctx.restore();
+    }
+    window.__irisGlassFrame(ctx.canvas,story,lenses);
     return cue;
   };
 })();

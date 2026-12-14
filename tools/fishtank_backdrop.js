@@ -144,7 +144,7 @@ const HUE_FISHTANK_AUDIO = {
   // End each stroke with a glide. Signed headings cross zero only during a turn.
   const path04=[
     [26,-.61,.23,.23,-.14,1],[36,-.18,.15,.54,.13,1],[46,.03,.20,.74,.09,1],
-    [52,-.025,.15,.81,.14,1],[54.72,0,.16,.86,.24,1],[57.2,.048,.157,.78,-.04,1],
+    [52,-.025,.15,.81,.14,1],[54.111,0,.16,.86,.24,1],[57.2,.048,.157,.78,-.04,1],
     [62.47,.422,.167,.95,.02,1],[62.84,.317,.155,.91,-.24,1],[63.94,.25,.136,.76,.17,-1],
     [68.6,-.12,.105,.51,-.31,-1],[77,-.237,.20,.44,-.15,-1],[81.5,-.152,.236,.48,.4,1],
     [88,.18,.227,.56,-.13,1],[91,.3,.106,.61,-.45,1],[94,.22,.062,.48,.11,-1],
@@ -156,20 +156,53 @@ const HUE_FISHTANK_AUDIO = {
     [169,.225,.12,.57,.16,1],[175.88,-.152,.138,.44,.05,-1],[178,-.078,.161,.52,.15,1],
     [184,.302,.19,.51,.07,1],[187,.204,.095,.47,.19,-1],[191,-.043,.08,.53,-.04,-1],
     [197,-.147,.145,.54,-.48,-1],[199.76,.055,.184,.49,.35,1],[203,.255,.225,.44,.2,1],
-    [208,.274,.216,.47,.03,1],[212,.226,.167,.48,-.16,1],[215.9,.14,.11,.55,-.02,1],
-    [216.75,.264,.042,.51,-.53,1],[219.63,-.02,.106,.56,-.11,-1],[223.23,-.17,.047,.48,.13,-1],
-    [225.91,-.179,.024,.49,.08,1],[227.83,-.192,.025,.48,.29,1],
-    [229.27,.156,.184,.54,.41,1],[232.35,.182,.218,.47,.17,1],
-    [233.55,.144,.219,.36,.17,1],[236.37,.04,.165,.54,-.22,1],[239.17,.27,.112,.59,.04,1],
-    [242.09,.092,.172,.48,-.42,-1],[245.59,-.23,.073,.51,.16,-1],[248.93,-.079,.095,.56,.03,1],
+    [205.647,.274,.216,.47,.03,1],[207.764,.226,.167,.48,-.16,1],[210.13,.14,.11,.55,-.02,1],
+    [210.945,.264,.042,.51,-.53,1],[213.656,-.02,.106,.56,-.11,-1],[216.996,-.17,.047,.48,.13,-1],
+    [218.204,-.179,.024,.49,.08,1],[219.07,-.192,.025,.48,.29,1],
+    [220.17,.156,.184,.54,.41,1],[223.25,.182,.218,.47,.17,1],
+    [224.45,.144,.219,.36,.17,1],[227.27,.04,.165,.54,-.22,1],[232.731,.27,.112,.59,.04,1],
+    [239.232,.092,.172,.48,-.42,-1],[245.59,-.23,.073,.51,.16,-1],[248.93,-.079,.095,.56,.03,1],
     [252.45,.144,.184,.74,.25,1],[255.77,.04,.167,.93,-.04,1],[258.85,0,.167,1,0,1],
     [272.67,0,.167,1,0,1],[275.85,.02,.156,.9,.04,1],[276.77,.06,.101,.78,.28,1],
     [278.2,.255,.291,.59,.52,1],[281.07,.196,.187,.62,.01,-1],[283.19,.072,.133,.55,.42,-1],
     [284.97,.123,.148,.59,.35,1],[287.51,.30,.274,.48,.34,1],[294,.048,.233,.35,-.02,1],
     [301,.205,.18,.29,-.07,1],[304.27,.214,.192,.31,.09,1],[306.53,.074,.175,.35,-.19,-1],
-    [308.95,.01,.16,.31,.04,-1],[310.01,.03,.179,.28,.22,1],[315,.54,.32,.08,.11,1]
+    [308.95,.01,.16,.31,.04,-1],[310.01,.03,.204,.28,.22,1],[312.9,.28,.318,.16,.48,1],[315,.425,.413,.08,.33,1]
   ];
-  const impacts04=[216.15,219.63,220.45,221.25,222.29,223.23,224.43,225.91,229.27,230.07,230.87,232.35,233.55];
+  // First glass hit, stress fracture, then the syllable 命.
+  const impacts04=[210.39,216.16,220.16];
+  // Nose targets in tank radii. Heading turns before the tail follows.
+  const pursuit04=[
+    [112,-1,.62,1],[119.7,-.55,.46,1],[124,.52,.18,1],[139,1,.47,1],
+    [154,1,.54,-1],[161,.54,.45,-1],[162.98,.17,.17,-.92],[164.15,-.42,-.08,-.93],[165.8,-.51,.17,-.62],
+    [172,-.38,.59,-1],[185,-1,.42,-1],
+    [188,-1,.33,1],[197,-.39,.28,1],[202,.16,.15,1],[204.588,.86,.53,1],[206.706,.74,.54,-.92],
+    [208.294,-.2,.43,-.92],[209.299,-.48,.35,.83],[209.78,-.34,.32,.92],
+    [210.39,.62,.275,.94],[210.992,.21,.34,.9],[211.934,.52,.40,.64],
+    [213.204,-.29,.14,-.9],[214.23,-.74,-.12,.48],[215.473,-.35,-.17,.89],[216.16,.62,.275,.94],
+    [216.89,.06,.01,.87],[217.614,-.43,-.09,.54],[218.425,-.72,.12,.75],
+    [219.35,-.54,.16,.97],[220.16,.62,.275,.97],[220.55,.55,.26,.97],[221.16,.05,.16,.86],
+    [221.9,.12,.26,.85],[224.44,.45,.28,.97],[225.44,.87,.25,.98],[227.27,.04,.23,.62],
+    [232.353,.55,.18,.97],[239.032,.34,.24,-.88],[244.93,.2,.28,-.96],
+    [245.59,-.49,-.06,-.94],[246.46,-1.03,-.24,-.99],[247.8,-1.16,-.12,-.53],[249,-.93,.25,-.86],[256,-1,.39,-1]
+  ];
+  function hunt04(t,aspect,frame,pass){
+    const path=pursuit04;
+    let i=1;
+    while(i<path.length-1 && path[i][0]<t)i++;
+    const a=path[i-1],b=path[i],k=ramp(t,a[0],b[0]),R=frame.y;
+    const x=row=>row[0]===pass.start || row[0]===pass.end ?
+      row[1]*(.54*aspect+1.83*R) : frame.x+row[1]*R;
+    const yaw=lerp(a[3],b[3],k);
+    return [lerp(x(a),x(b),k),.143+lerp(a[2],b[2],k)*R,yaw];
+  }
+  function leadScale04(t){
+    const lens=(a,b,c,d)=>phrase(t,a,b,c,d);
+    return .55+.25*lens(35,49,61,69)-.10*lens(116,122,129,138)
+      -.08*lens(156,162,165,173)-.10*lens(203.529,209.352,223.9,232.353)
+      -.15*lens(223.9,232.353,249,258)+.25*lens(249,258,274,281)
+      -.15*ramp(t,284,297);
+  }
   function stage04(u,t,aspect,cx,span,soft){
     let k=1;
     while(k<path04.length-1 && path04[k][0]<t)k++;
@@ -179,44 +212,44 @@ const HUE_FISHTANK_AUDIO = {
     const hold=phrase(t,251,255,273,276);
     const bank=val(4)*soft;
     const face=val(5);
-    const size=span*val(3);
+    // Share the same lens curve with the mesh, silhouette and reassembly.
+    const size=span*val(3)*leadScale04(t);
     const x=cx+val(1)*space;
     const margin=lerp(.397,.735,ramp(face,-1,1));
     const px=clamp((x+aspect*.5-margin*size)/Math.max(.001,aspect-1.16*size));
     const safe=-aspect*.5+margin*size+px*(aspect-1.16*size);
-    const shock=phrase(t,162.67,162.91,163.02,163.86)+phrase(t,216.12,216.33,216.52,217.22)+phrase(t,276.4,276.65,276.75,277.3);
-    const shift=phrase(t,46,62.47,62.52,65)+phrase(t,224.43,225.91,227.85,229.27);
+    const shock=phrase(t,162.67,162.91,163.02,163.86)+phrase(t,210.35,210.55,210.729,211.388)+phrase(t,276.4,276.65,276.75,277.3);
+    const shift=phrase(t,46,62.47,62.52,65)+phrase(t,217.537,218.204,219.079,220.17);
     u.uLead.value.set(lerp(x,safe,phrase(t,32,36,310,314)),
       val(2)+.009*Math.sin(1.25*t)*soft*(1-hold)*(1-shift),size,face);
     // Follow the opening. Tracking accelerates only after the nose reaches the glass.
-    const follow=phrase(t,227.83,229.27,236.37,239.17);
-    const push=ramp(t,229.27,235.9);
+    const thrust=t-.188*soft*phrase(t,219.57,219.94,219.99,220.17);
+    const follow=phrase(thrust,219.07,220.17,227.27,232.731);
+    const push=ramp(t,220.17,226.8);
     const frame=u.uFrame04.value;
-    const target=frame.x+.62*(frame.z ? frame.y : Math.min(.47*aspect,.436,.48*aspect-cx));
+    const target=frame.x+.62*(frame.y);
     const hole=lerp(target,.055*space,push);
-    const offset=span*(-.193+.193*ramp(t,229.27,232.35)+.17*ramp(t,232.35,235.25));
+    const offset=span*(-.087+.087*ramp(t,220.17,223.25)+.17*ramp(t,223.25,226.15));
     const lead=u.uLead.value;
     lead.x=lerp(lead.x,hole+offset,follow);
-    lead.y=lerp(lead.y,.231+.39*offset-.105*ramp(t,233.55,237.83),follow);
+    lead.y=lerp(lead.y,.231+.39*offset-.105*ramp(t,224.45,229.748),follow);
     // Avoid the second offering, look back at the final one.
-    lead.x-=space*.40*phrase(t,193,199.76,205,212);
-    lead.y-=.122*phrase(t,191,197,205,211);
+    lead.x-=space*.40*phrase(t,193,199.76,204.059,207.764);
+    lead.y-=.122*phrase(t,191,197,204.059,207.235);
     lead.w=lerp(lead.w,1,phrase(t,197,199.76,201,203));
     // A held breath, a lunge, then the lens passes through the opening.
-    lead.x-=.035*space*phrase(t,224.43,226.6,227.83,229.27)*soft;
-    lead.z*=1+.115*phrase(t,228.1,229.27,229.37,230.07)*soft;
+    lead.x-=.035*space*phrase(t,217.537,218.516,219.07,220.17)*soft;
+    lead.z*=1+.115*phrase(t,219.192,220.17,220.27,220.97)*soft;
     lead.y+=.026*soft*phrase(t,244.53,245.59,246,248.93);
     lead.y-=.026*phrase(t,281.07,282.5,283.19,284.97);
-    const visible=phrase(t,26,33,252.35,256.71)+phrase(t,265.8,271.43,311,315);
-    u.uLife.value.set(visible,phrase(t,157.,158.,162.98,165.)+phrase(t,269,272,284,286),bank+soft*(.045*phrase(t,53,54.72,56,57.5)+.29*phrase(t,281,282.6,283.18,284.7)),shock*soft);
+    const visible=phrase(t,13,15,311,315);
+    u.uLife.value.set(visible,phrase(t,157.,158.,162.98,165.)+phrase(t,269,272,284,286),bank+soft*(.045*phrase(t,53,54.111,56,57.5)+.29*phrase(t,281,282.6,283.18,284.7)),shock*soft);
     let fractures=0,flash=0;
     for(const hit of impacts04){
       fractures+=ramp(t,hit,hit+.17);
       flash=Math.max(flash,phrase(t,hit,hit+.075,hit+.11,hit+.56));
     }
-    const narrow=Math.min(.47*aspect,.436,aspect*.48-cx);
-    const radius=lerp(Math.min(.422*space+.357*span,.48*aspect-cx),narrow,ramp(t,62.47,68.54));
-    u.uBowl.value.set(frame.z ? frame.y : radius,fractures/impacts04.length,flash*soft,ramp(t,229.27,236.37));
+    u.uBowl.value.set(frame.y,fractures/impacts04.length,flash*soft,ramp(t,220.17,227.27));
   }
 
   const ramp=(t,a,b)=>smooth((t-a)/(b-a));
@@ -231,12 +264,12 @@ const HUE_FISHTANK_AUDIO = {
       for(let i=1;i<travel.length;i++){
         const at=(i-.5)/8, s=cueState(at,0,false);
         const rate=(.62+.91*s.pulse+.29*s.waveEnergy+.50*phrase(at,172,176,184,191)
-          +.74*phrase(at,211,216,253,259)+.45*phrase(at,275,277,306,311))
+          +.74*phrase(at,207.235,210.23,253,259)+.45*phrase(at,275,277,306,311))
           *(1-.88*phrase(at,259,260,274,276))*(1-ramp(at,310,314));
-        const pause=phrase(at,161.75,162.2,162.93,163.15)+phrase(at,214.8,215.32,216,216.2)+phrase(at,275.6,276.15,276.72,277);
-        const dart=phrase(at,162.92,163.1,163.5,164)+phrase(at,216,216.22,216.7,217.2)+phrase(at,276.72,276.95,277.45,278);
-        const stroke=1-.72*phrase(at,225,226.2,227.65,228.45)+1.32*phrase(at,227.93,228.45,229.14,230)
-          +.51*phrase(at,232,232.35,234,235)-.39*phrase(at,286,290,303,311);
+        const pause=phrase(at,161.75,162.2,162.93,163.15)+phrase(at,209.246,209.55,210.23,210.428)+phrase(at,275.6,276.15,276.72,277);
+        const dart=phrase(at,162.92,163.1,163.5,164)+phrase(at,210.23,210.446,210.898,211.369)+phrase(at,276.72,276.95,277.45,278);
+        const stroke=1-.72*phrase(at,217.794,218.335,218.989,219.35)+1.32*phrase(at,219.115,219.35,220.04,220.9)
+          +.51*phrase(at,222.9,223.25,224.9,225.9)-.39*phrase(at,286,290,303,311);
         travel[i]=travel[i-1]+rate*stroke*(1-.84*pause+1.06*dart)/8;
       }
     }
@@ -246,32 +279,44 @@ const HUE_FISHTANK_AUDIO = {
   const melody='00000000000000004CC77DC757757C9CBA9787A89BBA7799BBBEEA9EGB7853116FDDB787A899AB7699CEBFEB9BEC97448FDFCCB776546AABB9CECAA89978CA7APRMJKFHD9A8AAEACEC97766BHVoiTQWZacpqdaloqidfmpdhvvkghgjpkstqqqiWXcebcnghpljfefnvztfflmnhimhoxyzvdWjmdZevxjZabhfantmhrqnlrvrxsadmqtiZepgbetxnkoiqsutyvltxqpuytnpupmcWURYryoQ724JabgXkmiRWoopnu-___ypjdZdYRYqmYNE8Lq_xqxtWH7GnnKQmhairnpoqfYWVkklksvjknacWdUFMowzxqxwnppbYjlYONUmjaKE96HdZfYlmnlklhWGIXSEMkmvxdB2101115ILD948HDOXL5BWN5BYYOTmhZefeREMpwfRZldhiUaTbH42GkqlXnmTQaI97978ISmoeNWlZQdXhhtwhSVspMDRldcgLKYeomeas_wbD688IbkXbcdULXiNDQq___-y-___vljbbqobWTOJC99DFGELlspilfs-_____-woeSWpoeaYbjaURLLbv__-z-___uku_xnhWOThYPQdlWWjgeZZaiw-yzy-zpbbrwz___ymgphXXheZenfdhigmx__-yvow___-uku________ypgbbdcgknnwzwz______uehw___taZjaPQYdXZquifmjkw___xoszvimx____xnjv_xqtyrkv______vlpqnhgqpw_-zyuohrz_zsgerunswyupsumrzvkoprukaekwxstmfetzxty_-xxsnhbVXget_-yy-____xkaaisqx_wjkrmv_-sjjrvsrsxz-ucXkvtnpx--sju________zwxvyzsptsv-__xkeqz__-_wpwyty_______yuwuuqht_zwz_______-zxojstsmv_zxwmjpfaaYVq_yty____zsgXVgwyuxyuyysy_-ukistwy--wqrjloifejuyriaZhjlmolhkwyuvtsnrpwwljlwvgclqkjvughutkfnqpifuzwzukrqqmVbohfrsx-vlWUXcltmdfmkiouz_ysttgispsrx_xssihqtmYSandRXt____yqqy___-zynbinqwvyyraB108NE3AdjIAHC949F96ETMF8AMGJcWMFPqtYSq_ugdVNMXTcUePBEZojheqqknlWcKOhdafu__pWjilx______wfZrrVSq_______yrkYcu_ytqirtrofdinxsfrvtw-_zxzxrx____________--sZLMLOp____-z-___________________yqiWPLUs_____-_yojvytxuhYXbYSWilbYiieVTXbqty____wnsz_____wibgiTLNXXUVdswxxqmw_______yty_xsx_______zrgYbjbgiifkx_______xsvvz___xkXVVSPUaRUjdbWahguytvuvty_wpw__-yutqx_-skvwrvuuz_-xyphpukftz-ytyyniox-__zrjosmtvujflrmv_ypihpukcddlwvstlesyulqz-yxzwjceWRXs__-z-____xnhouz--vjiqvrtzxtssxwqx_---xkadighhkv__-xzz-_____-ww-__taevz-___xmnx_-z-yoiu______-y-_ytyxljw______zwz___xqqhozzqmwytyqZliUNTWZsytqptstkfu____xlipmkropkkw________________zuttjjourqjjrsvsorvxxvshdtzungaafdgfedlxyronw__yoccprsssvzxqx___-wrqolghv-yslu_zupiekuxy-__zxytlnx__-vsvngryvsmtuuwrtqv-____umv_-y-__--yz__xsx__-_-y-___vgdhu-zxz_xuy_________-zvyzxz________zxz__-__zwxwvyyuwvtpuwz___yuyzvvxwz________zvz____-y-__sds_______________________ysy__xrunlw-mH62EeQDKH66410135333DTD3420111023FZI9DZaFAF61211215IJ6EaH2100144114NlfOKntaTH42101215GE53IUD762232124CciMLQgRKZJ6951134JYPSZRIRjpriitrry_________wprieisz--yuwqnvvonx___________yuy_-__-zzxwz_zxtlv-wx-_yvwrqy________xqwunmmqyyty___-zxphcYgwzvzwowwpw__uehtuy___zskjdaXaelx_zrikwzxyujcfsvrkoy___ypjkwxnmszyux--vsx--__xokkwxrw-z-_-uotx-_wmnwwsqxwntwx--wqtw-zvyyzxpnlffnuppwunsootiXitxwsx________zxvnkluywqx________uaH74211000000000000000000000000000000000000000000000000';
   const silverAttack='000000000000000073209420533131624325272253211213217320742032200184532639342422142442WMHABNHC9PHL95I96E672521cHDA5JHE5D6OEB6QHD8ZOMIECA4235557467ZKE787A98fPMIjQLGIOKGGcNMFHhPPRRQHKGIHIgTMKWPKFMVNLEPMLKZPPMGcOLGYOKIJKLPfULSRSKJIgOLJOPMGhPNLDLYMFeQQHPJHNKSKJKSNJFgQMILKLHHWLLDLePKcQRIHHILEXSUSJB76IJA533426bJAdJE48KG743677IaGM7VE936UE84779IYJ9WHB432XHA4DODERFB49H952dIC5FCHGDF88D752ChLD4F8QCBG753LB73dJA342E78XH9TFE57NGB355634dJKaI8100012685594K84743137431B6MVeJVBIEB66bIB349GBZG9242842cHJ5D8G7HG8301197fIF497DhKOH977AF7fIB9564BJL9A5D6F6eKD42136AdKDBCBJ9gKmIdHEQEdIH77CBA765753422cH91LHP94ZHH57359FChIGDDB866B75533SG8234bLIJChMhIYQWLDDDhPLCbKHBFKHHGZNHFJkRLcNiOHLKFHVPIJTNIFRNKFEHHHGYMMNHjbOQMIIgPJMNUWLkNMLEEgRNGJIMHVPMGHIaJIYKRIbMJiUmMKJNMGEYLIHFYLGFULIEMYNHZMmSOEHOJPGFJkYPJbLSHKHSaNYIQPMILHjQSGjLJHHeKlMKEUSLVJWNKLJOlNbNOSPMIZTUKKIOLeTPRLRKJKVIgLbHTbSOLXURPQIjVqSKGOKJQKYMKFTMlMmMLLGGDalbPIWbMkTpOKGFIGfNWUUQMGdRRMLVPMIjgTldQOeiSIMJTTVUaMKOQUQILeQMJSOQKeVjkwSRekUHIHUdSNkVNJRUQNlkRiLVLKjNZJdQOOWSlSKEHHIFGiPXJLjOKdUqPPOKKKRWSMPKKKZMlVIfsSKLNNLeOLHjRKGHUVLLgRVPGLUKHbMMMKJILaSMJQQOHFYONKKSSRSMMIKLXOIiQLIOOKNIQJQOFAGPnVfMJQQMLgRMHQaOHhTRJLNLMLeRLGdQPGPTNMLSQLJbSOQIeOMDePLNKVTYUNEOmM910C741G9N95111OB61163LE78MAgKB43dLRJbHB56453AND78547BdHC87485AIB55F795eKF96B97IYOGNDCEAWKB53CEMDZSFERKIGAaMJ798ABdJKJ9498gSE68dTH9NECCDKHGEFA7FaH8365469FBFEFKEIfMB6FHVDCQKLHEDDFJF9DCHB88CWKG8BfKlIDFJZJEGiQMHWOLHJOMHHeSNIIVXMSNMGGMORIXONIQTMIFYNKGNNTJiSOMGOlTNcPOGPLdOcYQlUMFHHhRMLJMLIVTNKJLZQbZPMIJLIMIaPMIUXMHfRKFGPJIFcPLGJaZMZRPKOQQJEaLIFcaVKSOMLIJKSOkLlRRKOJSVLZJiKgPVGXZQMHTNiNmVQQOOcLFbQSHMKgMlSSMTNMhQXSaQLKiMmMODJNNVNlVTPTJjSnRLEDMFgOlSRHbPTQnVSRLQHjMmWQSMNMZoWNIJNMYPQQSXQMIjRQPZPSOjUghoVQTefPQJcPXYnYOIFWSOJjUTMRUONPcXVnZSOKkTPNQXRMHaLMbbVYptTmLIUPdKkPiRVPWPaRJFDUNNIjQmZVLLJMJJjSXMXKWJkUYURQNTNLVbYOKfMJBdfWJJcOJFYdQNROLJKKJIEhOUJQWLKJSLNKWSRLkQTLVRQJHdQLGSMQLjSLMLLcJJhWZVcTMVdPJJGGHFNlTNKeXTNQhXOHLMKNlYeROQHJDcSPLgRSSPRVjTRLVQLIjTROgXeXTUSVTRKjTVOUSUNHaMQORPSJjTTRNMNIMkXUMfcXRmTONSSUROlShgcYgUVQQlfYQfajdabWVQOMeSMNSjRXhWRPQaRQLbSRRRWNTWaTTQaPXQnVPSUjVZRYSYYSPcWQIIQMMZQUXhQmUQNJAA7765444314421326321LA5SC7cIA222638OB56856422431742432064dHA11321318764I98553122114317321LAhH9cYH511A5G9L8A553521532395FNFDICMjMWCFChSQMaQQMWOLKIdScVTUVoaVNLkPKJJgScUROLQLfSNYXMOJgSYVNNMlnXLIjYRQSkUWUVkUUmYQNlWRJNSSMiUYNKHiWTXQUPNLSeeUNJQLkNWRPVjPMWMlWbLXUKGSPLXpTPNGIEiTUMSSKLJPNLJgRUOHZROHaOQKPLPOhXOKUaTPKfSPNNRVLkRSKITWRIeQOPTMPRTTNPH8LKIiWUSOcQRLfURLMLNHfROWMXPOMaOMJbpaQkUTOIScRJeWPKLLMRWaTNObZTfecbqTSUSE5211000000000000000000000000000000000000000000000000000';
   const silverBody='00000000000000018BDDFFEDDB97D9DDFDEEDFFFEDDDDDDEEFFHGGFFFEEA7434CCFEEDDEFEDCDEEDCDFDFEGFFFEFEB99EDGEEEEDECCBHFEECDGDCDDCDDDEEEDJMPNNFHGFFEFEHEGFFFGHEDDDFQSTTcYXVRTVUWSUQRSVURaTRRQSTRWUVWXUUTQZUTRRSRRRVUQSQWTVTRSSQQQQScVVXYXUSRQTTUSUTSXVWSTSTUSTRQSQRPQRLNOPSRQSXVUSRWVTTRURUQXUSaWTTRQOTUVWVZQNKLNFIE9649JIQFDHKGCJJMPMMHHFMONLJOPOMGHJEC89MSRNGFDF97EFA9GIJHRNLFIIKLLJGIIJIIGOHOEBCBCFTMMJMNKJONJHFILLKWMNFD787MEPHDGGIGQJJ98AEBACFBLJD7323222FJIHI8I8GMNB8GKB5HJLIVQOMLNOLGLNNIIJHIUHQCH9636JNQHILKFKCD7986DIUMOFGMLCMFRLKQQMHVVKCBGLLOHILLTTROWSTPF8879GGBFDGGBCPFHDWURObPOWedYUQNKONMKJHVLICCBBFFQRTSWUSRRSPVWXXTPNKONMMKILJKKIFHYcZSlggrkZQVbiXTPNNRRRKKPPNQPQMPMTfnwwgfVTTRlZmtquhXQTQQNNNPORVRPOOSZgaqenXpoerarYqvysnifeZWSRRPYRQMPNdkXjZrbnuhYeVkirofWRVSOKMRPOQPQNQOVghkdaffhaQMYglaWTPUjjaTRnijswqmrprndYYYTOSTgspmedXfZVRZcnweXjadXhjbWVnlpflggZjqvrobUSRPPhfaUnwjfrypgWUXWTbihZWfgkZcZmmkZgXncagedWotlYlocZcpribisnpqotssrcWSRfhrxqwhlabWhYoveVbryjZeWSLfgfZdZZSbbjuuzupcqgcSYncWQkvkXXmpdrvxswfYQQXUZUesfYnhhaYSWbcqmgXZldhaXVhpmZijpgbjcZXplpkrwgVhmtpgsxjbkspuxuiZXVfXWTRPOMMWSPTRSQSPRKLNOPPQaURPSUVTVWTQRPPPNYPRRRUQTRZVKNOQSSSTWUTOOQOkcWQOPONOSSQPSWZUfXSONTUSVURQNQRRQXYTRSSNMHRUTSPWSMKNPOONQRVebWTeNF639964EOGFIGGABECA9HHD87EDBPSPLGRWTNUSUMJCE9FBJ9EDBAESRRLMNNNNGKAELOQPiqvhMdQJOQWWOlvmUVnwYOcZWagiVnedZZVjnhUIHBCUJJCCFOaNXRfYbYdgmkXddhliclkjedcWUTRNHDD9VfnmgckpjormhnkkhdkcelomjhbfSMGFGFQaZWXWSlkXPYcXSQRQOaUOLMPPLQSRMMLVbYckcgeYYSakkghnaUONQNKJKMMLVSRQOMNgcnniinoffmlovzy-mqffmgWQONWTTOPMOeVhbfcdgdUgXkrzyhWQcVQKLOOPQPPLOOdetxyuuiaWTOZcfYZWTScbWSQmlhlvikmtypgYaadUVRXisvfjebVXTddnobYocgcgmodXjjndpwiYmsrvrfXSRQOiphYfsjbpxwldWccXfhkaTfhoakmwthXldgkfmlgZpw_ikjbXYqehXdkihqv-xvyjcTZWooxz_nspkaRNQlmjXnv_kglaRgjofZVOTQgjvzpwuvcdVVRhookoopdZgkobnuuqeXUUlcYSVofYohqifhhdWfcnlYRPmwwhlkmhgkiljnrpqqpowz__vz-_wzyxyxzxzxiYUPNLNKPORUgZZbWYUURSRTaVWaZeeaeRMPSRSTQXZZVTUQWZVQUTWZZWjdcXXYVYYZXZhZYVTjaaXVSXWSTUUUVVWTPMLRSNNSQdXZfeWPSMQaVXYWYYXWaUXUZXXbZaPUPYSURUURSSPPVUTPPOSUaYbZXOJIFTTXbYYeaccTNSQZNTabXQOLVMUUTXYZSXUWRKRNQPVRRWaigeYUUUVVUUZXXidZZXZYVTXYRSVbVWccVSWYbVVSUTUVYabaZXUPPVXbYaZbXbhkZdcVSQWUSXHB33RVYXURTOG6317GNOBPHA7432AC7331NBH6KUZQTRSNH7421HRK8UMB532244221CPQN9RXaXRPSLF6432IPPJHMA9843ELI863ERFKBaaffVSTOH743NWXRVbTOMLKLMSXYXpmqfovrovrtplfcZXprzdYXTluvhsx_ymacppxirtsuy-_y--uomlligpw-y-qcXXaXWXjgjZpw_z-uvfcdikmrxqjjZdqjvjvv-kuoktrrgcftwnfrrgYhtrggsvnfrxzrtx-utsvhbXVUOMKTQRQTYUWUVPRTTUSQfYVRWfstsidZZWVRQiaWQTXRVQaTTRVTWUddZXTPPRSbiqrgbSSSVTRSVURNhdQRSWXYURSURWUYYkommhZUQQWWWXUXWWeZRQOWONOTVehnouoUIB86543221111000000000000000000000000000000000000000000';
+  const hits04=new Uint16Array([1067,99,1122,99,1173,49,1212,99,1240,99,1283,99,1335,99,1362,48,1388,99,1429,94,1456,71,1484,86,1552,77,1604,99,1645,48,1671,98,1711,99,1764,70,1792,34,1818,79,1926,99,1979,40,2020,31,2059,93,2087,32,2114,94,2152,35,2180,95,2221,97,2247,99,2286,99,2314,99,2355,99,2408,48,2463,41,2490,86,2515,31,2530,42,2555,99,2582,38,2609,92,2633,24,2648,99,2676,99,2717,99,2743,99,2783,97,2836,38,2895,28,2917,77,2945,33,2961,55,2984,99,3010,44,3036,99,3077,99,3104,99,3144,99,3172,99,3212,98,3265,44,3321,30,3346,97,3372,43,3399,98,3439,53,3465,99,3506,99,3534,99,3574,87,3600,40,3641,69,3696,55,3774,93,3815,44,3842,99,3908,48,3961,47,4003,97,4043,85,4069,98,4123,51,4216,99,4243,40,4269,99,4335,72,4389,39,4443,54,4497,84,4551,67,4604,30,4645,99,4672,49,4697,99,4749,24,4765,50,4793,31,4819,23,4857,98,4899,86,4925,85,4980,52,5072,99,5101,45,5127,99,5194,70,5273,50,5315,83,5341,34,5462,24,5675,37,5703,89,5729,46,5783,88,5835,53,5891,40,5917,97,5958,44,5985,43,6022,94,6052,78,6103,39,6131,81,6159,40,6185,85,6211,99,6266,55,6317,42,6346,88,6387,39,6413,40,6454,80,6478,49,6533,61,6561,76,6586,34,6640,73,6693,51,6747,49,6775,70,6816,54,6841,32,6882,99,6909,65,6961,37,6990,65,7029,40,7072,64,7150,89,7175,27,7229,47,7312,64,7336,36,7364,25,7386,24,7417,36,7444,39,7469,30,7495,58,7578,84,7658,48,7731,41,7765,87,7793,54,7819,68,7845,98,7872,83,7925,85,7977,40,8033,34,8061,81,8101,42,8127,99,8154,41,8181,71,8221,79,8248,99,8286,99,8314,95,8354,72,8406,34,8459,28,8489,83,8529,32,8556,92,8583,38,8610,80,8649,94,8677,93,8715,84,8753,73,8808,97,8835,54,8867,24,8890,87,8919,94,8957,36,8984,99,9011,45,9037,74,9077,79,9104,90,9144,99,9172,76,9212,85,9265,45,9332,31,9350,93,9387,45,9412,88,9438,42,9465,88,9492,73,9530,59,9561,98,9587,99,9640,99,9667,95,9689,26,9721,98,9761,27,9788,99,9827,97,9884,83,9908,39,9935,82,10001,89,10041,99,10094,99,10122,49,10149,79,10201,99,10229,27,10256,92,10308,99,10337,51,10364,98,10391,36,10417,90,10458,78,10483,35,10499,99,10537,99,10579,99,10603,24,10643,99,10685,99,10723,24,10752,87,10795,88,10822,38,10860,76,10899,91,10953,99,10979,65,11004,68,11073,97,11114,99,11168,99,11193,40,11221,99,11287,99,11315,61,11354,99,11395,99,11421,97,11447,97,11502,99,11530,97,11568,79,11597,92,11635,73,11675,99,11714,95,11741,91,11768,93,11823,89,11849,89,11876,99,11917,92,11939,24,11958,78,11994,99,12023,99,12062,91,12104,99,12131,99,12171,89,12192,30,12211,72,12239,52,12265,32,12318,99,12346,99,12372,38,12400,88,12457,90,12480,31,12533,99,12560,99,12587,59,12612,77,12679,95,12715,26,12746,99,12773,32,12800,26,12825,80,12893,99,12930,80,12958,80,12986,26,13020,39,13064,99,13117,44,13184,43,13202,92,13227,54,13256,99,13298,27,13324,99,13363,99,13390,99,13430,79,13457,99,13481,30,13496,93,13550,67,13590,38,13614,29,13644,99,13671,40,13698,84,13725,44,13751,99,13790,99,13818,99,13859,99,13899,47,13962,99,13979,75,14006,95,14059,99,14086,41,14125,99,14152,32,14176,95,14218,99,14247,99,14287,99,14315,99,14353,99,14408,57,14461,33,14501,99,14555,99,14582,33,14607,99,14649,94,14676,99,14697,26,14715,37,14743,62,14770,83,15108,50,15131,81,15151,29,15212,83,15266,78,15358,63,15386,49,15412,99,15478,77,15531,42,15585,35,15625,88,15693,56,15748,64,15787,67,15814,35,15840,99,15908,79,15960,57,16001,60,16028,99,16069,99,16123,68,16177,40,16229,32,16244,27,16268,99,16304,24,16337,49,16390,85,16431,85,16458,52,16496,77,16523,78,16563,70,16593,96,16712,78,16752,83,16779,76,16805,90,16883,34,16924,77,16966,69,16994,70,17021,94,17140,84,17190,41,17219,54,17247,72,17274,78,17302,79,17322,26,17352,97,17407,38,17464,41,17488,86,17528,73,17553,99,17580,36,17604,75,17646,91,17673,97,17714,95,17742,89,17781,85,17836,34,17892,26,17930,93,17957,25,17983,86,18010,31,18036,80,18077,75,18104,88,18143,88,18180,79,18236,92,18261,45,18317,79,18345,82,18370,58,18397,90,18438,32,18463,76,18504,95,18534,99,18573,99,18600,99,18640,76,18694,35,18747,39,18775,67,18800,31,18828,95,18867,30,18891,67,18959,42,18988,80,19015,92,19042,82,19069,99,19110,99,19149,99,19214,99,19258,88,19309,92,19334,42,19365,98,19387,26,19428,98,19471,99,19524,99,19550,51,19579,99,19616,23,19644,97,19685,99,19737,87,19764,42,19792,87,19831,27,19858,99,19886,94,19926,99,19965,96,20007,99,20031,29,20072,99,20115,99,20153,32,20178,79,20220,82,20274,99,20301,38,20328,99,20382,88,20407,48,20434,94,20502,99,20545,99,20596,87,20624,39,20649,99,20715,86,20730,26,20782,99,20824,99,20851,91,20891,99,20932,99,20959,87,20985,99,21039,90,21064,99,21090,97,21131,94,21170,89,21212,67,21237,90,21279,80,21321,99,21360,86,21386,94,21402,34,21426,99,21467,89,21491,84,21532,99,21574,99,21616,96,21639,64,21668,99,21692,31,21749,86,21776,80,21802,35,21825,68,21883,97,21907,37,21962,99,21988,79,22016,45,22045,94,22097,84,22124,90,22149,35,22178,82,22204,32,22230,99,22258,93,22283,35,22323,84,22349,44,22390,46,22418,98,22443,76,22471,54,22496,99,22523,96,22550,32,22578,93,22617,29,22644,85,22713,72,22741,99,22765,43,22803,92,22829,29,22857,99,22899,94,22926,99,22958,36,22979,36,23018,95,23046,33,23072,85,23140,93,23168,86,23195,36,23224,99,23260,31,23286,93,23315,81,23355,99,23394,84,23420,81,23462,57,23499,66,23528,62,23569,33,23609,85,23637,62,23662,26,23690,49,23714,90,23743,83,23783,99,23835,35,23892,93,23917,96,23958,99,23984,41,24000,80,24024,40,24049,57,24077,48,24116,99,24145,90,24170,38,24209,87,24262,29,24304,95,24344,80,24372,31,24425,82,24453,99,24480,28,24520,97,24558,82,24586,35,24616,24,24638,68,24666,88,24693,45,24734,89,24772,89,24801,46,24828,37,24855,80,24893,83,24923,93,24963,99,25003,98,25041,42,25069,99,25095,83,25121,41,25149,88,25190,27,25216,99,25244,99,25283,95,25323,99,25364,99,25405,43,25430,78,25458,97,25497,74,25524,69,25551,46,25590,99,25618,37,25644,93,25671,99,25711,99,25733,27,25751,39,25777,99,25818,53,25859,85,25897,78,26779,24,26931,24,26971,31,27144,30,27185,35,27292,36,27359,35,27402,48,27539,28,27560,91,27586,47,27640,99,27680,83,27720,83,27744,78,27784,87,27826,91,27893,96,27936,64,27963,95,28002,90,28045,96,28099,99,28123,36,28150,84,28189,96,28215,87,28257,94,28310,75,28334,43,28364,82,28404,83,28431,87,28469,99,28497,99,28523,94,28548,35,28579,83,28618,98,28643,86,28686,99,28721,23,28751,99,28765,30,28792,83,28819,99,28858,81,28899,99,28951,84,28967,32,29006,83,29035,26,29058,92,29085,35,29112,99,29139,29,29163,52,29194,90,29234,33,29262,75,29288,40,29315,33,29354,99,29407,71,29449,23,29475,63,29502,99,29541,95,29571,29,29608,89,29651,88,29678,99,29716,93,29745,99,29784,99,29836,61,29916,99,29942,48,29969,98,29998,40,30037,81,30078,99,30105,99,30145,98,30171,40,30196,36,30223,43,30262,62,30305,98,30331,40,30356,99,30397,85,30427,99,30466,99,30520,99,30546,35,30571,85,30602,99,30626,81,30653,96,30694,61,30735,99,30762,46,30786,96,30828,99,30855,99,30895,99,30933,99,30958,99,31001,99,31028,28,31051,45]);
+  const voice04="00000000000000000000000000000000000000000000000000000BC9BAAA9998989CBBAA99999887B818933A31ECBB428BBC8898BA8A8AA98BAAA889BAAA8A8B88A87ABAA899999ADB978BBB99AB9B99AAABCBBBAA99AAACCBBBAA99A98A24A40D415920D527ECBB88BA98ABA8989A99878C9BA99A988A88B9A9AA9BA7AC99989AA8ABA9888JC99AABBBAAAAAGCDBBABBBA9AFW98YB6TK6BEDCB76HEBB98AABBAJAAA98ACAA889KCA8A79jOBCC9BDCBLHECA9BDB9NA9BD8BCA9SB9BEA7HDCFBABDBAKCA9AAAAA9999fR9AY86hB5OH59b85MEFE9BAAB7FBBBFDHMEEJHBEHFEEADHCBCIC8LEDACDDDCDBCBBDB9BEBHFCCEGAiURUTORPRQQRRybUVUWUTQRWURPYUUbQSYNMMUabwPOTbVRNMMSPWWVOYeUQTSSVMNSyaTQSUNMTXeSOROUcSVPYJLUVbhdSLSTYaYYVXSSUVVRTQQRPPORSwYQVUTRPPNYMPSTTThPTRQNNTVWzQQQYVUNOOYRTSTPOrRNVUVTMNQuSQUURRPRRcRNTRQPPPSYPPRVUanVWXRSZYZWrYTcRUSVSMOOPNRPZhVVTVVSQRPXQROUUdWSPOLMKcZlVPOYZVQLQVRXSTRPrTWSWWaOMRxXXYQORRTUWWUSWUTgUNXIDRUTUqPBgUMOXQTYQTQQUTSQQQRRPQMWmTTVVSTSSSfRPXUVcRSSLMKPdalVMLjRTQLLVTXYULMnXOQXWWQORwjYaYXUNQWQRMLVRTSRPTbZWUTTtWUdaTQqTUxUNTKKLMMMLJKJIIGmVPNNJKKGBBA3DA3662AHCBTPSQa9ANbUJ88RYRUONLILG8635JNMbXMIMQLKIIJMMLcYYYYQPXJJSOLwRHLQKKQOQSONGKPPQQOPJJKLLHwVLMLIIJGCED3E9B772CM63TUTSfF9WZWN97NaUUQKFJK4I633L62moUKMRNJ55GG5ARKPOJLNJEETD4raINUQOWTOScRMMMNPNQMNLLIEFxYNLLPQRKCHD7R723ODCM65LSTOuF6aWRNHAHVQTOPIFJ9BN4BOPQPwTLNPKLZTSTVQRfXQUTGSaRPURtVHJTOJMMSRRRNPNNNOPLKJIHJMYcGIHKIJB97G4AE32O52TA3MTSXsJ9IWYSG85hSPRPHFP99N669I63_VSMNMNMFIRKDRRNPONIRJGQLDQmVUOJJOTPPcQSPB975542111000a2223122102204PONLIJK637LMJG2112CNL8211DRRNNOLE920007GTQIIJC233210FNMMMGBLIKIKORqYNPQMKOOLLLHWOSUUUUQLJKIHdfcObVUVOC9I54SFBRQIBE54SQQbVC5WWRG66BcaUO99OA6H533E44tdQOQB9RHGO5EPdUPZSOODC8TTRqE8NIFGDBFUGDLFFIGBBPHGGHHHvWJIJIJJE8J86RPTYWDKN44ReUcgD7PTcWOAHaZTUTSXMIQKECKC9cnVRSTDB67KIKAVbXeSQPPLINUZuMGISNNNOLWOKTRWTPKRUOMIIEH_eXYYXVYQNOG5RIEDcGDT857IJEfGAKSPM8AHPWVNGDZB8BTEDFA6KmhfWEBOND3XB7hjmicUOUPQRXZanUHfRPVYcghWbYadZdcWVXYYVTVTRPOOMWWYUURVWTSbPUPOMSLIHlJECEECDBBHBBDBBBA7FRSMLHKkdUUOQQKUVhSMLaTSVXTVYXYUYRenhkYSWTTXbTUcbYUUWYUQUPTQPNPOLNQWZRQRTVQRPVRLLMLLLJKKmLILKIHHHHGEEEECDCIYqbWdcTOdURQWSlmbeWQR_qltmnXeRWQQLfidedajafWLKJOSNONNQOMLMONMgMPORRQPNMJLJLTORfQORKIIWSVyQMLRPMKKKNOQLLKJlLLjinhZZi_wqgXSQYXibTOWVQTVQPXONasoriHTkoo-_ksqpqmeYTSSNMMJNNKpTRPQQOPNLMOMTPPRWONLKJMVUTzTLKMTRJLNVORPPOOhNOyifjQSPswfjVSerqdXNOXaonldUeVWjqcoNNbxdVLKP_jhhymuovmnfkeVeX_jgmjcffZagYZQTNQeQOTKKIMUXhVJIQOOLIJZPQSQPHwarjho_VOV_ppvYQgziTcTNmpwq_cYhRPSSSYiMOQfkoli_jqpsjjgYTPONMQNMNjRPSOPOPPPQMMQSSdNOOPJHPUUfcOOdSRLKKQNPSONIwTYdkrtjVVr_jxbRfdbpiXPdaUdURRhRLPORQlicchokimZUVQUPRRTSVRUecRY___sgVUYZTQWOSr__-rWXcYbapqo_fbqoeshnszxwuqv-wrosabXQShhVZiXYWVUWURRXZYkbXYknrlwa_drmfRVWijZibRYbgTQVaVTVVTQzswvdYkohecrcNRPmRLMbghQOUehhggZZbjaeefQPOQRPOXirlldkT_poVVYlblobSThZVhWRrfjlZlc_wilbcfsWPlbSXZQUcTUVOPSKOT_os_gXVgSUZXZg_-__iXVTVYlsx__zznbSWTXXQSQMSmVTRPVPTLNRmyZhhilcWNWSUVbjwqpkZhgbVUstZWgVZumielXSbXRQPQekWWSRWtngbXVUVZnbabXVWcaUThhqznwT_hiQaVXahUbgXQNONVORcjksasewxoTSRYfct_zzfXZghhjmhfXejnqnhZhgyghwkSPWSWWWTRQPRTWR_sgaYdo_wxrgaprujXT_lsr_fTWqdYYPMWieUVMPwcffsLIXONOLIpyptytsmlYgYiiifpjWQTOQRJLi_knrYedbUXePPeUTVWXVVRQSSTg_dWdXbdu__vlVttwkqptjnqbZQh_pfcPPRibQQNMlkrbfWSRVVVQSXyssnvwXedcVaWYgrxwpkoldYSUt_ptopiqunpwmkVQUZWYTTORRPPTlaUUTSQrjWSTRtovyraUPURch__bUddbPiXUVVWWRLPTSQWiQVScZuofrijXYSVWUUjqkmgXddehficV-aXVTXeihltnYccSQPNQlnqnrkVoYUmTWVqff_XTQOSXVOm_ru_pp__tokVcefidpeRWPOOQNolwsTRe_ogeUXipk_wsklbPYTaRvnfoej_cbxmllrniukbbWTXXWSQSSQONNtWTQUTRSORdRQVOKUTJVJKIUKHHyhTbVTRTOSOUROcZaVmSOcXbROQTpbZXVSQLNNXOKQINYRMWYXTNNRzSPNVVUVTWXdRWLUTTVQSMRQNQUrUURQOOQOQfQRTIMbLHSQIHWJILrZVeVTUPQUTSUVWaVbRPVTQNNPcjZVXVPLFLNSRNQRNORQTXSWTMTwXRipXU_UXvbKNOKMNMMLLMMMKJ_fUURURSLNNOPOVKKkIHPJNORPQ_kTSUYVPVYOTUZTTmdSPbSXPTUpYWXYVOMPRVQNLWRTTQWUXSSQMTekUXUNRPSXaWQVTRYWVUORORQMNveXURSPKJLRTLPWTTledcRUXMUVsZSeZaaPPTYLOQcWXsXTZVSRLVT_WWUXXRONPLLKUMTTiaXqMQtfXclTSqUWYbWVRS_nKD88765433224BE97864322227KOQTOMDAKIFEJJJHFFEIHDCCC8KKJIFDEDBCCDCEJNLAH719AB5410DQNOMJKHEBJMrrYSRVMMOOHGGHSWYYXaRMIHNEDGqZSTXORVVFPCBV9CH93ES73YXNjcA7ZSRS64JTVSTB9O98S74EL65_ZSROJIPHDJJ7YZTOTLQOHKXZXbPBDUVPJBCFRCBPWQPPNPPLKPLIkvgkehfghYalJ9UnijiLJcN6XaSVlOBPmieO8FUVsqggleSScJHQHIjqssximiOCKVKAnxa_VTXbVdjrk_TBZjaZhkjsXbaTUSVSVUTRQQQK_jgdfZgZQRNSABcWLKJKVMLNSTQrJERRMW88HPLQXOJSNOVbaYZPCTympmTGfYYUZGLveduadbbddmRWxcedoTSWZefhgedgfhighghnhmkmlfgegifildYiihVYjXaRdYTQVZYWSWSOOJKFEHILEEBAFKcgggZdOlfhfeVQcjkXPL_rjprcWnokllhlocleWXYpjyrkpljjloqpnlmemneieieheloppiqqvldomkimoicbZRPMPPMKMLKKIHGILNLJKncjhfMhkggcLJhecUJKOrhmcjgbTOQOPPQqYWUddVOTTNJVJSQOSQNNJLLKL_WPQQPLKLNMVMKSQQaNNNIHKZYUyMIOTQLIKNMPQPNJfaRWcTZSTW_u_ZueRV_ujnbTZNXkYQSNRQqnpwhVWsmkplhwntosZTRQSRMOMNONgjPRRQOONNWLHLQSPTMLNKFNKNPsTLQaXRPHMZQQURLOkSOZjkmbVh_nfsmpTSludhcdeorWUYcfXars_cLnxmsaMf_nosnrq_uxuhffijltkiihinkhRXZNXOLPXMONIHKXVUqMMKWPMJIULRQRMINiRclogcONO_gZSWaejqmjkUnlrqyeScUWTchbuQKRfrnrs-_ytwkdaUMQMMQNMNPlTORSRLLMKXKJTRPXPNLNJIQWXqXKLSQLKLHVPTQPLN_QLbnssijb_hiqmjeztkoYUgnRVpXTUQZYPOR_igkpihfZUYZZSTTVUURXMaXNPx_viRTTfaSTbQTy_-_oadXXWikvx_Wclfi_opstuwtws-tklswaVXRemedjaXYaaXWSQdbchYVceljnkh_hmxsVQlcgeehNSWTgTXaZYUSQN_vnrhUhrcapUMRQSkUPYqdkTNPWzffaXYiXicdmXWTVWSRbfuzf-Wa_lhWXUldenqaUUXVkbclkimpkkjplkhhfzVRalVXVOaVVVWNRULQQwzuujkebQXXUTq____lYSUVWlw___ytwcVkOUbTURRSRaURTXaQMLL_degfchWXTUVUYnlynpiYfcfbRW_ikodQilkbdlYVVVTQRepTUYYXsohdXWXZggdgjXWXUgQYiirxtvZr_gYZVRcedclZTQSTOMNmez_epZm_rVVTXmcp___rcadefnmkonkoc_gp_glnpesrYWZYZUVWWSYfeUadxtmgdlw__u_cfsrynZUnompogSkmTTXRRedPMKLXsnlkkcgdWXTQR_wswqxrzpgaaYohmpnhXWNQRLMb_lkondohZYXURYXWZWUaOXWZTZcxgYdcdeuw-seUjnrru_nfoojSPf_hjaRRTlYTOLUemollfcZgddhY-qlnjsujZgWdYhdjgylmdgpePPW__rz__rwtj_khWTXWTYTTSWVTSVvbZXVRRpZWcRT_--xqTWXQThourpaghlXiWZZVVSZYZZUPRWTQTWXsppswx-wscZUTeZTUWXVi_nqrvixoaaWfcoZYffdddhbbbZVYbcUbXncebhgf_hiooidejjghjnlkqikcZckqtw_vs_x___uuzxu-wzs_w__z_yzu___w___-_q__ww_xxz-ts_vpnWVUSQTUVOdVPPSVSNSRSZWUpVRYXWSOOTQXZYWTZrWUVZYdVXZ_YYUVWWWRRkWUbQRVaXSWOSYVRoqWSWcbZWaYbecaccuggbbdiaWV_caSaXZZWXVXaaWSPYVSTRXVTQSwbbZYYXRRPUOWVQQRqTRMUZdSVZ_aVURSRWWaSfTUVcalYYaTZcSUV_fabaXZSVZWWbYZaleVQfdaXWWsjWUXSTtbSjoZTZSXaXWUdXSSSU_WSVSSWYXVjWaXXaXeZbVeXYLSS_WTaOSUVXaahbXSaZbdadbVVTUSwXXXSQSaWUqcdjbabaUVhddWQTYnZYWPSecVXoRUbSbaWRZZcebOQawaZZdXUYafnbbaVaeSWYVXfUTYUhcWSVX_VRaXVYeRTTaZlfUtbXccfXUTZbpRWWWWYQTWTTTrXRWPSXfRUnRUxdWwcNXLVUWVSbYcaaWWfkVUWUTQQVdWYXONRQWWWSUVTbbggXZaWfYYTZeVWQYWXWaaSaakkkucYWYcZXdcaYZYTWeRcfYUYXacY_eeaTYcbYQgUTVPTbcSRPQPUSNVpXWWXWQTTOcRVTTRVaSeSSVSVTPtTTUVUXdQWuTOdWYYZZwVYXSZSaaYZYQQ-VgZdVXPVUUPaRsWWZPSlcYZdUPlYU_XSbVabaaZZRRXYZc-XRXXRZUTVWSXZbcczWdRONdUdfxTUcQQbZXXgYXYYediZYUQPZYX_gSQYTRSQYWUVZgddejXZWRPZXbveWUZRUXYUcYVXXUSWXRURRTYYX_VSXSRVXWZTTZVXcUlXXVVTZTTS_XQaTZ_dZYbbbiSZcadb_ZU_iabTRPbVYeXVqecXbWYeTQlhcdVROnbdamYWUQPxbQSTPSUWPUNRPPSQPSO6312C710000SMRSLJGJKLFKMOKCCEFEFIFBDF95710012211001BHEDCFFCEE2018OMFE9011AED8775111011BE8AF66400012233200IRUL121BI97016AQTMLKLKJ4KKLJCEGFFGHGB9B92100232211000HGIJKKIG32001UVPNE31000875664246668A8558976666653268MRROVTJACLD933FTVRTONMKKCMROIFEFGGKQPJIJED9866788765434AKKLJEEHHIG325NRRHA2111FKHDC72211EFMH9HG88A31125553207POPQO58CGKI44IUXZSMNNOPMCSTQHCEFHEXPIDFD5A22233532184RKNRMSRIJKLIJSQeeQKRLJJJVNSqRLLNPQOPQLMRhRTXZbYVWXcUbq_kohfgsnYfccq____-hkkfp_____eoilmhbgbYTUVVYSYVWTabNRi__edglliPORTSccbbVRQUttuo_j_nefejlwsvtpvtwtxuidYXTZeWc_-pmgebuzzZYaikwureiamhdn_-_vyswstrxoon_l_nyolWkfggZd_sqspxrmjcpiakxfjoqawts-ytt_lmgfZYUUYTRPjUcTcRWSTRTMQZ_fiYZXjfbXSVWms___z___rru___ylmdkrgZXgVbVRaVddphaaaea_yhfrscjWcdiolhaYVUbapv_ugV_prrkaYdstlrldisbYTSaqyzkijxeyzvdbrqifpfWaZZYXakhyx_xcocthfYemsYraayTZVaUWstz_jZegabeeop_uz_rgpsbhSVY_wk_ymp_lqugkckisxjpnXghecgggZigb_pZYbaWVUTVkSROMMoNJUMGGOIJpWWUYVYRRQWOSOcYX_cThVYZQTV_dYVUUUMMNZRMcOVQYcQeTQSPTjtWXbPQOXXcSfRlZgdgjogffgdZjjbbcaVYZXYoWTWLMYNKMOHMMII_aVabWWSSYUOOSodbtcQQbYaRUY_gXgUaURUaVPQUTOOcYWofWSVTblVRzaTlmWlZQPRVLXknXZWVONSvhadeafehgqZaXUQQnbLISJOPHJnpUVdWWQPZUbPRVUZeUQSWVaORVxnVbbVYKLOTNPPgZUpWQXRTTSOVlPSURRbXTbNQO_QLSSQRUPOOPSP-lgllbcXZbfVXZTNL_ZScSWaUaemXRQVfcUVXgYYWTanWWUdaXYPT_mYUTTMQMPWWQTaXapONQOTeSSSpSVsYTdmUdubbhchijikhgeVEFCDC85667444443322221111111000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
+  function attack04(t){
+    let lo=0,hi=hits04.length/2;
+    while(lo<hi){
+      const m=(lo+hi)>>1;
+      if(hits04[m*2]<=100*t)lo=m+1;else hi=m;
+    }
+    if(!lo)return 0;
+    const i=2*lo-2,age=t-hits04[i]*.01;
+    return hits04[i+1]*.01*ramp(age,0,.025)*Math.exp(-8.8*Math.max(0,age-.025));
+  }
   function scoreTank(u,t,s,aspect,mobile){
     const win=(a,b,c,d)=>phrase(t,a,b,c,d);
     const soft=s.reduced? .24:1;
     const quiet=win(259,259.94,275.32,276.72);
-    const deep=win(119,122.32,131,146)+win(204,216.22,254,260);
+    const deep=win(119,122.32,131,146)+win(203.529,210.446,254,260);
     const crest=win(275.48,276.93,305,311.3);
     const crowd=win(154,162,185,191);
-    const rush=win(210,216.2,253,259.8);
-    const song=sampleTrack(melody,t,0);
-    const rushBeat=win(215.95,216.33,216.85,219)+win(224.7,225.3,226,228)
-      +win(234.6,235.12,235.6,238)+win(243.95,244.58,245.2,247)+win(249.1,249.64,250.5,253);
+    const rush=win(206.706,210.428,253,259.8);
+    const song=.38*sampleTrack(melody,t,0)+.62*sampleTrack(voice04,t*25/8,0);
+    const rushBeat=win(210.18,210.55,211.039,213.063)+win(217.659,217.929,218.245,219.147)
+      +win(225.5,226.02,226.5,230.126)+win(243.374,244.58,245.2,247)+win(249.1,249.64,250.5,253);
     const swell=win(10.43,10.81,11,12.88)+win(19.18,19.65,20,22)
       +win(275.48,276.82,277,280)+win(285.06,285.48,285.95,289);
     const high=sampleTrack(silverAttack,t,0),mid=sampleTrack(silverBody,t,0);
-    const beat=clamp(1.54*(sampleTrack(HUE_FISHTANK_AUDIO.low,t,0)-sampleTrack(HUE_FISHTANK_AUDIO.low,t,.18)));
-    u.uAccent.value.set(high*soft,mid*soft,beat*soft,win(227.97,231.7,233.8,238.6)*soft);
+    const beat=attack04(t);
+    u.uAccent.value.set(high*soft,mid*soft,beat*soft,win(219.134,222.6,224.7,231.462)*soft);
     u.uScore.value.set(t,quiet,deep,crest);
     u.uSong.value.set(soft,song*soft,rushBeat*soft,swell*soft);
     u.uShoal.value.set(crowd,rush,win(175.58,176.4,184.5,189),win(157.1,158,163,170));
-    u.uSwimDrive.value=current(t,s.reduced);
-    const hush=win(225.91,227.42,228.65,229.27)*soft;
-    u.uWaveAmp.value=(1-.78*hush)*(s.waveAmp+.23*deep+.48*crest+.34*swell*soft)*(1-.79*quiet);
+    u.uSwimDrive.value=current(s.reduced ? t : u.uTime.value,s.reduced);
+    const hush=win(218.204,218.885,220.02,220.28)*soft;
+    u.uWaveAmp.value=(1-.78*hush)*(s.waveAmp+.17*beat*soft+.23*deep+.48*crest+.34*swell*soft)*(1-.79*quiet);
     u.uFishCount.value=Math.min(5,s.fishCount+.95*crowd+rush)*ramp(t,94,114)*(1-.95*quiet)*(1-ramp(t,280,288));
     u.uAscend.value=clamp(s.ascend+.27*crest);
     u.uRipple.value=clamp(s.ripple+.32*crest*soft)*(1-.92*quiet);
-    u.uPulse.value=s.pulse*(1-.93*quiet);
+    u.uPulse.value=.5*lerp(s.pulse,beat,.78*soft)*(1-.93*quiet);
     u.uWaveEnergy.value=s.waveEnergy*(1-.94*quiet);
     const first=t<146, start=first?96.42:190.9;
     const fall=win(start-.15,start+.35,start+20,start+26);
@@ -280,24 +325,59 @@ const HUE_FISHTANK_AUDIO = {
     const join=.28*ramp(t,259.93,264.11)+.35*ramp(t,264.11,268.23)+.37*ramp(t,268.23,272.67);
     const span=Math.min(.57,aspect*.76);
     const cx=aspect<1 ? .129*aspect*win(248,252,275.5,277.4):Math.min(.15*aspect,.29);
-    u.uDream.value.set(cx,span,join,gather);
+    u.uDream.value.set(cx,span*(1-.20*gather),join,gather);
     // Frame a circle in height units. The back wall overscans by 3%.
     const portrait=mobile && aspect<1;
-    const pull=ramp(t,62.47,68.54);
-    const reveal=ramp(t,68.54,76.8);
-    const reframe=win(68.54,77,218,228)*soft;
-    const pan=.014*Math.sin((t-68.54)*.18)*reframe;
-    const tight=Math.min(.83*aspect,.52);
-    const full=Math.min(.463*aspect,.333);
-    const crop=Math.min((.556+.009*Math.sin(.137*t)*reframe)*aspect,.366);
-    const radius04=lerp(tight,lerp(full,crop,reveal),pull);
-    const center04=lerp(.463*aspect-tight,pan*aspect,pull);
-    u.uFrame04.value.set(portrait ? center04 : cx,portrait ? radius04 : .319+.25*(1-pull),portrait ? 1 : 0,hush);
+    const naturalRadius=portrait ? Math.min(.553*aspect,.36) : Math.min(.319,.47*aspect,.48*aspect-cx);
+    const phone=window.__hueCinemaFX.portraitFrame();
+    const radius04=lerp(naturalRadius,Math.min(naturalRadius,aspect*.393),phone.solo);
+    const center04=portrait ? 0 : cx;
+    u.uFrame04.value.set(center04,radius04,portrait?1:0,hush);
     for(let i=0;i<15;i++){
       const id=(i*7)%15, col=i%5, row=Math.floor(i/5);
       const seed=((i+1)*.618034)%1;
       const x=(col-2)*.19-.082,y=(row-1)*.132;
       const phase=i*2.4+t*.85;
+      // Dream fragments settle in song time, independent of frame rate and water displacement.
+      if(t<240){
+        if(!fall || id>=12){
+          u.uPieces.value[i].set(0,0,0,0);
+          u.uFlake.value[i]=0;
+          continue;
+        }
+        const key=(id*.41421356+.23)%1;
+        const age=t-start-id*(first ? .79 : .71);
+        const life=11.4+4.4*key;
+        const k=clamp(age/life);
+        const visibility=phrase(age,0,.92,life-2.55,life);
+        const sway=age*(.42+.19*seed)+6.283*key;
+        const nudge=first ? .095*phrase(t,99.2,100.7,101.2,104)*Math.exp(-10*(seed-.42)*(seed-.42)) : 0;
+        const drift=(nudge+.123*Math.sin(sway)+.054*Math.sin(.27*age+i))*soft;
+        const fan=.45+.55*ramp(k,0,.72);
+        const reach=radius04;
+        const origin=portrait ? center04 : cx;
+        const x0=(seed-.5)*(first ? 1.22 : 1.39)*fan;
+        const lane=first ? -.07+.16*Math.sin(4.4*k) : .18-.29*ramp(k,.07,.72);
+        const y0=.548-1.24*(k-.043*(1-Math.exp(-k*23)));
+        const roll=(key-.5)*2.48+soft*(.39*Math.sin(sway+.55)+.135*Math.sin(.31*age+id));
+        const width=(first ? .285 : .323)*(.72+.51*seed);
+        u.uPieces.value[i].set(origin+reach*(x0+lane+drift),.143+y0*(portrait ? radius04 : .319),
+          roll,width);
+        u.uFlake.value[i]=visibility;
+        continue;
+      }
+      // The last offering drifts in screen space, independent of the water normal.
+      if(t>=277){
+        const age=t-281.07-id*.077;
+        const k=clamp(age/(3.91+.43*seed));
+        const drift=soft*(.056*Math.sin(.84*age+id)+.018*Math.sin(.52*age+2*i));
+        const lane=Math.min(.44,.36*aspect);
+        const roll=(seed-.5)*2.28+soft*(.25*Math.sin(.73*age+i)+.092*age*(seed-.5));
+        u.uPieces.value[i].set(cx+lane*((seed-.5)*1.78+drift),
+          .49-.706*k*(.78+.22*k),roll,.48+.22*seed);
+        u.uFlake.value[i]=bait*phrase(age,0,.32,3.49,4.31);
+        continue;
+      }
       const progress=(t-start-id*(first? .62:.44))/(10+seed*6);
       const sink=(t-281.07-id*.086)/3.9;
       const travel=bait?sink:progress;
@@ -309,7 +389,7 @@ const HUE_FISHTANK_AUDIO = {
       const gain=gather||(bait||fall)*ramp(travel,0,.12)*(1-ramp(travel,.79,1));
       const fold=(1-j)*soft;
       const size=lerp((first? .4:.66)*(.69+.6*seed),1,j);
-      u.uPieces.value[i].set(lerp(px,cx+x*span,j),lerp(portrait && !gather && !bait ? .143+(py-.143)*radius04/.319 : py,.167+y*span,j),
+      u.uPieces.value[i].set(lerp(px,cx+x*u.uDream.value.y,j),lerp(portrait && !gather && !bait ? .143+(py-.143)*radius04/.319 : py,.167+y*u.uDream.value.y,j),
         fold*(phase+2*seed- Math.round((i*2.4+264*.85)/6.283)*6.283),gain*size);
     }
     stage04(u,t,aspect,cx,span,soft);
@@ -317,11 +397,9 @@ const HUE_FISHTANK_AUDIO = {
 
   let latest = cueState(0, 0, false);
   const sharkPasses = [
-    { start: 67.5, end: 89, accent: 68.54, shadow: true, width: .38, power: .22 },
-    { start: 115, end: 139, accent: 122.32, shadow: true, width: .44, power: .32 },
-    { start: 157.5, end: 184, accent: 162.98, width: .56, power: .56, jaw: .85 },
-    { start: 205, end: 240, accent: 216.22, width: .67, power: .75, jaw: 1 },
-    { start: 241.1, end: 259.75, accent: 245.59, width: .85, power: 1, jaw: 1 },
+    {start:112,end:139,accent:122.32,shadow:true,width:.44,power:.32},
+    {start:154,end:185,accent:162.98,width:.56,power:.56,jaw:.85},
+    {start:188,end:256,accent:210.446,width:.67,power:.75,jaw:1}
   ];
   const FISH_PALETTE_GLSL = `
     vec3 fishShadowColor(float warmth) {
@@ -431,7 +509,7 @@ const HUE_FISHTANK_AUDIO = {
     // 單次呼叫即可同時回傳：R/G/B 三色道流動水波焦散亮度 + 水面折射梯度 (60fps 絲滑零 LAG + 鮮明音波互動！)
     void evalWaterCaustics(vec2 p, float t, float amp, float pulse, float ripple, float waveEnergy, float wavePos, out vec3 caustRGB, out vec2 waterGrad) {
       // 水平舒展、垂直加密的流動水面波紋座標；重拍時水面產生柔和上下湧動
-      float beatHeave = (pulse * .021 + waveEnergy * .039) * sin(p.x * 2.2 + t * 1.4);
+      float beatHeave = (pulse * .021 + waveEnergy * .0195) * sin(p.x * 2.2 + t * 1.4);
       vec2 wp = vec2(p.x * 0.78, (p.y + beatHeave) * 1.85);
       float flowT = t * .73 + pulse * .073;
       float warpX = sin(wp.y * 1.65 - flowT * 0.55) * (0.28 + 0.18 * pulse);
@@ -580,6 +658,177 @@ const HUE_FISHTANK_AUDIO = {
   // ---------------------------------------------------------------------------
   // 1. 全畫面牆面材質（The Photons 極簡清澈日光水波焦散＋優雅長尾魚影＋微氣泡）
   // ---------------------------------------------------------------------------
+  const optics04=`        float gate(float t,float a,float b,float c,float d){
+          return smoothstep(a,b,t)*(1.-smoothstep(c,d,t));
+        }
+        // Composite into the transparent back wall without painting the album.
+        void tint(inout vec3 col,inout float a,vec3 dye,float v){
+          v=clamp(v,0.,1.);
+          float alpha=a*(1.-v)+v;
+          col=mix(col,dye,v/max(.00001,alpha));
+          a=alpha;
+        }
+        void pearl(inout vec3 col,inout float a,vec2 d,float r,float life){
+          vec2 b=d/max(.0002,r);
+          float l=length(b);
+          if(l>1.25)return;
+          float rim=1.-smoothstep(.0,.21,abs(l-.88));
+          float pin=1.-smoothstep(.04,.23,length(b-vec2(-.4,.54)));
+          float high=smoothstep(-.32,.39,b.y-b.x);
+          tint(col,a,mix(vec3(.21,.49,.68),vec3(1.,1.,.98),high),life*(rim*.77+.12*max(0.,1.-l)));
+          tint(col,a,vec3(1.),pin*life);
+        }
+        // Same swallowtail silhouette for the lead, its reflection and glass inlays.
+        float random04(float n){return fract(sin(n*79.23+1.27)*456.81);}
+        // A projected glass vessel. The rim, meniscus and optical thickness
+        // share the same section, including during the pull-back.
+        float waterY04(float x){
+          return .587+.014*sin(x*7.+uTime*1.34)+.006*sin(18.*x-uTime);
+        }
+        void vessel(inout vec3 col,inout float a,vec2 p,float t,float cx){
+          float view=gate(t,19.,22.,225.0,229.681);
+          float touch=gate(t,58.,62.47,63.,67.);
+          if(view<.001)return;
+          float pull=smoothstep(21.,27.,t);
+          float push=smoothstep(220.17,226.8,t);
+          float crossing=smoothstep(222.15,226.85,t);
+          vec2 hit=vec2(mix(cx+.62*uBowl.x,.055*min(uAspect,.94),push),.231);
+          float zoom=1.+(.66*push+2.12*crossing)*uSong.x;
+          vec2 size=vec2(uBowl.x,uFrame04.y)*zoom;
+          vec2 z=(p-hit+zoom*vec2(.62*uBowl.x,.088))/size;
+          float tilt=0.;
+          if(t<39.){
+            float dip=smoothstep(21.,31.,t);
+            float lift=smoothstep(29.,36.3,t);
+            vec2 travel=vec2((.54*uAspect-cx+1.14*size.x)*(1.-dip)-.12*size.x*gate(t,29.,31.,31.3,36.3),
+              size.y*(.42-.79*dip+.37*lift+.041*gate(t,34.,36.,36.4,39.)));
+            z-=travel/size;
+            tilt=1.36*(1.-lift)-.045*gate(t,35.,36.6,37.,39.);
+          }
+          vec2 level=z;
+          if(t<39.)z=mat2(cos(tilt),-sin(tilt),sin(tilt),cos(tilt))*level;
+          if(uBowl.z>.001){
+            vec2 stress=z-vec2(.62,.088/size.y);
+            z+=stress*(.19*uBowl.z*exp(-5.*dot(stress,stress)));
+          }
+          float top=.735;
+          float wall=length(z)-1.;
+          float cut=1.-smoothstep(.726,.749,z.y);
+          float d=wall*min(size.x,size.y);
+          float rim=length(vec2(z.x/.683,(z.y-top)/.057))-1.;
+          float emerge=smoothstep(35.2,36.3,t);
+          float slosh=gate(t,33.7,35.5,36.,40.)*.055*sin((t-35.)*3.1)*level.x;
+          float water=level.y-waterY04(level.x)-.081*(1.-emerge)-slosh;
+          float fill=1.-smoothstep(-.004,.006,d);
+          float lobe=pow(abs(sin(3.1*z.y+z.x+.24*sin(uTime*.42))),5.);
+          float edge=exp(-82.*abs(d));
+          float flash=exp(-286.*abs(d-.001));
+          float meniscus=exp(-134.*abs(d+.017));
+          float curl=.5+.5*sin(5.1*z.y+3.7*z.x-.59*uTime);
+          tint(col,a,vec3(.11,.329,.45),view*cut*meniscus*(.08+.18*curl));
+          tint(col,a,vec3(.91,.983,1.),view*cut*exp(-244.*abs(d+.024))*(.13+.56*curl*curl));
+          float glint=.25+.74*lobe;
+          glint+=uFrame04.z*.24*pow(abs(sin(4.2*z.x-2.3*z.y+.57*uTime)),8.);
+          float alpha=view*(.41+.44*pull+.39*touch);
+          vec2 delta=p-hit;
+          float theta=atan(delta.y,delta.x+.000001);
+          // Straight chipped edges between the existing radial fractures.
+          float sector=theta*1.43239449+.036*sin(3.*theta)+.058*cos(4.*theta)-.5;
+          float piece=floor(sector);
+          float weight=fract(sector);
+          float l=.63+.86*random04(mod(piece,9.)+13.);
+          float r2=.63+.86*random04(mod(piece+1.,9.)+13.);
+          float rough=(l*sin((1.-weight)*.69813)+r2*sin(weight*.69813))/.64279;
+          rough+=.036*abs(fract(4.*sector)-.5);
+          rough+=.086*sin(7.*theta+1.5)+.049*sin(13.*theta-.8);
+          float gap=.042*smoothstep(220.17,220.34,t)+.095*smoothstep(220.84,222.7,t)+1.1*crossing*crossing;
+          float lip=length(delta)*rough-gap;
+          alpha*=mix(1.,smoothstep(-.002,.004,lip),smoothstep(220.17,220.29,t));
+          vec3 prism=.72+.27*cos(d*280.+z.y*3.+vec3(0.,2.,4.));
+          tint(col,a,vec3(.29,.65,.78),.12*mix(.32,1.,emerge)*fill*cut*(1.-smoothstep(-.008,.008,water))*alpha);
+          tint(col,a,vec3(.19,.46,.62),alpha*cut*(.33*edge+.28*exp(-256.*abs(d+.012))));
+          tint(col,a,prism,cut*alpha*edge*glint*.68);
+          tint(col,a,vec3(1.),cut*alpha*(flash+.53*exp(-156.*abs(d+.021)))*(.48+glint));
+          tint(col,a,vec3(1.),alpha*cut*fill*.47*exp(-44.*abs(d+.052))*lobe);
+          if(z.y>.38 || abs(water)<.13){
+            float surface=length(vec2(level.x/.811,water/.061))-1.;
+            tint(col,a,vec3(.19,.46,.60),alpha*(.47*exp(-11.*abs(rim+.11))+.32*cut*fill*emerge*exp(-10.*abs(surface))));
+            tint(col,a,vec3(1.),alpha*(exp(-15.*abs(rim))+.76*cut*fill*emerge*exp(-11.*abs(surface+.12))));
+          }
+          if(t<210.39)return;
+          // Branches converge on the impact. Each strike extends existing cracks.
+          float open=uBowl.w;
+
+          vec2 v=(p-hit)/min(size.x,size.y);
+
+
+          float seed=smoothstep(210.39,210.484,t);
+          // Curved stress fan with radial and concentric fracture faces.
+          vec2 plane=v*(1.+.27*dot(z,z))+vec2(.22*v.y*v.y,.17*v.x*v.y);
+          float rad=length(plane);
+          float phi=atan(plane.y,plane.x+.00001);
+          float a9=phi*1.43239449+.051*sin(3.*phi)+.042*sin(5.*phi);
+          float arm=floor(a9+.5);
+          float key=random04(mod(arm,9.)+4.);
+          float zig=(abs(fract(rad*(2.7+2.1*key)+key)-.5)-.25)*.051
+                    +(abs(fract(rad*(7.+3.*key)+key)-.5)-.25)*.022;
+          float mainD=(a9-arm)*rad+zig*smoothstep(.015,.15,rad);
+          float side=abs(mainD)-.34*max(0.,rad-.11-.17*key)+.38*zig;
+          float fork=abs(side)+max(0.,.16+.17*key-rad);
+          float second=smoothstep(216.16,216.49,t);
+          float width=max(.0036+.001*key,min(.007,.52*fwidth(mainD)))*(1.+.2*second);
+          float reach=(.19*seed+.56*smoothstep(216.16,216.49,t)+1.13*smoothstep(220.16,220.42,t))*(.73+.64*key);
+          float growth=1.-smoothstep(reach-.042,reach,rad);
+          float ring=rad*(1.-.18*abs(fract(a9)-.5))+.014*sin(5.*phi)+.28*zig;
+          float crossD=min(abs(ring-.073),min(abs(ring-.22),abs(ring-.407)));
+          float links=(.32+.68*smoothstep(-.38,.74,sin(3.*phi+rad*18.)))*(1.-smoothstep(.37,.46,rad));
+          float cutD=min(abs(mainD),fork+.002+max(0.,rad-.32-.51*key));
+          float branch=abs(abs(side)-.21*max(0.,rad-.34)+.6*zig);
+          cutD=min(cutD,branch+.003+max(0.,.34-rad)+max(0.,rad-.69+.26*key)+1.-second);
+          float mask=fill*cut*view*growth*smoothstep(-.003,.004,lip)*(1.-.83*smoothstep(220.9,224.9,t));
+          float line=max(exp(-cutD/width),links*exp(-crossD/.0046));
+          float fire=.5+.5*sin(arm*2.7+rad*23.-uTime*2.3);
+          float facetLip=exp(-abs(mainD-.009)/.006);
+          float pulse=exp(-23.*abs(rad-(t-216.16)*1.85));
+          float planeFlash=pow(.5+.5*sin(arm*4.7+rad*14.-uTime*3.1),6.);
+          float crackLip=exp(-abs(cutD-.009)/.005)*second*(1.-smoothstep(.36,.77,rad));
+          vec3 spectrum=.61+.39*cos(vec3(.1,2.2,4.3)+arm*1.71+rad*10.-uTime*1.42);
+          tint(col,a,spectrum,mask*crackLip*(.07+.42*planeFlash+.24*pulse));
+          tint(col,a,vec3(1.),mask*line*(.65*pulse+.39*planeFlash));
+          float core=exp(-24.*rad)*seed;
+          tint(col,a,vec3(.07,.26,.36),mask*(.73*line+.26*core));
+          tint(col,a,prism,mask*facetLip*(.08+.30*fire*fire));
+          tint(col,a,vec3(.97,1.,1.),mask*(.48*facetLip+.23*facetLip*fire+.41*line+.91*core+.66*uBowl.z*line));
+          tint(col,a,vec3(1.,.995,.92),fill*cut*exp(-8.*rad)*uBowl.z);
+          if(t>216.16 && t<218.471 && abs(v.x)<.6 && v.y<.28){
+            for(int i=0;i<7;i++){
+              float j=float(i),age=t-216.16-.072*j;
+              if(age<0. || age>3.5)continue;
+              float k=random04(3.+j);
+              vec2 travel=vec2((k-.63)*.42*(1.-exp(-3.*age))+.027*sin(age*3.+j),
+                  .18*sin(j*3.7)*age/(.3+age)-.087*age*age);
+              vec2 chip=(v-travel)/(.019+.026*k);
+              float angle=j+age*(1.4+k);
+              chip=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*chip;
+              chip.x/=max(.13,abs(cos(angle*1.2)));
+              float bevelD=max(abs(chip.x)+.32*chip.y,-chip.y*.65)-.48;
+              float alive=gate(age,0.,.13,1.9,3.5)*fill*cut*uSong.x;
+              tint(col,a,vec3(.37,.66,.79),alive*.31*(1.-smoothstep(-.03,.09,bevelD)));
+              tint(col,a,vec3(1.),alive*exp(-6.*abs(bevelD))*(.54+.46*sin(angle*5.)));
+            }
+          }
+          if(t<219.84)return;
+          float rimLife=gate(t,220.17,220.6,225.2,226.77)*fill*cut;
+          float mirror=pow(.5+.5*sin(4.*piece+.9*uTime+weight),5.);
+          float bevel=exp(-260.*abs(lip-.004));
+          tint(col,a,vec3(.055,.27,.44),rimLife*(.14+.38*mirror)*bevel);
+          tint(col,a,.75+.24*cos(theta*4.+vec3(.1,2.2,4.3)),rimLife*exp(-176.*abs(lip-.008))*mirror);
+          tint(col,a,vec3(1.),rimLife*(.22+mirror)*exp(-343.*abs(lip)));
+          float jet=exp(-72.*abs(lip+.021))*(.51+.48*sin(24.*theta+6.*t));
+          tint(col,a,vec3(.86,1.,1.),rimLife*jet*.58);
+        }
+
+`;
   function buildFishtankWallMaterial(THREE) {
     return new THREE.ShaderMaterial({
       transparent: true,
@@ -589,6 +838,7 @@ const HUE_FISHTANK_AUDIO = {
       uniforms: {
         uAspect: { value: 1.6 },
         uTime: { value: 0 },
+        uLoopStart04:{value:0},
         uFrame04:{value:new THREE.Vector4()},
         uBowl:{value:new THREE.Vector4()},
         uAccent: {value:new THREE.Vector4()},
@@ -596,7 +846,7 @@ const HUE_FISHTANK_AUDIO = {
         uSong: { value:new THREE.Vector4() },
         uShoal: { value:new THREE.Vector4() },
         uDream: { value:new THREE.Vector4() },
-        uModels04:{value:0},uLead: { value:new THREE.Vector4() },
+        uScreen04:{value:800},uFlake:{value:new Float32Array(15)},uModels04:{value:0},uLead: { value:new THREE.Vector4() },
         uLife: { value:new THREE.Vector4() },
         uPieces:{value:Array.from({length:15},()=>new THREE.Vector4())},
         uSwimDrive: { value: 0 },
@@ -634,6 +884,13 @@ const HUE_FISHTANK_AUDIO = {
       fragmentShader: /* glsl */ `
         uniform float uAspect;
         uniform float uTime;
+        // Keep all samples, but prevent ANGLE from expanding the entire
+        // shard/fish kernel once per iteration. WebGL1 needs constant bounds.
+        #if __VERSION__ >= 300
+          uniform int uLoopStart04;
+        #else
+          #define uLoopStart04 0
+        #endif
         uniform vec4 uFrame04,uAccent,uBowl,uScore,uSong,uShoal,uDream,uLead,uLife,uPieces[15];
         uniform float uSwimDrive;
         uniform float uWaveAmp;
@@ -656,151 +913,33 @@ const HUE_FISHTANK_AUDIO = {
         uniform float uWake;
         uniform float uWakeSurge;
         uniform float uWakeRadius;
-        uniform float uModels04,uOpacity;
+        uniform float uScreen04,uFlake[15],uModels04,uOpacity;
         varying vec2 vUv;
         varying vec4 vClip;
 
         ${COMMON_WATER_GLSL}
         ${FISH_PALETTE_GLSL}
         ${SHARK_SHADOW_GLSL}
-        float gate(float t,float a,float b,float c,float d){
-          return smoothstep(a,b,t)*(1.-smoothstep(c,d,t));
-        }
-        // Composite into the transparent back wall without painting the album.
-        void tint(inout vec3 col,inout float a,vec3 dye,float v){
-          v=clamp(v,0.,1.);
-          float alpha=a*(1.-v)+v;
-          col=mix(col,dye,v/max(.00001,alpha));
-          a=alpha;
-        }
-        void pearl(inout vec3 col,inout float a,vec2 d,float r,float life){
-          vec2 b=d/max(.0002,r);
-          float l=length(b);
-          if(l>1.25)return;
-          float rim=1.-smoothstep(.0,.21,abs(l-.88));
-          float pin=1.-smoothstep(.04,.23,length(b-vec2(-.4,.54)));
-          float high=smoothstep(-.32,.39,b.y-b.x);
-          tint(col,a,mix(vec3(.21,.49,.68),vec3(1.,1.,.98),high),life*(rim*.77+.12*max(0.,1.-l)));
-          tint(col,a,vec3(1.),pin*life);
-        }
-        // Same swallowtail silhouette for the lead, its reflection and glass inlays.
-        float random04(float n){return fract(sin(n*79.23+1.27)*456.81);}
-        // A projected glass vessel. The rim, meniscus and optical thickness
-        // share the same section, including during the pull-back.
-        void vessel(inout vec3 col,inout float a,vec2 p,float t,float cx){
-          float view=gate(t,42.,67.,234.1,237.8);
-          float touch=gate(t,58.,62.47,63.,67.);
-          if(view<.001)return;
-          float pull=smoothstep(62.47,68.54,t);
-          float push=smoothstep(229.27,235.9,t);
-          float crossing=smoothstep(231.25,235.95,t);
-          vec2 hit=vec2(mix(cx+.62*uBowl.x,.055*min(uAspect,.94),push),.231);
-          float zoom=1.+(.66*push+2.12*crossing)*uSong.x;
-          vec2 size=vec2(uBowl.x,uFrame04.y)*zoom;
-          vec2 z=(p-hit+zoom*vec2(.62*uBowl.x,.088))/size;
-          float top=.735;
-          float wall=length(z)-1.;
-          float cut=1.-smoothstep(.726,.749,z.y);
-          float d=wall*min(size.x,size.y);
-          float rim=length(vec2(z.x/.683,(z.y-top)/.057))-1.;
-          float water=z.y-.587-.014*sin(z.x*7.+uTime*1.34)-.006*sin(18.*z.x-uTime);
-          float fill=1.-smoothstep(-.004,.006,d);
-          float lobe=pow(abs(sin(3.1*z.y+z.x+.24*sin(uTime*.42))),5.);
-          float edge=exp(-82.*abs(d));
-          float flash=exp(-286.*abs(d-.001));
-          float meniscus=exp(-134.*abs(d+.017));
-          float curl=.5+.5*sin(5.1*z.y+3.7*z.x-.59*uTime);
-          tint(col,a,vec3(.11,.329,.45),view*cut*meniscus*(.08+.18*curl));
-          tint(col,a,vec3(.91,.983,1.),view*cut*exp(-244.*abs(d+.024))*(.13+.56*curl*curl));
-          float glint=.25+.74*lobe;
-          glint+=uFrame04.z*.24*pow(abs(sin(4.2*z.x-2.3*z.y+.57*uTime)),8.);
-          float alpha=view*(.41+.44*pull+.39*touch);
-          vec2 delta=p-hit;
-          float theta=atan(delta.y,delta.x+.000001);
-          // Straight chipped edges between the existing radial fractures.
-          float sector=theta*1.43239449+.036*sin(3.*theta)+.058*cos(4.*theta)-.5;
-          float piece=floor(sector);
-          float weight=fract(sector);
-          float l=.63+.86*random04(mod(piece,9.)+13.);
-          float r2=.63+.86*random04(mod(piece+1.,9.)+13.);
-          float rough=(l*sin((1.-weight)*.69813)+r2*sin(weight*.69813))/.64279;
-          rough+=.036*abs(fract(4.*sector)-.5);
-          rough+=.086*sin(7.*theta+1.5)+.049*sin(13.*theta-.8);
-          float gap=.137*smoothstep(229.27,231.8,t)+1.1*crossing*crossing;
-          float lip=length(delta)*rough-gap;
-          alpha*=mix(1.,smoothstep(-.002,.004,lip),smoothstep(229.27,229.39,t));
-          vec3 prism=.72+.27*cos(d*280.+z.y*3.+vec3(0.,2.,4.));
-          tint(col,a,vec3(.29,.65,.78),.12*fill*(1.-smoothstep(-.008,.008,water))*alpha);
-          tint(col,a,vec3(.19,.46,.62),alpha*cut*(.33*edge+.28*exp(-256.*abs(d+.012))));
-          tint(col,a,prism,cut*alpha*edge*glint*.68);
-          tint(col,a,vec3(1.),cut*alpha*(flash+.53*exp(-156.*abs(d+.021)))*(.48+glint));
-          tint(col,a,vec3(1.),alpha*cut*fill*.47*exp(-44.*abs(d+.052))*lobe);
-          if(z.y>.38){
-            float surface=length(vec2(z.x/.811,water/.061))-1.;
-            tint(col,a,vec3(.19,.46,.60),alpha*(.47*exp(-11.*abs(rim+.11))+.32*exp(-10.*abs(surface))));
-            tint(col,a,vec3(1.),alpha*(exp(-15.*abs(rim))+.76*exp(-11.*abs(surface+.12))));
-          }
-          if(t<199.67)return;
-          // Branches converge on the impact. Each strike extends existing cracks.
-          float open=uBowl.w;
-
-          vec2 v=(p-hit)/min(size.x,size.y);
-          float r=length(v);
-          float az=atan(v.y,v.x+.00001);
-          float seed=smoothstep(199.76,201.15,t);
-          float j=fract(r*5.3+.16);
-          float notch=.058*(abs(j-.5)-.25)+.011*sin(53.*r);
-          float progress=uBowl.y;
-          float lead=.51*seed+1.7*progress;
-          float solo=abs(v.y+.35*v.x+notch)*.29+max(0.,v.x);
-          float crack=exp(-465.*solo)*(1.-smoothstep(lead-.09,lead,r));
-          float spread=.021+.83*sqrt(progress);
-          float angle=az*1.43239449+(.036*sin(az*3.)+.058*cos(az*4.))+notch/(.09+r);
-          float branch=floor(angle);
-          float reach=spread*(.79+random04(branch)*1.65);
-          float dist=abs(fract(angle)-.5)*r;
-          float lines=(1.-smoothstep(reach-.07,reach,r))*smoothstep(0.,.06,progress);
-          float fork=abs(dist-.30*max(0.,r-.27)-notch);
-          float vein=lines*max(exp(-174.*dist),.72*exp(-218.*fork)*smoothstep(.21,.35,r));
-          float fracture=max(vein,crack*seed)*fill*cut*view*(1.-.57*open)*smoothstep(-.003,.002,lip);
-          float glintEdge=.5+.5*sin(branch*2.9+14.*r-3.2*uTime);
-          tint(col,a,vec3(.08,.24,.41),fracture*(.27+.22*glintEdge));
-          fracture*=.47+.46*glintEdge;
-          tint(col,a,vec3(.08,.33,.53),fracture*.72);
-          tint(col,a,prism,fracture*(.47+.44*uBowl.z));
-          tint(col,a,vec3(1.),fracture*(.75+.52*uBowl.z));
-          float impact=exp(-13.*r)*seed*(1.-smoothstep(229.27,230.,t));
-          tint(col,a,vec3(1.),impact*(.52+uBowl.z));
-          if(t<228.94)return;
-          float rimLife=gate(t,229.27,229.7,234.3,235.87)*fill*cut;
-          float mirror=pow(.5+.5*sin(4.*piece+.9*uTime+weight),5.);
-          float bevel=exp(-260.*abs(lip-.004));
-          tint(col,a,vec3(.055,.27,.44),rimLife*(.14+.38*mirror)*bevel);
-          tint(col,a,.75+.24*cos(theta*4.+vec3(.1,2.2,4.3)),rimLife*exp(-176.*abs(lip-.008))*mirror);
-          tint(col,a,vec3(1.),rimLife*(.22+mirror)*exp(-343.*abs(lip)));
-          float jet=exp(-72.*abs(lip+.021))*(.51+.48*sin(24.*theta+6.*t));
-          tint(col,a,vec3(.86,1.,1.),rimLife*jet*.58);
-        }
-
+${optics04}
         // Small chipped facets and near plates pass the lens at different depths.
         void flyThrough(inout vec3 col,inout float a,vec2 p,float t){
-          float push=smoothstep(229.27,235.9,t);
+          float push=smoothstep(220.17,226.8,t);
           vec2 aperture=vec2(mix(uFrame04.x+.62*uBowl.x,.055*min(uAspect,.94),push),.231);
           vec2 r=p-aperture;
           float move=uSong.x;
-          float jet=gate(t,229.27,230.13,233.58,236.71)*move;
+          float jet=gate(t,220.17,221.03,224.48,227.61)*move;
           float az=atan(r.y,r.x+.00001);
           float radius=length(r);
           float haze=exp(-8.*radius)*smoothstep(.03,.13,radius);
           float streak=pow(.5+.5*cos(23.*az+2.5*sin(6.*az+uTime)+radius*1.6),8.);
           tint(col,a,vec3(.91,.99,1.),jet*haze*streak*(.19+.36*uAccent.z));
-          for(int i=0;i<12;i++){
+          for(int i=uLoopStart04;i<12;i++){
             if(i>=9 && uFrame04.z>.5)break;
             float id=float(i),key=random04(id+17.),nearby=step(.59,key);
-            float age=t-229.27-1.62*random04(38.+id);
+            float age=t-220.17-1.62*random04(38.+id);
             if(age<0.)continue;
-            float approach=smoothstep(231.14+key,235.05+key,t);
-            float scale=1.+move*approach*(2.11+key)+.38*move*gate(t,229.27,229.8,230.6,232.54);
+            float approach=smoothstep(222.04+key,225.95+key,t);
+            float scale=1.+move*approach*(2.11+key)+.38*move*gate(t,220.17,220.7,221.5,223.44);
             float peel=1.-exp(-age*.87);
             float theta=id*2.39996+.79*key;
             vec2 ray=vec2(cos(theta),sin(theta));
@@ -824,15 +963,15 @@ const HUE_FISHTANK_AUDIO = {
             float flash=exp(-34.*abs(face+.25*q.x-.32*q.y-.32));
             vec3 coat=.61+.37*cos(14.*face+3.*q.y+vec3(0.,2.09,4.19));
             vec3 ice=mix(vec3(.14,.36,.46),vec3(.93,1.,1.),.5+.44*c+.13*q.y);
-            tint(col,a,ice,glass*life*(.24+.18*abs(face)));
+            tint(col,a,ice,glass*life*(.15+.125*abs(face)));
             tint(col,a,vec3(.04,.25,.39),life*exp(-55.*wedge)*.34);
-            tint(col,a,coat,life*(exp(-26.*abs(edge+.096))*.16+flash*.54*glass));
-            tint(col,a,vec3(1.),life*((.3+.46*abs(s))*exp(-abs(edge)/(.016+blur))+glass*flash*(.37+.62*uAccent.x)));
+            tint(col,a,coat,life*(exp(-26.*abs(edge+.096))*.16+flash*.36*glass));
+            tint(col,a,vec3(1.),life*((.3+.46*abs(s))*exp(-abs(edge)/(.016+blur))+glass*flash*(.26+.45*uAccent.x)));
           }
           // Slivers of light roll along the pressure front, then separate into streaks.
-          float slip=gate(t,230.55,232.32,234.12,236.71)*move;
+          float slip=gate(t,221.45,223.22,225.02,227.61)*move;
           if(slip>.001){
-            float pushAge=smoothstep(230.63,236.32,t);
+            float pushAge=smoothstep(221.53,227.22,t);
             vec2 flow=r*vec2(.82,1.14);
             float theta=atan(flow.y,flow.x+.00001);
             float dist=length(flow);
@@ -846,9 +985,9 @@ const HUE_FISHTANK_AUDIO = {
             tint(col,a,vec3(.85,.98,1.),shafts*veil*.46*gate(dist,.054,.15,.36,.56));
           }
           if(jet>.01){
-            for(int i=0;i<12;i++){
+            for(int i=uLoopStart04;i<12;i++){
               float j=float(i),k=random04(j+43.);
-              float phase=fract(.27*(t-229.27)+k);
+              float phase=fract(.27*(t-220.17)+k);
               vec2 drift=vec2(cos(j*2.4),sin(j*2.4))*(.03+.34*phase);
               drift.y+=.22*phase*phase;
               pearl(col,a,r-drift,.003+.009*k*phase,jet*gate(phase,0.,.14,.65,.94));
@@ -858,10 +997,10 @@ const HUE_FISHTANK_AUDIO = {
 
         // A ribbon of silver fish sampled by cell, independent of screen width.
         void ocean(inout vec3 col,inout float a,vec2 p,float t,float cx){
-          float sea=gate(t,276.41,286.43,309.,315.);
-          float blue=gate(t,229.27,237.83,250.,259.);
+          float sea=gate(t,276.41,286.43,311.,315.);
+          float blue=gate(t,220.17,229.748,250.,259.);
           float beyond=blue+sea;
-          float opening=gate(t,228.,233.55,235.6,240.);
+          float opening=gate(t,219.147,224.45,226.5,234.579);
           if(beyond>.001){
             float h=smoothstep(-.18,.47,p.y);
             vec2 gaze=p-vec2(.055*min(uAspect,.94),.231);
@@ -883,16 +1022,22 @@ const HUE_FISHTANK_AUDIO = {
             tint(col,a,vec3(.98,1.,1.),exp(-490.*dot(d,d))*beyond*(.11+.23*random04(id+1.))*h);
           }
           float wide=smoothstep(284.97,292.,t);
+          float homeward=gate(t,285.,293.,306.,311.);
+          float exitLane=gate(t,299.,303.,309.,312.);
           float school=.26*gate(t,8.,15.,27.,41.)+gate(t,104.9,110.,116.,122.)*.51+gate(t,153.,158.,169.,174.)*.52
-            +gate(t,174.,176.47,186.,190.)+gate(t,237.,240.,245.,250.)+.91*sea*wide;
+            +gate(t,174.,176.47,186.,190.)+gate(t,227.9,234.579,245.,250.)+.91*sea*wide;
           if(sea>.001){
             float h=smoothstep(-.15,.43,p.y);
-            float x=p.x-.11*uAspect-.063*sin(.52*uTime)-.066*uSong.y;
+            float source=mix(.11*uAspect+.063*sin(.52*uTime)+.066*uSong.y,
+               .39*min(.94,uAspect),smoothstep(290.,304.,t));
+            float x=p.x-source;
             float dist=.56-p.y;
             float tx=x/max(.072,dist);
             float wave=sin(7.*tx+.56*uTime)+.42*sin(17.*tx-1.21*uTime);
             float s=tx+.055*wave;
             float gold=exp(-4.9*s*s);
+            float halo=exp(-7.*x*x-11.*(.49-p.y)*(.49-p.y));
+            tint(col,a,vec3(1.,.965,.815),halo*sea*smoothstep(288.,305.,t)*.54);
             float shaft=pow(.5+.5*cos(19.*s+.4*uTime+1.6*sin(5.*s-.36*uTime)),4.);
             float veil=.5+.5*sin(38.*s-.77*uTime+sin(11.*s+uTime));
             shaft*=.59+.4*veil+.39*uAccent.y;
@@ -905,27 +1050,40 @@ const HUE_FISHTANK_AUDIO = {
             tint(col,a,vec3(1.,.947,.781),sea*h*(gold*.69+.39*shaft*exp(-.41*abs(tx))+.11*wave));
           }
           if(school<.001 || p.y<-.15)return;
-          for(int row=0;row<6;row++){
+          for(int row=uLoopStart04;row<6;row++){
             float k=float(row),z=(k+.5)/6.;
-            float scale=.034+.041*z+sea*(.028*z*z-.009);
-            float u=p.x/scale-.044*uSwimDrive*(.76+z*.38)/(.034+.041*z)+23.2*k;
+            float scale=(.034+.041*z+sea*(.028*z*z-.009))*mix(.82,1.,smoothstep(219.9,227.9,t));
+            // Reverse only between shoal cues when no silhouettes are visible.
+            float heading=t>270.?-1.:1.;
+            float speed=.76+z*.38+step(270.,t)*(.40*z*z-.17);
+            float u=heading*p.x/scale-.044*uSwimDrive*speed/(.034+.041*z)+23.2*k;
             float v=.193+.069*sin(p.x*4.+uTime*.68+z*1.35)+.019*sin(8.*p.x-.85*uTime);
             v+=(z-.5)*(.112+.092*cos(5.*p.x+uTime*.86));
+            // The school splits around the moving lip; farther rows react later.
+            if(t>21. && t<40.){
+              float tt=t-.63*(1.-z);
+              float dip=smoothstep(21.,31.,tt);
+              float lipX=uFrame04.x+(.54*uAspect-uFrame04.x+1.14*uBowl.x)*(1.-dip)-.72*uBowl.x;
+              float wake=gate(tt,22.,28.,31.,39.)*exp(-3.1*abs(p.x-lipX))*uSong.x;
+              v+=sign(z-.5)*wake*(.071+.18*abs(z-.5));
+              u-=wake*(.32+.36*z);
+            }
             float key=random04(floor(u)+31.*k);
             vec2 avoid=p-uSharkCenter*vec2(.5*uAspect,.5);
             float flee=exp(-7.*avoid.x*avoid.x)*uSharkStyle.z*uSong.x;
             v+=(z-.5)*.29*flee;
             v+=.034*sin(3.*p.x+uTime*.47)*wide;
             v+=wide*(z-.5)*(.115+.058*sin(.61*uTime+2.*p.x));
-            v+=.042*gate(t,237.,239.17,242.09,245.59)*sin(4.*p.x+6.*z);
-            float aisle=exp(-18.*abs(p.x-uLead.x))*sea;
+            v+=.042*gate(t,227.9,232.731,239.232,245.59)*sin(4.*p.x+6.*z);
+            float aisle=exp(-12.*abs(p.x-uLead.x))*sea;
+            v-=.084*exitLane+.035*homeward*(1.-z);
             v+=.068*(2.*z-1.)*aisle;
             vec2 q=vec2((fract(u)-.5)*1.34,(p.y-v)/scale+.27*(key-.5));
             if(abs(q.y)>.50)continue;
-            q.y-=q.x*.23*cos(p.x*4.+uTime*.68+z*1.35);
+            q.y-=heading*q.x*.23*cos(p.x*4.+uTime*.68+z*1.35);
             float fish=unifiedFishShadow(q,3.*uSwimDrive+key*6.,.062);
             float shine=pow(.5+.5*sin(11.*p.x-2.7*uTime+z+key),8.);
-            tint(col,a,mix(vec3(.12,.347,.51),vec3(.96,1.,1.),shine),school*fish*(.18+.25*z+.36*shine)*(.94+.23*wide*(z-.5))*(1.-.67*aisle)*(1.-.53*flee));
+            tint(col,a,mix(vec3(.12,.347,.51),vec3(.96,1.,1.),shine),school*fish*(.18+.25*z+.36*shine)*(.94+.57*wide*(z-.5))*(1.-.67*aisle)*(1.-.53*flee));
           }
         }
 
@@ -954,7 +1112,7 @@ const HUE_FISHTANK_AUDIO = {
           float upper=smoothstep(-.22,.26,p.y);
           float opening=smoothstep(18.6,20.1,t);
           float freeSea=smoothstep(284.97,292.,t);
-          float sun=gate(t,62.45,63.76,67.,69.)+gate(t,104.8,105.9,111.,114.)+gate(t,199.72,200.8,206.,209.);
+          float sun=gate(t,62.45,63.76,67.,69.)+gate(t,104.8,105.9,111.,114.)+gate(t,199.72,200.8,204.588,206.176);
           float angle=.44+.15*sin(.24*uTime)+.047*note+.043*uAccent.y;
           upper*=1.-.26*uAccent.w;
           vec2 drift=sea-uSharkCenter*vec2(.5*uAspect,.5);
@@ -976,10 +1134,27 @@ const HUE_FISHTANK_AUDIO = {
             +.32*exp(-470.*abs(beam+.12)*abs(beam+.12));
           float caul=.67+.24*cos(39.*beam+sin(uTime*.48))+.09*sin(91.*beam+uTime);
           tint(col,a,vec3(.14,.37,.54),(.13+.35*deep+.13*surge)*upper*opening*(1.-.7*quiet));
-          float caustic=.82+.18*cos(uTime*.97+17.*sea.x+6.*sea.y+sin(37.*beam));
+          float caustic=.82+.34*uAccent.z+.18*cos(uTime*.97+17.*sea.x+6.*sea.y+sin(37.*beam));
           tint(col,a,vec3(.105,.30,.465),upper*(.57*occlusion+.18*wake+.41*hush*(1.-gather)));
           tint(col,a,vec3(1.,.997,.91),upper*ribbons*caul*caustic*opening*(.83+sun+.44*note+.31*tide)*(1.-.91*predator)*(1.-.83*occlusion));
-          float snap=gate(t,229.23,229.29,229.33,229.72);
+          float snap=gate(t,220.15,220.22,220.29,220.77);
+          float shadow=gate(t,208.823,210.446,216.17,220.19)*move;
+          float pathShade=exp(-6.*pow(abs(p.x-.35*(.47-p.y)-.5*uAspect*uSharkCenter.x),2.));
+          tint(col,a,vec3(.047,.212,.342),shadow*upper*pathShade*(.09+.24*eclipse));
+          // Suspended motes enter shafts of light only below the waterline.
+          vec2 jar=(p-vec2(uFrame04.x,.143))/vec2(uBowl.x,uFrame04.y);
+          float water=gate(t,36.,51.,218.696,220.9)*(1.-smoothstep(.81,.97,dot(jar,jar)))
+             *(1.-smoothstep(.42,.56,jar.y))*move;
+          if(water>.002){
+            vec2 flow=(p+grad*.32+vec2(.013*sin(.59*uTime+8.*p.y),-.009*uTime))*vec2(10.,8.);
+            float id=dot(floor(flow),vec2(1.,51.));
+            vec2 seed=vec2(random04(id),random04(id+9.4));
+            vec2 d=fract(flow)-.17-.66*seed;
+            d.y*=1.25;
+            float speck=exp(-dot(d,d)*mix(440.,1800.,seed.y));
+            float shimmer=.5+.5*sin(9.*seed.y+uTime*.88+13.*beam);
+            tint(col,a,vec3(.99,1.,.96),water*speck*(.12+.44*ribbons+.15*note)*shimmer*(1.-.9*hush));
+          }
           tint(col,a,vec3(.92,1.,1.),gather*(.14*hush+.54*snap*move));
           if(upper>.03 && ribbons>.07 && move>.5){
             vec2 field=(p+vec2(.011*sin(uTime*.35+4.*p.y),-.014*uTime))*13.;
@@ -1010,7 +1185,7 @@ const HUE_FISHTANK_AUDIO = {
           // Reflected shoal breaks in two before the shark arrives.
           float pressure=max(.45*uShoal.z,max(uShoal.y,gate(t,119.,122.,126.,137.)));
           if(pressure>.001 && p.y>-.14){
-            for(int j=0;j<14;j++){
+            for(int j=uLoopStart04;j<14;j++){
               float k=float(j),side=mod(k,2.)*2.-1.;
               float row=floor(.5*k);
               float nearFish=.5+.5*sin(4.*k);
@@ -1022,7 +1197,7 @@ const HUE_FISHTANK_AUDIO = {
               float avoid=exp(-6.*dot(rel,rel))*uShoal.y*scatter;
               center.y+=.076*avoid*sin(5.3*k+1.3*uTime);
               center.x+=side*(.054*scatter+.10*avoid);
-              vec2 q=(sea-center)/(.064+.08*nearFish);
+              vec2 q=(sea-center)/(.048+.11*nearFish);
               if(abs(q.x)<.88 && abs(q.y)<.54){
                 q.x*=side;
                 q.y-=.22*q.x*cos(uTime+row);
@@ -1033,17 +1208,53 @@ const HUE_FISHTANK_AUDIO = {
             }
           }
           float cx=uDream.x,span=uDream.y;
-          vessel(col,a,p,t,uFrame04.x);
+          if(uModels04<.5)vessel(col,a,p,t,uFrame04.x);
           // Faint, moving patch on the far glass beneath the caudal fin.
           vec2 spill=(p-uLead.xy)/max(.06,uLead.z)+vec2(.08*uLead.w,.256);
           float fillet=spill.y+.031*sin(spill.x*12.+uTime*1.8)+.06*spill.x;
           float pathLight=exp(-5.*spill.x*spill.x-21.*abs(fillet));
-          tint(col,a,vec3(.92,1.,1.),pathLight*uLife.x*(.097+.19*uAccent.y)*gate(t,40.,55.,226.,229.));
-          float glass=gate(t,96.23,96.78,116.5,122.5)+gate(t,190.65,191.2,212.,217.)+uDream.w*(1.-smoothstep(269.5,273.,t))+gate(t,281.,281.5,285.,286.4);
+          tint(col,a,vec3(.92,1.,1.),pathLight*uLife.x*(.097+.19*uAccent.y)*gate(t,40.,55.,218.245,219.9));
+          float glass=gate(t,96.23,96.78,116.5,122.5)+gate(t,190.65,191.2,207.764,211.181)+uDream.w*(1.-smoothstep(269.5,273.,t))*(1.-uModels04)+gate(t,281.,281.5,285.,286.4);
           if(glass>.001){
-            for(int j=0;j<15;j++){
+            for(int j=uLoopStart04;j<15;j++){
               vec4 part=uPieces[j];
               if(part.w<.001)continue;
+              if(t<240. || t>=277.){
+                float life=uFlake[j];
+                if(life<.001)continue;
+                vec2 delta=(p-part.xy)/(span*part.w);
+                if(dot(delta,delta)>.029)continue;
+                float idx=float(j),seed=fract((idx+1.)*.618034);
+                float key=fract(.41421356*idx+.23);
+                float sway=(.32+.17*key)*uTime+6.283*seed;
+                float c=cos(part.z),s=sin(part.z);
+                vec2 z=vec2(dot(delta,vec2(c,s)),dot(delta,vec2(-s,c)));
+                // Continuous projected thickness. The outline is fixed in each shard's own frame.
+                float tilt=.88*sin(sway)+.24*sin(.51*sway);
+                z.y/=cos(tilt)*(.67+.45*key);
+                float x=z.x,y=z.y;
+                float a1=y-(.036+.018*seed)+x*(.29+.20*key);
+                float a2=-y-.033+x*(.11+.28*seed);
+                float a3=-.69*x+.47*y-.054-.019*key;
+                float a4=-.44*x-.78*y-.041-.024*seed;
+                float a5=.87*x-.24*y-.077-.029*key;
+                float sd=max(max(a1,a2),max(a3,max(a4,a5)));
+                float aa=clamp(1.12/(max(1.,uScreen04)*span*part.w),.002,.014);
+                float mask=1.-smoothstep(-aa,aa,sd);
+                if(mask<.001)continue;
+                float bevel=smoothstep(-.007-1.3*aa,-.002,sd);
+                float cut=smoothstep(-aa,aa,y+.18*x+.009*seed);
+                float ray=tilt+.44*part.z+.23*cut+1.7*x;
+                float gleam=exp(-39.*ray*ray);
+                vec3 tintA=mix(vec3(.18,.46,.596),vec3(.67,.86,.9),.48+.45*sin(2.4*ray));
+                vec3 ice=mix(tintA,vec3(.90,.978,1.),.23*cut+.63*gleam);
+                vec3 fire=.74+.23*cos(vec3(.35,2.45,4.54)+ray*5.+idx);
+                ice=mix(ice,mix(vec3(.97,1.,1.),fire,gleam*.78),bevel);
+                float shine=.32+.24*cut+.31*bevel+.12*gleam;
+                float clear=1.-.59*exp(-64.*dot(p-uLead.xy,p-uLead.xy));
+                tint(col,a,ice,glass*life*mask*shine*clear*(.65+.17*bevel));
+                continue;
+              }
               vec2 d=(sea-part.xy)/(span*part.w);
               if(dot(d,d)>.039)continue;
               float c=cos(part.z),s=sin(part.z);
@@ -1070,8 +1281,8 @@ const HUE_FISHTANK_AUDIO = {
               float amber=smoothstep(.11,.34,abs(sin(8.6*q.x-1.71*q.y+.27)));
               cut=mix(cut,mix(vec3(.76,.92,.985),vec3(.98,.79,.603),amber),weld*.71);
               float joinGlow=exp(-19.*abs(m-.95))*(1.-weld)*weld;
-              float clearHead=gate(t,197.,199.2,200.8,204.)*smoothstep(.0,.14,p.x-cx);
-              tint(col,a,cut+joinGlow,glass*tile*mask*(.75+.16*note)*(1.-.39*weld)*(1.-.69*clearHead));
+              float clearHead=gate(t,197.,199.2,200.8,203.529)*smoothstep(.0,.14,p.x-cx);
+              tint(col,a,cut+joinGlow,glass*tile*mask*(.53+.12*note)*(1.-.39*weld)*(1.-.69*clearHead));
             }
           }
           tint(col,a,vec3(.245,.438,.591),throatMask*.273);
@@ -1085,8 +1296,8 @@ const HUE_FISHTANK_AUDIO = {
             q.x*=(face<0.?-1.:1.)/(.14+.86*abs(face));
             q.y+=uLife.w*.32*q.x*q.x;
             float phase=uSwimDrive*2.7;
-            float effort=move*(.49*gate(t,216.,217.,225.,226.)+.72*gate(t,227.8,228.52,229.3,230.5)+.39*gate(t,231.,232.,234.,236.));
-            float recoil=gate(t,62.47,62.68,62.85,63.64)+gate(t,229.27,229.52,229.71,230.6);
+            float effort=move*(.49*gate(t,210.23,211.181,217.794,218.245)+.72*gate(t,219.057,219.42,220.2,221.4)+.39*gate(t,221.9,222.9,224.9,226.9));
+            float recoil=gate(t,62.47,62.68,62.85,63.64)+gate(t,220.17,220.42,220.61,221.5);
             q.y-=(.036*effort*sin(phase+3.1*q.x)+.067*recoil*move)*pow(1.-smoothstep(-.69,.04,q.x),2.);
             phase+=.24*sin(phase*.5)*effort;
             q.y*=1.-(.018+.028*uAccent.y)*sin(4.8*uTime)*smoothstep(.06,.26,q.x);
@@ -1140,43 +1351,28 @@ const HUE_FISHTANK_AUDIO = {
               tint(col,a,scales-.55*eye,f*uLife.x*(.43+.19*rim+.12*pearlLight+.21*fire+.18*eye));
             }
           }
-          if(t>229.27 && t<237.8)flyThrough(col,a,p,t);
+          if(t>220.17 && t<229.681)flyThrough(col,a,p,t);
           // The first breath and the last one share a thin interference rim.
-          float breath=gate(t,54.71,54.94,57.48,57.68)+gate(t,306.52,306.92,310.94,311.3);
-          float last=step(300.,t);
-          float age=clamp((t-mix(54.72,306.53,last))/mix(2.94,4.57,last),0.,1.);
-          vec2 from=vec2(cx+.30*span,.16+.084*span);
-          if(t>54.96 && t<58.24){
-            for(int j=0;j<3;j++){
-              float k=float(j),b=t-55.05-.33*k;
-              vec2 rising=from+vec2(.016*k+.012*sin(b*5.+k),.106*b-.026*k);
-              pearl(col,a,p-rising,.006+.002*k,gate(b,0.,.12,1.55,2.17)*.85);
-            }
-          }
-          vec2 bubble=mix(from,vec2(cx+.074*min(uAspect,.94)-.13*span,.19),last)+vec2(.014*sin(9.*age),mix(.25,.245,last)*age);
+          float breath=gate(t,306.52,306.92,310.94,311.3);
+          float age=clamp((t-306.53)/4.57,0.,1.);
+          vec2 bubble=vec2(cx+.074*min(uAspect,.94)-.052*span,.19)+vec2(.014*sin(9.*age),.245*age);
           if(breath>.001)pearl(col,a,(p-bubble)*vec2(1.,1.+.12*sin(12.*age)),(.016+.022*age)*breath,breath);
           if(t>89.08 && t<90.62){
             float ageTap=t-89.08;
-            vec2 tap=vec2(uFrame04.x+.384*uLead.z,.143+.587*uFrame04.y);
+            vec2 tap=vec2(uFrame04.x+.384*uLead.z,.143+waterY04(.384*uLead.z/uBowl.x)*uFrame04.y);
             float radius=length((p-tap)*vec2(1.,5.))-.112*ageTap;
             float breathRing=gate(ageTap,0.,.14,.32,1.53)*move;
             tint(col,a,vec3(.23,.52,.65),.26*breathRing*exp(-177.*abs(radius+.008)));
             tint(col,a,vec3(1.),.81*breathRing*exp(-219.*abs(radius)));
           }
-          float b=t<24.?10.67:t<75.?62.47:t<87.?81.50+floor(max(0.,t-81.5)/.54)*.54:t<200.?162.98:t<300.?276.77:311.1;
+          float b=t<24.?10.67:t<145.?62.47:t<200.?162.98:t<300.?276.77:311.1;
           float dt=t-b;
-          if(t>80.75 && t<81.50){b=81.50;dt=t-b;}
-          if(t>81.50 && t<86.86){
-            float next=dt-.54;
-            vec2 tap=vec2(cx+.08*sin((b+.54)*5.),.143+.587*uFrame04.y);
-            pearl(col,a,(p-tap-vec2(0.,-.49*next))*vec2(1.,.68),.013,gate(next,-.49,-.36,-.026,0.));
-          }
           vec2 origin=b<24.?vec2(cx,.165):b<70.?vec2(uFrame04.x+uBowl.x,.167):b>300.?vec2(bubble.x,.435):vec2(cx+.08*sin(b*5.),mix(.308,.143+.587*uFrame04.y,uFrame04.z*gate(b,80.,81.,87.,88.)));
-          if(b<24. || (b>80. && b<87.)){
+          if(b<24.){
             float drop=gate(dt,-.75,-.57,-.025,.02);
             if(drop>.001)pearl(col,a,(p-origin-vec2(0.,-.49*dt))*vec2(1.,.68),.016,drop);
           }
-          float echo=gate(dt,0.,.084,.135,b<100.&&b>70.?.54:1.81)*move;
+          float echo=gate(dt,0.,.084,.135,1.81)*move;
           if(echo>.001){
             vec2 r=p-origin;
             float split=sin(25.*r.x+11.*r.y+uTime*.66)+.44*cos(53.*r.x-1.5*uTime);
@@ -1262,7 +1458,7 @@ const HUE_FISHTANK_AUDIO = {
 
           // 配合歌曲鼓點與高頻瞬態的水面震動（低頻上下彈震 + 高頻細碎水紋顫動）
           float vibFreq = 26.0 + 10.0 * uPulse;
-          float vibAmp = (0.018 + 0.055 * uPulse + 0.045 * uWaveEnergy + 0.030 * uRipple);
+          float vibAmp = (0.018 + 0.055 * uPulse + 0.0225 * uWaveEnergy + 0.015 * uRipple);
           float vWave1 = sin(rp.x * vibFreq + uTime * 3.2 + uPulse * 3.8);
           float vWave2 = sin(rp.x * (vibFreq * 1.65) - uTime * 4.5 + uRipple * 5.2);
           float rippleShift = (vWave1 * 0.62 + vWave2 * 0.38) * vibAmp;
@@ -1428,57 +1624,43 @@ const HUE_FISHTANK_AUDIO = {
     u.uSharkStyle.value.set(0, 0, 0, time);
     if (!pass) return;
 
-    const pursuit=pass.accent===216.22;
-    const age = time - pass.accent;
-    const hit = smooth((age + .35) / .5) * (1 - smooth((age - .5) / 5.5));
-    let approach = state.reduced || pass.shadow ? 0
-      : smooth((age + 4.1) / 4.1) * (1 - smooth((age - 4.5) / 5.6));
-    if(pursuit && !state.reduced)approach=Math.max(approach,
-      .81*phrase(time,221,225.2,227,231)+.63*phrase(time,231,235,236,239.8));
-    const fade = smooth((time - pass.start) / 3) * (1 - smooth((time - pass.end + 4) / 4));
-    const progress = state.reduced ? .34 : (time - pass.start) / (pass.end - pass.start);
-    // Glide through the last turn before pulling back into the deeper water.
-    const pivot = progress - .43 / .77;
-    const glide = pass.power === 1 && !state.reduced
-      ? progress - .39 * pivot * (1 - smooth(Math.abs(pivot) / .15)) : progress;
-    const turn = Math.PI * 2 * (.07 + glide * .77 +
-      (pursuit && !state.reduced ? .42*ramp(time,226,236) : 0));
-    const heading = -Math.sin(turn);
-    const pitch = (.082 * Math.cos(turn) - .111 * heading * approach) * Math.min(1,aspect);
-    const x = (mobile ? .04 : .39) + Math.cos(turn) * (mobile ? .42 : .14) * (1 - approach * (mobile ? .60 : .40))
-      - (mobile ? 0 : .18 * approach);
-    const y = (mobile ? .54 : .50) + .09 * Math.sin(turn) + (pass.shadow ? .07 : 0) - .07 * approach;
-    const profileWidth = lerp(.55, 1, smooth(Math.abs(heading)));
-    const scale = pass.width * (mobile ? 1 : .91) * (pass.shadow ? 1 : .66 + approach * .34);
-    const featherReserve = lerp(.23, .145, approach);
-    const radius = Math.min(scale * profileWidth, (.97 - Math.abs(x)) / (1.12 + featherReserve));
-    const height = Math.min(.68, radius * aspect, (.945 - y) / .77);
-    // Match the small fish in screen space even as the shark takes up most of the viewport.
-    const blur = lerp(.042, .025, approach) / Math.max(radius * aspect, height);
-    const alpha = fade * (pass.shadow ? .33 : .39 + .34 * approach);
-
-    u.uSharkCenter.value.set(x, y);
-    u.uSharkSize.value.set(radius, height);
-    u.uSharkMotion.value.set(heading, pitch, time * 4.3, state.reduced ? 0 : .075 + .026 * state.pulse + .025 * hit);
-    u.uSharkStyle.value.set(alpha, blur, approach, time);
-    const lightTime = (age + .65) / 4.8;
-    u.uSharkLightPhase.value = state.reduced ? 0 : lightTime - Math.floor(lightTime);
-    if (!state.reduced && pass.jaw) {
-      u.uSharkJaw.value = pass.jaw * (.19*smooth((age+1.48)/1.19)+.81*smooth((age+.26)/.49))
-        * (1-smooth((age-3.15)/2.35));
-    }
-    if(pursuit && !state.reduced)u.uSharkJaw.value+=.7*phrase(time,233,234.95,235.6,236.85);
-    const tail = -heading * .81 * radius;
-    u.uWakeNdc.value.set(x + tail * Math.cos(pitch), y + tail * Math.sin(pitch));
-    u.uWakeDirection.value.set(-heading * aspect * .5, -.23 * Math.cos(turn)).normalize();
-    u.uWake.value = state.reduced ? 0 : fade * (hit * (.38 + state.pulse * .38) + state.waveEnergy * .12) * pass.power;
-    u.uWakeSurge.value = !state.reduced && pass.power === 1 ? hit : 0;
-    u.uWakeRadius.value = .07 + clamp(age / 6.3) * 1.22;
+    const [noseX,noseY,heading]=hunt04(time,aspect,u.uFrame04.value,pass);
+    const soft=state.reduced? .22:1;
+    const win=(a,b,c,d)=>phrase(time,a,b,c,d);
+    let rush=win(161.3,162.98,163.04,164.9)+win(244.93,245.59,245.72,247.4);
+    for(const at of impacts04)rush+=win(at-.76,at,at+.07,at+.82);
+    rush+=.74*win(223.02,224.52,224.84,226.1);
+    const chase=win(202,208.823,220.9,227.9)+win(227.9,236.806,248,253);
+    const approach=pass.shadow? .04+.37*win(115,122.32,124,135):clamp(.15+.51*chase+.49*rush+.43*win(158,162,164,171));
+    const R=u.uFrame04.value.y;
+    const size=R*(pass.shadow?1.57+1.23*approach:2.12+.65*approach+.31*rush*soft);
+    const pitch=.032*Math.sin(.84*time)*soft-.094*rush+.39*win(213.628,215.416,216.16,217.163)+.052*win(218.245,218.696,219.9,220.9);
+    const x=2*(noseX-.443*size*heading)/aspect;
+    const y=2*(noseY-.443*size*pitch);
+    const alpha=pass.shadow? .25+.36*approach:.54+.40*approach;
+    u.uSharkCenter.value.set(x,y);
+    u.uSharkSize.value.set(size/aspect,.51*size);
+    u.uSharkMotion.value.set(heading,pitch,time*4.3,.071+.036*soft*rush);
+    u.uSharkStyle.value.set(alpha,.029/size,approach,time);
+    u.uSharkLightPhase.value=.5+.5*Math.sin(time*1.5);
+    const bite=win(161.76,162.94,163.94,164.53)+win(244.42,245.52,246.45,247.6);
+    let gape=bite*.93+.91*win(222.96,224.39,224.72,225.47);
+    for(const at of impacts04)gape+=win(at-.88,at-.18,at+.76,at+1.13);
+    u.uSharkJaw.value=pass.shadow?0:clamp(gape)*soft;
+    u.uWakeNdc.value.set(x-heading*size/aspect,y);
+    u.uWakeDirection.value.set(-heading,.08).normalize();
+    u.uWake.value=soft*(.08+.25*rush)*pass.power;
+    u.uWakeSurge.value=soft*rush;
+    u.uWakeRadius.value=.13+.4*rush;
   }
 
   const vertex04=`precision highp float;
 
 in float part;flat out float region;
+#ifdef LEAD04
+in vec4 facet;
+uniform float scoreTime;
+#endif
 in vec3 pos;in vec3 normal;in vec2 UV;
 uniform float time,aspect,size,yaw,pitch,kind,bank,jaw;uniform vec2 origin;
 out vec3 N,V,P;out vec2 uv;
@@ -1505,7 +1687,12 @@ vec3 swim(vec3 p){
   p.xy=anchor+rot(lower*(.34-.423*gape)+upper*(.065*gape-.026))*(p.xy-anchor);
   float fin=smoothstep(.249,.49,z)*(1.-smoothstep(.29,.54,abs(x-.18)));
   p.y+=fin*(.025*sin(.93*t+side)+.029*side*sin(.43*t));
-  p.z+=delay*(.279+.062*gape)*sin(wave)+.054*tail*sin(.61*t+1.46*x);
+  // Turn from the head. Let the caudal fin follow the bank.
+  float hinge=smoothstep(.48,.97,tail);
+  float trailing=wave-.65*hinge;
+  p.z+=delay*(.265+.056*gape)*sin(trailing)+.054*tail*sin(.61*t+1.46*x);
+  p.xz=rot(.26*motion.x*delay)*p.xz;
+  p.y+=.024*hinge*sin(trailing-.8);
   p.x+=delay*.027*cos(wave*2.);
  }else{
   float fin=smoothstep(.202,.348,z)*(1.-smoothstep(.28,.45,abs(x-.23)));
@@ -1564,9 +1751,41 @@ void main(){
  vec3 b=normalize(cross(n,abs(n.y)<.88?vec3(0,1,0):vec3(1,0,0))),c=cross(n,b);
  vec3 center=swim(q);
  N=turn(normalize(cross(swim(q+.002*b)-center,swim(q+.002*c)-center)));
+#ifdef LEAD04
+ if(scoreTime>250. && scoreTime<273.){
+   float id=mod(facet.w,18.);
+   float seed=fract(.618034*(id+1.));
+   // Tidal return. Edge cells form a loose silhouette before the centre closes.
+   float outer=smoothstep(.12,.32,abs(facet.y)+.26*abs(facet.x));
+   float drift=smoothstep(250.+seed*2.,257.6+.95*seed,scoreTime);
+   float recall=smoothstep(259.93+.57*seed,264.11+1.2*seed,scoreTime);
+   float start=264.11+3.25*(1.-outer)+1.23*seed;
+   float weld=smoothstep(start,min(272.67,start+3.97),scoreTime);
+   float loose=drift*(1.-weld);
+   float phi=seed*6.283185+(time-250.)*(.12+.09*seed)+1.27*recall;
+   float k=loose*(.58+.36*seed)*(1.-.77*recall);
+   vec3 pivot=swim(facet.xyz);
+   mat2 spin=rot(k*(seed-.5)*3.4);
+   mat2 roll=rot(k*sin(phi)*1.45);
+   vec3 d=center-pivot;
+   if(facet.w>=18.)d-=.047*loose*n;
+   d.xy=spin*d.xy;d.yz=roll*d.yz;
+   vec3 nn=N;nn.xy=spin*nn.xy;nn.yz=roll*nn.yz;N=nn;
+   vec3 tide=vec3(.52*facet.x+.37*cos(phi),.92*facet.y+.34*sin(phi)-.11*seed,.67*sin(phi+2.));
+   vec3 spacing=vec3(.22*facet.x,.34*facet.y,.16*facet.z);
+   center=pivot+d+k*mix(tide,spacing,recall)+loose*recall*spacing*.49;
+ }
+#endif
  vec3 p=turn(center)*size;
  V=vec3(0,0,3.5)-p; P=q;uv=UV;region=part;
- gl_Position=vec4(p.x/aspect,p.y,-p.z*.26,1.-p.z/3.5);gl_Position.xy+=origin*gl_Position.w;
+ gl_Position=vec4(p.x/aspect,p.y,-p.z*.26,1.-p.z/3.5);vec2 screenOrigin=origin;
+#ifndef LEAD04
+ if(intent.z>.001){
+  vec3 tip=turn(swim(vec3(.94952,.05454,.0018)))*size;
+  screenOrigin=mix(origin,intent.xy-tip.xy/vec2(aspect,1.)/(1.-tip.z/3.5),intent.z);
+ }
+#endif
+ gl_Position.xy+=screenOrigin*gl_Position.w;
 }`;
   const fragment04=`precision highp float;
 
@@ -1621,7 +1840,7 @@ void main(){
  vec3 pearl=vec3(.83,.949,1.);
  if(kind<.5){
   float top=smoothstep(-.12,.36,P.y);
-  float warm=(.052+.236*top+.24*curve)*amber*(1.-.65*fin);
+  float warm=(.071+.29*top+.27*curve)*amber*(1.-.65*fin);
   body=glass*mix(vec3(1.),vec3(1.27,.86,.59),warm);
   body+=vec3(.33,.133,.023)*warm;
   body+=pearl*(.019+.052*soft+.044*env.y)*stripe;
@@ -1637,7 +1856,15 @@ void main(){
   body+=.092*prism*spectral;
   body-=env.x*vec3(.154,.103,.061)*fin*(.42+.58*abs(n.y));
   body+=env.y*pearl*fin*(.043+.058*abs(n.y));
-  body+=.046*top*rim*vec3(1.,.84,.63);
+  // Colour lives in the thick part of the glass, leaving clear fins.
+  float small=1.-smoothstep(.13,.34,size);
+  float honey=small*amber*(1.-fin)*(.52+.48*top);
+  body*=1.-honey*vec3(.0,.128,.28);
+  body+=honey*(vec3(.164,.061,.012)+env.y*vec3(.42,.14,-.068));
+  body+=cue.z*(1.-fin)*stripe*vec3(.23,.207,.15);
+  body+=top*rim*vec3(1.,.84,.63)*(.046+.086*small);
+  body+=small*focus*pearl*(.079+.12*cue.x);
+  body-=small*vec3(.115,.068,.025)*rim*(1.-top);
   if(region>2.5){body=glass*.57;sheen*=.33;}
  }else{
   float value=dot(pigment,vec3(.33,.47,.2));
@@ -1649,7 +1876,7 @@ void main(){
   body+=pearl*(.063*max(n.y,0.)+.038*focus+.026*(1.-smoothstep(-.42,.04,P.y)));
   body*=1.-.17*tooth;
   sheen*=.48-.21*tooth;
-  body=mix(body,behind,depth*.24);
+  body=mix(body,behind,depth*(.26+.13*depth));
  }
  float dim=env.y;
  float aqua=pow(max(0.,dot(r,normalize(vec3(-.85,.43,.28)))),6.);
@@ -1685,9 +1912,15 @@ void main(){
  float catchLight=exp(-88.*sweep*sweep)*(.28+.72*abs(r.y));
  float jewel=pow(sat(.5+.5*cos(14.*r.x+7.*n.y+time)),7.)*catchLight;
  float edgeWeight=sat(fin+.52*rim+.57*abs(n.y));
- float rescue=cue.w*exp(-92.*pow(abs(P.x+.33*P.y-mix(-1.,1.,fract((time-273.5)/3.5))),2.));
+ float rescue=cue.w*exp(-52.*pow(abs(P.x+.28*P.y-mix(1.,-1.,smoothstep(272.7,275.9,time))),2.));
  vec3 flash=.61+.38*cos(vec3(.12,2.21,4.31)+5.*r.y+2.*time);
- body+=edgeWeight*(pearl*catchLight*(.105+.16*cue.y)+flash*jewel*(.19+.48*cue.x))+.37*rescue*flash;
+ body+=pearl*rescue*(.16+.29*edgeWeight);
+ if(kind<.5 && time>259.93 && time<273.){
+   float wave=1.1-2.24*smoothstep(263.8,272.67,time);
+   float seam=exp(-42.*(P.x-wave)*(P.x-wave))*(.04+.12*edgeWeight);
+   body+=pearl*seam*(.55+.45*cue.y);
+ }
+ body+=edgeWeight*(pearl*catchLight*(.105+.31*cue.y)+flash*jewel*(.19+.48*cue.x))+.37*rescue*flash;
  body+=cue.z*(.016+.063*rim)*pearl;
  body-=cue.z*vec3(.16,.10,.061)*(fin*.56+rim*.6);
  color=vec4(body,fade);
@@ -1696,11 +1929,73 @@ void main(){
 `;
   // 04 only. Draw into the same viewport as the tank and composite at wall depth.
   // The album keeps its usual depth test, even while the camera tracks the exit.
+  function loadSchool(THREE,owner){
+      if(!owner.loading){
+        owner.loading=makeCrystalSchool(THREE,owner).then(school=>{owner.school=school;})
+          .catch(err=>console.warn('04 fallback',err));
+      }
+  }
   async function makeCrystalSchool(T,rig){
     const water=new T.Scene(), actors=new T.Scene(), camera=new T.Camera();
     const plate=new T.Mesh(rig.wallMesh.geometry,rig.wallMat);
     plate.matrixAutoUpdate=false;plate.frustumCulled=false;water.add(plate);
     const uniforms=rig.wallMat.uniforms;
+    // Split the indexed shell into irregular cells. Duplicate only vertices on seams.
+    function facets04(geo){
+      const pos=geo.getAttribute('pos'),idx=geo.index.array;
+      const seeds=[];
+      for(let j=0;j<6;j++)for(let k=0;k<3;k++){
+        const i=j*3+k;
+        seeds.push([(j-2.5)*.34+.076*Math.cos(7*i),(k-1)*.255+.057*Math.sin(4*i),.074*Math.sin(8*i)]);
+      }
+      const remap=new Map(),old=[],cells=[],order=[];
+      for(let f=0;f<idx.length;f+=3){
+        let x=0,y=0,z=0;
+        for(let j=0;j<3;j++){const v=idx[f+j];x+=pos.array[v*3+2]/98301;y+=pos.array[v*3+1]/98301;z-=pos.array[v*3]/98301;}
+        let best=Infinity,key=0;
+        for(let j=0;j<seeds.length;j++){
+          const a=seeds[j],d=(x-a[0])**2+(y-a[1])**2+(z-a[2])**2;
+          if(d<best){best=d;key=j;}
+        }
+        for(let j=0;j<3;j++){
+          const v=idx[f+j],code=18*v+key;
+          if(!remap.has(code)){
+            remap.set(code,old.length);old.push(v);
+            cells.push(...seeds[key],key);
+          }
+          order.push(remap.get(code));
+        }
+      }
+      // Extrude paired cell boundaries into thin translucent cut faces.
+      const edges=new Map(),inner=new Map();
+      function inset(v){
+        if(inner.has(v))return inner.get(v);
+        const index=old.length;
+        old.push(old[v]);cells.push(cells[4*v],cells[4*v+1],cells[4*v+2],cells[4*v+3]+18);
+        inner.set(v,index);return index;
+      }
+      function side(i,j){order.push(j,i,inset(i),j,inset(i),inset(j));}
+      for(let f=0;f<idx.length;f+=3)for(let k=0;k<3;k++){
+        const i=f+k,j=f+(k+1)%3;
+        const a=idx[i],b=idx[j],code=Math.min(a,b)*65536+Math.max(a,b);
+        const h=edges.get(code);
+        if(h===undefined){edges.set(code,i);continue;}
+        const g=h-h%3+(h+1)%3;
+        if(cells[4*order[i]+3]!==cells[4*order[h]+3]){
+          side(order[i],order[j]);side(order[h],order[g]);
+        }
+        edges.delete(code);
+      }
+      const g=new T.BufferGeometry();
+      for(const name of ['pos','normal','UV','part']){
+        const a=geo.attributes[name],n=a.itemSize,out=new a.array.constructor(n*old.length);
+        for(let i=0;i<old.length;i++)for(let k=0;k<n;k++)out[i*n+k]=a.array[old[i]*n+k];
+        g.setAttribute(name,new T.BufferAttribute(out,n,a.normalized));
+      }
+      g.setIndex(order);g.setAttribute('position',g.attributes.pos);
+      g.setAttribute('facet',new T.BufferAttribute(new Float32Array(cells),4));
+      return g;
+    }
     async function model(name,kind){
       const path='assets/tank04/'+name;
       const image=new Image();image.src=path+'.webp';
@@ -1731,21 +2026,103 @@ void main(){
           intent:{value:new T.Vector4()}
         }});
       for(const key of ['time','aspect','size','yaw','pitch','bank','fade','depth','travel','jaw'])mat.uniforms[key]={value:0};
-      const mesh=new T.Mesh(geo,mat);mesh.frustumCulled=false;actors.add(mesh);
+      if(!kind){
+        mat.defines={LEAD04:1};mat.uniforms.scoreTime={value:0};
+      }
+      const mesh=new T.Mesh(kind?geo:facets04(geo),mat);mesh.frustumCulled=false;actors.add(mesh);
       return mesh;
     }
     const [lead,hunter]=await Promise.all([model('reef',0),model('white',1)]);
     const bg=new T.WebGLRenderTarget(1,1,{depthBuffer:false}),back=new T.WebGLRenderTarget(1,1),front=new T.WebGLRenderTarget(1,1);
+    const far04=new T.WebGLRenderTarget(1,1);
     const display=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:Object.assign({},uniforms,
-      {ocean:{value:bg.texture},animals:{value:front.texture},fishPose:{value:new T.Vector4()}}),vertexShader:rig.wallMat.vertexShader,
-      fragmentShader:`varying vec4 vClip;uniform sampler2D ocean,animals;uniform float uOpacity;
-      uniform vec4 fishPose,uScore,uFrame04,uBowl,uAccent,uSong;
+      {uPlanePass:{value:0},farFish:{value:far04.texture},farAlpha:{value:0},mouth:{value:new T.Vector2()},ocean:{value:bg.texture},animals:{value:front.texture},fishPose:{value:new T.Vector4()}}),vertexShader:rig.wallMat.vertexShader,
+      fragmentShader:`varying vec4 vClip;uniform sampler2D ocean,animals;uniform float uOpacity,uPlanePass;
+      uniform vec4 fishPose,uScore,uFrame04,uBowl,uAccent,uSong;uniform sampler2D farFish;uniform float farAlpha,uTime;uniform vec2 mouth;
       uniform float uAspect;
+${optics04}
       void main(){
         vec2 uv=vClip.xy/vClip.w*.5+.5;
         vec4 w=texture2D(ocean,uv),f=texture2D(animals,uv);
         vec2 scale=vec2(uAspect,1.),p=(uv-.5)*scale;
         float t=uScore.x;
+        // Water target uses premultiplied RGB. Composite glass in straight colour.
+        w.rgb/=max(.0001,w.a);
+        if(farAlpha>.001){
+          vec2 z=(p-vec2(uFrame04.x,.143))/vec2(uBowl.x,uFrame04.y);
+          float lens=(1.-smoothstep(.91,1.,length(z)))*(1.-smoothstep(.56,.61,z.y))*(1.-smoothstep(220.17,227.27,t));
+          vec2 pick=uv-z*(.012+.023*dot(z,z))*lens/scale;
+          if(t>=210.39 && t<222.9){
+            vec2 delta=p-vec2(uFrame04.x+.62*uBowl.x,.231);
+            float az=atan(delta.y,delta.x+.00001);
+            float face=floor(az*1.43239449+.5);
+            pick+=vec2(cos(face*2.7),sin(face*2.7))*.012*lens*uBowl.y
+              *(1.-smoothstep(.03,.086+.22*uBowl.y,length(delta)))/scale;
+          }
+          float mist=gate(t,112.,114.,118.,123.)+.59*gate(t,124.,133.,137.,139.);
+          vec2 blur=vec2(.0027+.0034*lens+.009*mist)/scale;
+          vec4 h=texture2D(farFish,pick)*.44;
+          h+=.14*(texture2D(farFish,pick+blur)+texture2D(farFish,pick-blur)
+                  +texture2D(farFish,pick+vec2(blur.x,-blur.y))+texture2D(farFish,pick+vec2(-blur.x,blur.y)));
+          if(mist>.01){
+            vec2 ax=vec2(blur.x,0.),ay=vec2(0.,blur.y);
+            vec4 haze=texture2D(farFish,pick+ax)+texture2D(farFish,pick-ax)
+                     +texture2D(farFish,pick+ay)+texture2D(farFish,pick-ay);
+            h=mix(h,haze*.25,.46*mist);
+          }
+          tint(w.rgb,w.a,mix(h.rgb,vec3(.66,.84,.93),.16*lens),h.a*(1.-.26*lens));
+        }
+        vessel(w.rgb,w.a,p,t,uFrame04.x);
+          if(t>81.10 && t<87.61){
+            for(int k=0;k<10;k++){
+              float at=k==0?81.50:k==1?81.81:k==2?82.48:k==3?83.14:k==4?83.54:
+                       k==5?84.06:k==6?84.89:k==7?85.56:k==8?86.10:86.77;
+              float dt=t-at;
+              if(dt<-.38 || dt>.82)continue;
+              float lane=.39*sin(float(k)*2.38+.75);
+              vec2 off=p-vec2(uFrame04.x+lane*uBowl.x,.143+waterY04(lane)*uFrame04.y);
+              if(dt<0.){
+                float h=-dt;
+                pearl(w.rgb,w.a,(off-vec2(0.,.005+.62*h-.58*h*h))*vec2(1.,.69),.0085,smoothstep(-.38,-.26,dt));
+              }else{
+                float r=length(off*vec2(1.,4.6));
+                float e=r-.147*dt;
+                float k0=(1.-smoothstep(.05,.82,dt))*uSong.x;
+                tint(w.rgb,w.a,vec3(.23,.51,.61),.71*k0*exp(-159.*abs(e+.006)));
+                tint(w.rgb,w.a,vec3(1.),k0*(exp(-244.*abs(e))+.35*exp(-262.*abs(e+.027))));
+              }
+            }
+          }
+        if(t>36.26 && t<38.4){
+          float age=t-36.26;
+          vec2 d=p-vec2(uFrame04.x+.22*uBowl.x,.143+waterY04(.22)*uFrame04.y);
+          float r=length(d*vec2(1.,5.6))-.105*age;
+          float ring=exp(-225.*abs(r))+.48*exp(-214.*abs(r+.039));
+          tint(w.rgb,w.a,vec3(1.),ring*gate(age,0.,.09,.53,1.95));
+          for(int i=0;i<4;i++){
+            float k=float(i);
+            pearl(w.rgb,w.a,d-vec2(.015*sin(4.*k+age*7.),.028*age-.016*k),.004+.001*k,gate(age,.04,.28,.56,1.15)*step(d.y,0.));
+          }
+        }
+        if(t>54.111 && t<58.6){
+          float age=t-54.111;
+          float up=.047*age+.012*age*age;
+          vec2 c=mouth+vec2(.009+.011*sin(age*1.95),up);
+          float lane=(c.x-uFrame04.x)/uBowl.x;
+          float surface=.143+waterY04(lane)*uFrame04.y;
+          float r=(.014+.0036*age)*(.52+.48*smoothstep(0.,.064,age));
+          float hit=smoothstep(-.014,.008,c.y+r-surface);
+          if(uPlanePass>.5){
+            vec4 bead=vec4(0.);
+            pearl(bead.rgb,bead.a,(p-c)*vec2(1.,1.+.065*sin(age*12.)),r,1.-hit);
+            gl_FragColor=vec4(bead.rgb,bead.a*uOpacity);return;
+          }
+          if(uPlanePass>-.5)pearl(w.rgb,w.a,(p-c)*vec2(1.,1.+.065*sin(age*12.)),r,1.-hit);
+          float d=c.y+r-surface;
+          float ring=length((p-vec2(c.x,surface))*vec2(1.,5.))-.84*d;
+          tint(w.rgb,w.a,vec3(1.),hit*(1.-smoothstep(.0,.085,d))*exp(-230.*abs(ring)));
+        }
+        w.rgb*=w.a;
         if(fishPose.w>.001){
           // Sample the actual moving mesh in the curved inner wall.
           float lat=(p.y-.143)/uFrame04.y;
@@ -1762,38 +2139,45 @@ void main(){
           }
         }
         // A narrow pressure wave crosses the lens after the nose goes through.
-        if(t>229.27 && t<236.37){
-          float age=t-229.27;
-          vec2 focus=vec2(mix(uFrame04.x+.62*uBowl.x,.055*min(uAspect,.94),smoothstep(229.27,235.9,t)),.231);
+        if(t>220.17 && t<227.27){
+          float elapsed=t-220.17;
+          float age=elapsed-.36*gate(elapsed,.13,.75,.81,2.6)*uSong.x;
+          vec2 focus=vec2(mix(uFrame04.x+.62*uBowl.x,.055*min(uAspect,.94),smoothstep(220.17,226.8,t)),.231);
           vec2 d=p-focus;
           float radius=length(d);
           float arc=atan(d.y,d.x+.00001);
-          float crest=radius-(.014+.43*age)+.007*sin(6.*arc+age);
+          float crest=radius-(.014+.35*age+.107*(1.-exp(-6.*age)))+.007*sin(6.*arc+age);
+          float curl=exp(-31.*abs(crest+.072))*(.5+.5*sin(7.*arc+3.*age));
           float surge=exp(-49.*abs(crest))*smoothstep(0.,.12,age)*(1.-smoothstep(.67,1.63,age))*uSong.x;
-          vec2 warp=.018*surge*d/(.015+radius)/scale;
+          vec2 warp=(.026*surge*d+.009*curl*vec2(-d.y,d.x)*surge)/(.015+radius)/scale;
           vec4 bent=texture2D(ocean,uv+warp);
           bent.r=texture2D(ocean,uv+warp*1.27).r;
           w=mix(w,bent,surge);
-          w.rgb+=vec3(.15,.21,.23)*surge;
-          float spray=smoothstep(.02,.34,age)*(1.-smoothstep(4.28,6.4,age))*uSong.x;
+          w.rgb+=vec3(.15,.21,.23)*surge*(.62+.31*cos(5.*arc+age)+.22*sin(9.*arc-2.*age)+.29*uAccent.z);
+          float spray=smoothstep(.02,.16,age)*(1.-smoothstep(4.28,6.4,age))*uSong.x;
           // Near shards drift past the lens, with only their bevels catching light.
           for(int j=0;j<5;j++){
-            float id=float(j),b=age-id*.72;
+            float id=float(j),b=age-id*.54;
             if(b<0. || b>2.47)continue;
             float side=mod(id,2.)*2.-1.;
             float a=.52*id+b*(1.1+.09*id);
             float size=.008+.015*b*b;
-            vec2 z=(d-vec2(side*(.04+.13*b*b)*min(1.,uAspect),(.074*sin(id*4.)+.092*b-.052*b*b)))/size;
+            vec2 z=(d-vec2(side*(.026+.077*b+.108*b*b)*min(1.,uAspect),(.074*sin(id*4.)+.092*b-.052*b*b)))/size;
             if(dot(z,z)>3.)continue;
             z=mat2(cos(a),sin(a),-sin(a),cos(a))*z;
             z.x/=max(.12,abs(cos(a*1.45)));
             float sd=max(max(.85*z.x-.36*z.y,-z.x-.23*z.y),max(z.y*.49,-z.y*.69+.28*z.x))-.48;
             float life=spray*smoothstep(.04,.39,b)*(1.-smoothstep(1.21,2.4,b));
-            float k=life*(.32+.63*pow(.5+.5*sin(a*4.),6.))*exp(-20.*abs(sd));
+            float k=life*(.28+.49*pow(.5+.5*sin(a*4.),6.))*exp(-20.*abs(sd));
             vec3 edgeCol=.79+.2*cos(vec3(0.,2.1,4.2)+a*5.+z.y);
             f.rgb=mix(f.rgb,edgeCol,k);w.rgb=mix(w.rgb,edgeCol,k);w.a=mix(w.a,1.,k);
           }
         }
+        if(uPlanePass>.5){
+          gl_FragColor=vec4(f.rgb,f.a*uOpacity);
+          return;
+        }
+        if(uPlanePass<-.5 && t>=220.17)f=vec4(0.);
         float a=f.a+w.a*(1.-f.a);
         gl_FragColor=vec4((f.rgb*f.a+w.rgb*(1.-f.a))/max(a,.0001),a*uOpacity);
       }`});
@@ -1802,56 +2186,88 @@ void main(){
       const u=uniforms,t=u.uScore.value.x,L=u.uLead.value,S=u.uSharkStyle.value;
       const soft=u.uSong.value.x,aspect=u.uAspect.value;
       const win=(a,b,c,d)=>phrase(t,a,b,c,d);
-      const flight=win(227.86,228.92,229.38,230.45)+win(231.1,232.39,234,236.4);
-      const recoil=win(62.45,62.63,62.79,63.68)+win(229.21,229.43,229.68,230.37);
-      const gather=win(224.45,226.25,227.88,228.76);
-      const free=win(235.28,238.6,241,243)+win(265,273,275.5,277)+ramp(t,287.5,296);
-      const near=win(231.6,233.25,233.62,236.47);
-      const alarm=u.uLife.value.w+soft*(gather+.72*recoil);
+      const flight=win(219.084,219.82,220.28,221.35)+win(222.0,223.29,224.9,227.3);
+      const recoil=win(62.45,62.63,62.79,63.68)+win(220.11,220.33,220.58,221.27);
+      const gather=win(217.546,218.358,219.093,219.66);
+      const free=win(226.18,231.462,236.806,241.258)+win(265,273,275.5,277)+ramp(t,287.5,296);
+      const near=win(222.5,224.15,224.52,227.37);
+      const alarm=u.uLife.value.w+soft*(gather+.72*recoil+.42*win(202,205.647,208.823,211.181));
       const pulse=u.uAccent.value.z,glint=u.uAccent.value.x;
-      const held=win(52,54.62,55.1,56.4)+win(60,62.1,62.47,63.1)+win(88,89.1,90.2,91.4)+win(104.9,107,112,115)+win(198,199.76,201,203)+win(281,282,283.2,285);
-      const fear=win(121,122.32,126,130)+win(159,162.69,164.2,169)+win(210,216.15,221,225.2)+win(242,245.59,249,253);
+      const held=win(52,54.05,54.58,55.9)+win(60,62.1,62.47,63.1)+win(88,89.1,90.2,91.4)+win(104.9,107,112,115)+win(198,199.76,201,203)+win(281,282,283.2,285);
+      const fear=win(121,122.32,126,130)+win(159,162.69,164.2,169)+win(206.706,210.38,214.946,217.884)+win(239.032,245.59,249,253);
       const peek=win(43,46,47,49)+win(99,100,101,104)+win(187,190,191,193)+win(280,281.89,282.6,284.97);
       display.uniforms.fishPose.value.w=0;
       const calm=clamp(held+free+gather+win(120,122,126,131));
       renderer.getDrawingBufferSize(dims);
       const ratio=Math.min(1,(mobile?1100:1680)/Math.max(dims.x,dims.y));
       const w=Math.max(2,Math.round(dims.x*ratio)),h=Math.max(2,Math.round(dims.y*ratio));
+      u.uScreen04.value=h;
       const softTime=u.uTime.value;
       for(const mesh of [lead,hunter]){
         const shark=mesh===hunter,U=mesh.material.uniforms;
         mesh.visible=shark?S.x>.002:u.uLife.value.x>.002;
         if(!mesh.visible)continue;
-        U.res.value.set(w,h);U.aspect.value=aspect;U.time.value=softTime;
+        U.res.value.set(shark?Math.ceil(w*.58):w,shark?Math.ceil(h*.58):h);U.aspect.value=aspect;U.time.value=softTime;
         U.env.value.set(.68-.48*u.uScore.value.z,.37*u.uScore.value.z);
-        U.cue.value.set(glint,pulse,near*soft,win(273.67,274.25,276.4,276.79));
+        U.cue.value.set(glint,pulse,near*soft,win(272.65,273.3,275.68,276.24));
         U.bg.value=bg.texture;
         if(shark){
           const m=u.uSharkMotion.value;
-          U.origin.value.copy(u.uSharkCenter.value);U.size.value=Math.min(.72,u.uSharkSize.value.x*aspect*(1+.36*(1-Math.abs(m.x))));
-          // Keep the dorsal fin below the waterline during the circling passes.
-          const surface=2*(.143+.566*u.uFrame04.value.y);
-          const clearance=surface-.49*U.size.value;
-          U.origin.value.y=lerp(U.origin.value.y,Math.min(U.origin.value.y,clearance),win(65,67,228,232));
+          U.origin.value.copy(u.uSharkCenter.value);
+          U.size.value=u.uSharkSize.value.x*aspect;
           U.yaw.value=-Math.acos(Math.max(-1,Math.min(1,m.x)));
-          U.pitch.value=.07*Math.sin(softTime*.82);U.bank.value=m.y;
-          U.size.value*=1-.28*(1-S.z);
-          U.depth.value=1-S.z;U.fade.value=clamp(S.x*(.8+.69*S.z));
-          U.motion.value.set(0,0,0,0);U.jaw.value=u.uSharkJaw.value;
-          U.travel.value=2.12*softTime+soft*(.54*Math.sin(.93*t)+2.6*ramp(t,214.4,217.5)+3.8*ramp(t,232,236));
+          U.pitch.value=.065*Math.sin(softTime*.82);U.bank.value=m.y;
+          U.depth.value=1-S.z;U.fade.value=S.x;
+          // Lock the animated snout to the refracted point only at physical contact.
+          let contact=0;
+          for(const at of impacts04)contact+=win(at-.37,at,at+.034,at+.39);
+          const radius=u.uFrame04.value.y;
+          const dy=.088/radius, bend=.012+.023*(.62*.62+dy*dy);
+          U.intent.value.set(2*(u.uFrame04.value.x+.62*(radius-bend))/aspect,2*(.231-dy*bend),contact,0);
+          U.motion.value.set(soft*Math.sin(softTime*.91),0,0,0);
+          U.jaw.value=u.uSharkJaw.value;
+          let drive=softTime*2.18+.54*soft*Math.sin(.93*t);
+          for(const hit of impacts04)drive+=soft*3.1*ramp(t,hit-.96,hit+.24);
+          U.travel.value=drive+4*soft*ramp(t,244.375,245.8);
         }else{
-          const turn=Math.acos(Math.max(-1,Math.min(1,L.w)));
-          const size=Math.min(.732*aspect,L.z*(1.09+.22*near+.08*free));
+          U.scoreTime.value=t;
+          let turn=Math.acos(Math.max(-1,Math.min(1,L.w)));
+          const oceanSize=(1-.25*win(250,257,263,272))*Math.min(.732*aspect*leadScale04(t),L.z*(1.09+.22*near+.08*free),
+            lerp(2,1.31*u.uBowl.value.x,win(34,42,66,70)));
+          const R=u.uBowl.value.x,C=u.uFrame04.value.x;
+          const size=lerp(.398*R,oceanSize,ramp(t,220.17,226.8));
           let x=L.x-.092*L.z*L.w-.026*recoil*soft;
+          const wall=u.uFrame04.value.x+u.uBowl.value.x;
+          const touch=win(57.2,62.47,62.48,63.83);
+          x=lerp(x,wall-.49*size, touch);
+          const longing=win(105,109,113.6,116)+win(179,183.9,184,185.6);
+          x=lerp(x,wall-.51*size,longing);
+          x-=Math.min(.94,aspect)*(.12*win(117,122.32,124,132)+.09*win(213.063,216.996,218.204,219.057))*soft;
+          x+=Math.min(.94,aspect)*.10*win(227.3,232.353,233.021,239.032)*soft;
           const breathe=win(86.3,89.1,89.64,91.45);
           const stare=win(197.2,199.76,200.1,202.7);
           x=lerp(x,u.uFrame04.value.x+.62*u.uBowl.value.x-size*.49,stare);
           let y=L.y+.016*near*soft+.009*held*soft*Math.sin(1.84*t);
+          const flee=win(209.78,210.19,210.898,212.781)+win(215.699,216.028,217.095,217.974);
+          y-=.06*win(120.6,122.3,123,125.6)*soft;
+          x+=.34*R*win(120.6,122.4,124,129)*soft;
+          x+=u.uBowl.value.x*(.17*flee+.12*win(162.98,163.52,164,166)+.16*win(245.59,246.34,247,249))*soft;
+          const study=win(96.5,99.9,100.4,103.3);
+          x=lerp(x,u.uFrame04.value.x-.12*u.uBowl.value.x-.38*size,study);
+          y=lerp(y,.143+.28*u.uFrame04.value.y,study);
           x=lerp(x,u.uFrame04.value.x-.048*size,breathe);
           y=lerp(y,.143+.577*u.uFrame04.value.y-.217*size,breathe);
           y=lerp(y,.231,stare);
+          // Hold for a fraction of a beat, slip below the bite, then turn back.
+          const flinch=win(120,121.78,122.19,123.1)+win(160.8,162.17,162.54,163.46);
+          const dive=win(122.13,122.84,123.6,127)+win(162.49,163.21,164.12,167.4);
+          x=lerp(x,C+.18*R,flinch);
+          y=lerp(y,.143+.13*R,flinch);
+          x=lerp(x,C+R*(t<150?-.44:.57),dive);
+          y=lerp(y,.143-.39*R,dive);
+          turn=lerp(turn,t<150?3.04:.08,dive);
           // Limit both extremities, including the low tip of the tail in a bank.
-          const inside=win(62.9,68.54,227.2,229.27);
+          const inside=win(36.35,37.42,218.786,220.17);
           if(inside>0){
             const center=u.uFrame04.value.x,rx=u.uBowl.value.x,ry=u.uFrame04.value.y;
             const ang=lerp(u.uLife.value.z,.51,breathe),dx=.51*size*Math.cos(ang)*L.w;
@@ -1867,25 +2283,68 @@ void main(){
             x=lerp(x,Math.max(left,Math.min(right,x)),inside);
             y=lerp(y,cy,inside);
           }
+          // The opening faces left underwater. Cross the lip before righting the bowl.
+          if(t<43){
+            const dip=ramp(t,21,31),lift=ramp(t,29,36.3);
+            const settle=ramp(t,36.3,43);
+            const approach=lerp(-.59*aspect,C-.19*R,ramp(t,14,31));
+            const glide=approach+.52*R*ramp(t,29,34)-.12*R*ramp(t,34,37);
+            x=lerp(glide,x,settle);
+            y=lerp(.15+.113*ramp(aspect,.91,1.32)*(1-ramp(t,23.7,28.2))+R*(-.24*dip+.31*lift-.21*win(31,34.4,35,38)+.058*Math.sin(.93*t)*soft),y,settle);
+          }
+          // Dodge just before the snout reaches the glass, then circle back to the breach.
+          if(t>206.706 && t<221.7){
+            const dodge=win(206.706,208.823,220.16,221.7);
+            const knots=[[206.706,0,.14,1],[209.79,.49,.23,1],[210.522,.09,-.27,-1],
+              [212.498,-.54,-.12,-1],[214.475,.14,.04,1],[215.708,.48,.19,1],
+              [216.43,-.03,-.36,-1],[217.605,-.61,-.26,-1],[218.48,-.5,-.43,1],
+              [219.4,.25,.05,1],[220.16,.39,.22,1],[220.53,.58,.28,1],[221.7,.37,.35,1]];
+            let i=1;while(i<knots.length-1 && knots[i][0]<t)i++;
+            const a=knots[i-1],b=knots[i],h=ramp(t,a[0],b[0]);
+            x=lerp(x,C+R*lerp(a[1],b[1],h),dodge);
+            y=lerp(y,.143+R*lerp(a[2],b[2],h),dodge);
+            turn=lerp(turn,Math.acos(lerp(a[3],b[3],h)),dodge);
+          }
+          // The jaw closes behind the tail. A second pass misses underneath.
+          const escape=win(222.46,224.33,224.47,226.73);
+          const leap=win(224.29,225.11,225.45,227.26);
+          const feint=win(242.149,244.88,245.08,245.76);
+          const evade=win(245.07,245.71,246.61,249.18);
+          x=lerp(x,C+.35*R+.56*size,escape);
+          y=lerp(y,.143+.29*R,escape);
+          x=lerp(x,C+.61*R,leap);
+          y=lerp(y,.143+.78*R,leap);
+          x=lerp(x,C-.32*R,feint);
+          y=lerp(y,.143-.02*R,feint);
+          x=lerp(x,C-.64*R,evade);
+          y=lerp(y,.143+.51*R,evade);
+          turn=lerp(turn,.18,evade);
           const bound=Math.max(.01,.478*aspect-size*.54);
-          const hold=win(32,36,310,314);
+          const hold=win(24,26,310,314);
           U.origin.value.set(2*lerp(x,Math.max(-bound,Math.min(bound,x)),hold)/aspect,
             2*y);
           U.size.value=size;
+          // Pin the exhale to the snout at release, independent of the seek direction.
+          const lip=display.uniforms.mouth.value;
+          lip.set(C+.26*size,.153+.108*size);
           display.uniforms.fishPose.value.set(U.origin.value.x*aspect*.5,y,size,
             win(57.1,61.7,62.8,64.1)+win(105,109,113.6,116)+win(182,184,184.5,186));
           U.intent.value.set(fear*soft,gather*soft,peek*soft,free*soft);
           U.yaw.value=-turn-(.14*held+.37*peek)*Math.cos(turn)*soft-.49*near*soft;
-          U.bank.value=lerp(u.uLife.value.z,.51,breathe)+.045*Math.cos(.87*softTime)*soft+.12*recoil*soft;
-          U.pitch.value=soft*(.23*Math.sin(turn)-.29*near+.08*free+.11*peek);
-          U.depth.value=0;U.fade.value=u.uLife.value.x;
-          U.motion.value.set(calm,held*soft,alarm,flight*soft);
-          U.travel.value=softTime*3.56+soft*(.34*Math.sin(1.53*t)+2.44*ramp(t,62.46,63.86)
-            +3.2*ramp(t,162.69,164.4)-4.6*ramp(t,225.91,228.09)-12*ramp(t,288,304)
-            +4.2*ramp(t,215.96,218)+6.4*ramp(t,227.52,229.5)+8.3*ramp(t,231.22,235.48)+4.15*ramp(t,276.5,278.58));
+          U.bank.value=lerp(.07-.31*win(23,27,30,32)+.29*win(32,34.5,36,38),lerp(u.uLife.value.z,.51,breathe),ramp(t,38,43))+.045*Math.cos(.87*softTime)*soft+soft*(.12*recoil+.48*win(224.18,224.7,224.9,225.75)+.51*win(245.07,245.44,245.57,246.25)-.36*dive);
+          U.pitch.value=soft*(.23*Math.sin(turn)-.29*near+.08*free+.11*peek+.02*pulse);
+          U.depth.value=0;U.fade.value=u.uLife.value.x*(1-.245*win(250,256.9,264.11,272.67));
+          U.motion.value.set(Math.max(calm,flinch,feint,win(32,34,35,36)),held*soft,alarm,(flight+flee+dive+leap+evade+win(27.8,29.5,30.4,32))*soft);
+          const rest=Math.max(0,Math.min(21,t-251));
+          U.travel.value=softTime*3.56+soft*(-3.49*rest+2.1*ramp(t,122.12,123.13)+2.6*ramp(t,224.37,225.38)+3.8*ramp(t,216.16,217.163)+3.2*ramp(t,245.59,246.7)+.34*Math.sin(1.53*t)*(1-win(250,254,272,275))
+            +3.1*ramp(t,117,121.8)+4.8*ramp(t,202,205.647)+3.7*ramp(t,212.593,215.322)+3.2*ramp(t,226.9,232.353)+2.44*ramp(t,62.46,63.86)
+            +3.2*ramp(t,162.69,164.4)-4.6*ramp(t,218.204,219.188)-12*ramp(t,288,304)
+            +4.2*ramp(t,210.19,212.122)+6.4*ramp(t,218.931,220.4)+8.3*ramp(t,222.12,226.38)+4.15*ramp(t,276.5,278.58));
         }
       }
       if(!lead.visible&&!hunter.visible){rig.wallMesh.material=rig.wallMat;return;}
+      display.uniforms.farAlpha.value=hunter.visible?1:0;
+      if(hunter.visible)far04.setSize(Math.ceil(w*.58),Math.ceil(h*.58));
       bg.setSize(w,h);back.setSize(mobile?Math.round(w*.7):w,mobile?Math.round(h*.7):h);front.setSize(w,h);
       const prev=renderer.getRenderTarget(),alpha=renderer.getClearAlpha(),auto=renderer.autoClear,opacity=u.uOpacity.value;
       renderer.getClearColor(clear);
@@ -1903,7 +2362,9 @@ void main(){
           mat.side=T.BackSide;mat.uniforms.backs.value=true;mat.uniforms.backSurface.value=null;
           renderer.setRenderTarget(back);renderer.clear();renderer.render(actors,camera);
           mat.side=T.FrontSide;mat.uniforms.backs.value=false;mat.uniforms.backSurface.value=back.texture;
-          renderer.setRenderTarget(front);renderer.clearDepth();renderer.render(actors,camera);
+          renderer.setRenderTarget(mesh===hunter?far04:front);
+          if(mesh===hunter)renderer.clear();else renderer.clearDepth();
+          renderer.render(actors,camera);
           other.visible=shown;
         }
         rig.wallMesh.material=display;
@@ -1912,8 +2373,72 @@ void main(){
         renderer.setRenderTarget(prev);renderer.setClearColor(clear,alpha);renderer.autoClear=auto;
       }
     }
-    return {draw,release(){rig.wallMesh.material=rig.wallMat;for(const target of [bg,front,back])target.setSize(1,1);}};
+    let tested=false;
+    function prepare(prelink,scene,view,renderer){
+      prelink(water,view,[plate],bg);
+      prelink(scene,view,[new T.Mesh(rig.wallMesh.geometry,display)]);
+      // Both sides of each fish are rendered into linear offscreen buffers.
+      try{
+        for(const side of [T.BackSide,T.FrontSide]){
+          lead.material.side=hunter.material.side=side;
+          prelink(actors,camera,[lead,hunter],front);
+        }
+      }finally{lead.material.side=hunter.material.side=T.FrontSide;}
+      if(tested||renderer.compile.length!==3||rig.wallMesh.visible)return;
+      const gl=renderer.getContext(),ext=gl.getExtension('KHR_parallel_shader_compile');
+      if(!ext)return;
+      gl.flush();
+      // Wait without blocking the playing song. Prime the water and each fish
+      // in separate idle slices using our own tiny targets and private scenes.
+      const until=performance.now()+46000;
+      let part=0;
+      function again(){
+        setTimeout(()=>window.requestIdleCallback?requestIdleCallback(trial,{timeout:900}):trial(),180);
+      }
+      function trial(){
+        const song=window.__hueCurrentTrack,player=window.audioPlayer;
+        if(!song||song.num!=='03'||!player||rig.wallMesh.visible||gl.isContextLost()||
+           performance.now()>until||player.duration-player.currentTime<1.5||
+           window.__hueScreensaver.isFxOff())return;
+        if(document.hidden||player.paused||player.seeking){again();return;}
+        const object=[plate,lead,hunter][part];
+        const links=renderer.properties.get(object.material).programs;
+        if(!links||!links.size)return;
+        for(const program of links.values()){
+          if(!gl.getProgramParameter(program.program,ext.COMPLETION_STATUS_KHR)){again();return;}
+        }
+        const prior=renderer.getRenderTarget(),a=lead.visible,b=hunter.visible;
+        try{
+          if(!part){
+            renderer.setRenderTarget(bg);
+            renderer.render(water,view);
+          }else{
+            lead.visible=part===1;hunter.visible=part===2;
+            const u=object.material.uniforms;
+            u.aspect.value=1;u.size.value=.1;u.res.value.set(1,1);
+            u.bg.value=bg.texture;u.backSurface.value=null;
+            renderer.setRenderTarget(front);
+            renderer.render(actors,camera);
+          }
+        }catch(err){console.warn('04 trial',err);return;}
+        finally{
+          lead.visible=a;hunter.visible=b;
+          renderer.setRenderTarget(prior);
+        }
+        if(++part<3)again();else tested=true;
+      }
+      again();
+    }
+    return {draw,prepare,release(){rig.wallMesh.material=rig.wallMat;for(const target of [bg,front,back,far04])target.setSize(1,1);}};
   }
+
+  window.__hueFXFactories['04']=function(T,scene,mobile,renderer,prelink,view){
+    const r=ensureRig(T,scene,mobile);
+    if(renderer.capabilities.isWebGL2){
+      loadSchool(T,r);
+      return r.loading.then(()=>{if(r.school)r.school.prepare(prelink,scene,view,renderer);});
+    }
+  };
 
   function ensureRig(THREE, scene) {
     if (rig && rig.scene === scene) return rig;
@@ -2012,22 +2537,19 @@ void main(){
 
     const wu = r.wallMat.uniforms;
     wu.uAspect.value = camera.aspect;
-    wu.uTime.value = s.reduced ? time*.35 : time;
+    // The lag ramps at <1 second per second; cues and audio remain on score time.
+    const lag04=s.reduced ? 0 : .236*phrase(time,219.62,220.04,220.15,220.69);
+    wu.uTime.value = s.reduced ? time*.35 : time-lag04;
     wu.uWarmth.value = s.warmth;
     wu.uLow.value=s.low;
     wu.uWavePos.value=s.wavePos;
     scoreTank(wu,time,s,camera.aspect,mobile);
     wu.uOpacity.value = opacity;
     updateShark(wu, camera.aspect, time, s, mobile);
-    // Retreat before the fish reassembles.
-    wu.uSharkStyle.value.x*=1-ramp(time,249.6,258.85);
-    wu.uSharkStyle.value.x*=1-.53*phrase(time,227,230,232,235);
-    wu.uWake.value*=1-ramp(time,249.6,258.85);
-
     // CD 專輯以下不放置地板水波特效，保持下方完全乾淨純白
     r.floorMesh.visible = false;
     r.floorMat.opacity = 0;
-    r.floorMat.map.version++;
+
 
     r.wallMesh.visible = true;
   };
@@ -2058,6 +2580,37 @@ void main(){
     return __wrappedDrawCache[track];
   };
   var lastVisualTime;
+  // A cold jump can precede the ordinary pre-roll. Never wait for the
+  // aquarium shader on the playback thread when parallel linking is available.
+  function aquariumFade(T,scene,camera,renderer,mobile){
+    if(!renderer||renderer.compile.length!==3)return 1;
+    if(!rig)window.__prepareHueFX('04',T,scene,camera,renderer,mobile);
+    if(!rig)return 1;
+    const r=rig;
+    if(r.ready04)return Math.min(1,(performance.now()-r.ready04)/650);
+    if(r.checking04)return 0;
+    const gl=renderer.getContext(),ext=gl.getExtension('KHR_parallel_shader_compile');
+    const links=renderer.properties.get(r.wallMat).programs;
+    if(!ext||!links||!links.size){r.ready04=-Infinity;return 1;}
+    const start=performance.now();
+    function ready(){
+      for(const p of links.values())if(!gl.getProgramParameter(p.program,ext.COMPLETION_STATUS_KHR))return false;
+      return true;
+    }
+    if(ready()){r.ready04=-Infinity;return 1;}
+    r.checking04=true;
+    function check(){
+      const track=window.__hueCurrentTrack;
+      if(document.hidden||!track||track.num!=='04'||gl.isContextLost()||
+         window.__hueScreensaver.isFxOff()){r.checking04=false;return;}
+      if(performance.now()-start<45000&&!ready()){setTimeout(check,200);return;}
+      r.checking04=false;r.ready04=performance.now();
+      if(window.__wakeHue3D)window.__wakeHue3D(1100);
+    }
+    setTimeout(check,200);
+    return 0;
+  }
+
   window.__syncHueBackdropScene = function (THREE, scene, camera, floor, envMap, trackNum, opacity, mobile, renderer) {
     const audio = window.audioPlayer;
     const fx=window.__hueCinemaFX;
@@ -2070,9 +2623,11 @@ void main(){
     if (window.__syncHueMorePrismScene) {
       window.__syncHueMorePrismScene(THREE, scene, camera, trackNum === '01', opacity, mobile, renderer, playbackTime);
     }
+    if (window.__syncHueIrisScene) window.__syncHueIrisScene(THREE, scene, renderer, trackNum === '02', opacity, mobile);
     if (window.__syncHueMajestyScene) {
       window.__syncHueMajestyScene(THREE, scene, camera, floor, envMap, trackNum === '03', trackNum === '03' ? opacity : 0, mobile, renderer, playbackTime);
     }
+    if(trackNum==='04'&&opacity>.002)opacity*=aquariumFade(THREE,scene,camera,renderer,mobile);
     if (window.__syncHueFishtankScene) window.__syncHueFishtankScene(THREE, scene, camera, floor, trackNum === '04', trackNum === '04' ? opacity : 0, mobile, playbackTime);
     if (window.__syncHueConquestScene) window.__syncHueConquestScene(THREE, scene, camera, floor, trackNum === '05', trackNum === '05' ? opacity : 0, mobile, playbackTime);
     if (window.__syncHueWeightScene) window.__syncHueWeightScene(THREE, scene, camera, floor, trackNum === '06', trackNum === '06' ? opacity : 0, mobile);
@@ -2085,11 +2640,7 @@ void main(){
       window.__hueCinemaFX.apply3DParallax(scene, camera);
     }
     if (trackNum==='04' && rig && rig.wallMesh.visible && renderer && renderer.capabilities.isWebGL2){
-      if(!rig.loading){
-        const owner=rig;
-        owner.loading=makeCrystalSchool(THREE,owner).then(school=>{owner.school=school;})
-          .catch(err=>console.warn('04 fallback',err));
-      }
+      loadSchool(THREE,rig);
       if(rig.school)rig.school.draw(renderer,camera,mobile);
     }
     if (trackNum === '05' && window.__updateHueConquestRefraction) {

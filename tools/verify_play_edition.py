@@ -571,6 +571,12 @@ def parse_lrc_01(lrc_path):
     return times
 
 
+# The two handles and the icon-only controls intentionally mirror their accessible names.
+UNEXPECTED_BUTTON_TIPS = """Array.from(document.querySelectorAll('button[title], button[data-tooltip]')).filter(b =>
+    b.hasAttribute('data-tooltip') || !b.matches('#btnMusicViewHandle,#btnBottomShelfToggle,.hue-view-orb,button[data-angle]') ||
+    !b.title.trim() || b.title !== b.getAttribute('aria-label')).length"""
+
+
 def main():
     parser = argparse.ArgumentParser(description="驗證 hue 3D Album Player (Round 2)")
     parser.add_argument("--site-dir", default=REPO_ROOT)
@@ -843,7 +849,7 @@ def main():
                 const lbBar = document.getElementById('rgbLightboxBar');
                 const botBar = document.getElementById('playBottomControls');
                 const musicBar = document.getElementById('musicModeBottomBar');
-                const enterBtn = document.getElementById('btnEnterMusicPlayer');
+                const enterBtn = document.querySelector('.hue-view-orb.orb-left');
                 const titleBox = document.querySelector('#musicModeLyricsFloat > div.relative.z-10');
                 const lyrScroll = document.getElementById('playerLyricsScroll');
                 const mr = musicBar ? musicBar.getBoundingClientRect() : null;
@@ -875,7 +881,7 @@ def main():
                     enterVisible: !!enterBtn && getComputedStyle(enterBtn).display !== 'none',
                     enterSize: er ? [Number(er.width.toFixed(1)), Number(er.height.toFixed(1))] : null,
                     botHandleInTopRow: !!(bhr && mr && Math.abs(bhr.top + bhr.bottom - er.top - er.bottom) <= 2 && bhr.left >= er.right && bhr.bottom <= document.getElementById("playerProgressFill").getBoundingClientRect().top),
-                    tooltipBtnCount: document.querySelectorAll('button[title], button[data-tooltip]').length,
+                    tooltipBtnCount: {UNEXPECTED_BUTTON_TIPS},
                     removedOk,
                     groundVisible: !!(window.hueViewer.groundGroup && window.hueViewer.groundGroup.visible),
                     cycloramaVisible: !!(window.hueViewer.groundGroup && window.hueViewer.groundGroup.children[0] && window.hueViewer.groundGroup.children[0].visible),
@@ -1134,16 +1140,11 @@ def main():
         cdp.call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": 10, "y": 10})
 
         # 展開下緣拉把 -> 確認 9 個視角按鈕
-        cdp.eval_js("document.getElementById('btnBottomShelfToggle').click();")
+        cdp.eval_js("document.getElementById('btnBottomShelfToggle').click();document.querySelector('[data-angle=pullout]').click();")
         time.sleep(0.45)
         pump_frames(cdp, 10)
-        bot_open_st = cdp.eval_js("(() => { const dock = document.getElementById('floatingDock'); const mr = document.getElementById('musicModeBottomBar').getBoundingClientRect(); const dr = dock.getBoundingClientRect(); return { bottomBarOpen: document.body.classList.contains('bottom-bar-open'), modeCount: dock.querySelectorAll('.mode-btn').length, dockAboveRail: dr.bottom <= document.getElementById('playerProgressFill').getBoundingClientRect().top && dr.left>=0 && dr.right<=innerWidth }; })()")
-        assert bot_open_st["bottomBarOpen"] is True and bot_open_st["modeCount"] == 9 and bot_open_st["dockAboveRail"] is True
+        assert cdp.eval_js("!mobileViewSwitcher.getClientRects().length && !document.body.classList.contains('bottom-bar-open')")
         save_shot(cdp, out_dir, "play_desktop_home.png")
-        check_hover_no_move('#floatingDock .mode-btn[data-mode="pullout"]')
-
-        cdp.eval_js("document.querySelector('#floatingDock .mode-btn[data-mode=\"pullout\"]').click();")
-        pump_frames(cdp, 25)
         assert cdp.eval_js("document.querySelector('#floatingDock .mode-btn.active')?.getAttribute('data-mode')") == "pullout"
         cdp.eval_js("document.querySelector('#floatingDock .mode-btn[data-mode=\"assembled\"]').click();")
         pump_frames(cdp, 25)
@@ -1324,7 +1325,7 @@ def main():
                 const topH = document.getElementById('btnTopShelfToggle');
                 const botH = document.getElementById('btnBottomShelfToggle');
                 const musicBar = document.getElementById('musicModeBottomBar');
-                const enterBtn = document.getElementById('btnEnterMusicPlayer');
+                const enterBtn = document.querySelector('.hue-view-orb.orb-left');
                 const titleBox = document.querySelector('#musicModeLyricsFloat > div.relative.z-10');
                 const tiltHint = document.getElementById('mobileCoverTiltHint');
                 const hr = topH.getBoundingClientRect();
@@ -1401,8 +1402,8 @@ def main():
         assert cdp.eval_js("document.body.classList.contains('rgb-lightbox-open')") is False
         assert_lightbox_background(cdp, "#e2e5ea", overlay_visible=False)
 
-        # 手機薄拉把直接切換至 pullout
-        cdp.eval_js("document.getElementById('btnBottomShelfToggle').click();")
+        # 手機薄拉把切換至 pullout
+        cdp.eval_js("document.getElementById('btnBottomShelfToggle').click();document.querySelector('[data-angle=pullout]').click();")
         pump_frames(cdp, 25)
         mob_home = cdp.eval_js("(() => ({ bottomBarOpen: document.body.classList.contains('bottom-bar-open'), activeMode: document.querySelector('#floatingDock .mode-btn.active')?.getAttribute('data-mode') }))()")
         assert mob_home["bottomBarOpen"] is False and mob_home["activeMode"] == "pullout"
@@ -1425,8 +1426,8 @@ def main():
         pump_frames(cdp, 35)
         mob_cd = cdp.eval_js("(() => ({ isMusic: document.body.classList.contains('music-mode'), camShiftTarget: window.__musicCamShiftTarget, paused: Boolean(window.audioPlayer.paused) }))()")
         assert mob_cd["isMusic"] is True and mob_cd["camShiftTarget"] == 0
-        mobile_controls = cdp.eval_js("(() => { const sw=document.getElementById('mobileViewSwitcher'), back=document.getElementById('btnBackToAlbumHome'), top=document.getElementById('btnTopShelfToggle').getBoundingClientRect(), title=document.getElementById('btnPlayerToggleTracks').getBoundingClientRect(); return {icons:sw.querySelectorAll('svg').length, text:sw.textContent.trim(), back:getComputedStyle(back).display!=='none', noOverlap:document.getElementById('btnMusicViewHandle').getBoundingClientRect().top>=top.bottom+4 && title.top>=top.bottom+4}; })()")
-        assert mobile_controls['icons'] == 3 and mobile_controls['text'] == '' and mobile_controls['back'] and mobile_controls['noOverlap'], mobile_controls
+        mobile_controls = cdp.eval_js("(() => { const sw=document.getElementById('mobileViewSwitcher'), back=document.getElementById('btnBackToAlbumHome'), top=document.getElementById('btnTopShelfToggle').getBoundingClientRect(), title=document.getElementById('btnPlayerToggleTracks').getBoundingClientRect(); return {icons:sw.querySelectorAll('svg').length, text:sw.textContent.trim(), back:back.getClientRects().length>0, noOverlap:document.getElementById('btnMusicViewHandle').getBoundingClientRect().top>=top.bottom+4 && title.top>=top.bottom+4}; })()")
+        assert mobile_controls['icons'] == 0 and mobile_controls['text'] == '' and not mobile_controls['back'] and mobile_controls['noOverlap'], mobile_controls
         save_shot(cdp, out_dir, "play_mobile_cd.png")
         assert_cd_spinning(cdp, 'MOBILE_MUSIC')
 
@@ -1448,7 +1449,7 @@ def main():
         lrc_res = cdp.eval_js("(() => { const el = document.querySelectorAll('#playerLyricsScroll .ig-lyric-line')[9]; return { active: el.classList.contains('active'), paused: Boolean(window.audioPlayer.paused), currentTime: Number(window.audioPlayer.currentTime) }; })()")
         assert lrc_res["active"] is True and lrc_res["paused"] is False and abs(lrc_res["currentTime"] - expected_l10) <= 1.5
 
-        cdp.eval_js("document.getElementById('btnMusicViewHandle').click()")
+        cdp.eval_js("document.querySelector('[data-option=pet]').click()")
         pump_frames(cdp, 45)
         mob_pet = cdp.eval_js("(() => ({ camShiftTarget: window.__musicCamShiftTarget, mobilePixelRatio: Number(window.hueViewer.renderer.getPixelRatio()) }))()")
         assert mob_pet["camShiftTarget"] == -134 and abs(mob_pet["mobilePixelRatio"] - 1.5) < 0.001
@@ -1462,10 +1463,10 @@ def main():
         pet_reenter = cdp.eval_js("({music:document.body.classList.contains('music-mode'),view:window.__mobileMusicView,shift:window.__musicCamShiftTarget,target:window.hueViewer.targetSpherical.target.toArray(),pull:window.hueViewer.state.pull})")
         assert pet_reenter['music'] and pet_reenter['shift'] == -134 and pet_reenter['pull'] == 0 and all(abs(x)<=0.5 for x in pet_reenter['target']), pet_reenter
         print('[MOBILE_PET_REENTER]', json.dumps(pet_reenter), flush=True)
-        cdp.eval_js("document.getElementById('btnMusicViewHandle').click()")
+        cdp.eval_js("document.querySelector('#btnMusicViewHandle').click()")
         pump_frames(cdp, 30)
         assert cdp.eval_js("document.body.classList.contains('hue-prism-only')")
-        cdp.eval_js("document.getElementById('btnMusicViewHandle').click()")
+        cdp.eval_js("document.querySelector('[data-option=cd]').click()")
         pump_frames(cdp, 30)
         assert cdp.eval_js('window.__musicCamShiftTarget') == 0
 
@@ -1473,7 +1474,7 @@ def main():
         cdp.eval_js("document.getElementById('btnBackToAlbumHome').click();")
         time.sleep(0.35)
         assert cdp.eval_js("document.body.classList.contains('music-mode')") is False
-        assert cdp.eval_js("document.querySelectorAll('button[title], button[data-tooltip]').length") == 0
+        assert cdp.eval_js(UNEXPECTED_BUTTON_TIPS) == 0
 
         for shot_name in ("play_desktop_home_tucked.png", "play_desktop_playing.png", "play_mobile_home_tucked.png"):
             with Image.open(os.path.join(out_dir, shot_name)) as im:
