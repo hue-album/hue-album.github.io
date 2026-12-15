@@ -767,15 +767,15 @@ const HUE_PLAYDEAD_AUDIO = {
       const orbit=gentle*(.055*Math.sin(.084*t)*queue+.076*doubt-.066*fight)*(1-focus);
       const framing=(1-.125*stand-.123*gentle*go(266.72,269.30)-.23*survey-.093*alarm+.048*pressure-.314*frameIn-.536*rigReveal-.318*mirror-.10*span(55,63,70,75)-.092*floatUp+.153*run*gentle+.064*gentle*span(260.89,263.27,264.13,266.14)+(narrow?-.023:.105)*exam)*Math.min(.151+.029*close+.033*focus+.013*(fight+doubt),camera.aspect*(.245-.037*focus));
       const phone=window.__hueCinemaFX.portraitFrame();
-      const factor=(1+.048*phone.solo-.06*phone.caption)*framing*(1-off*(narrow? .48:.31));
-      const horizontal=narrow?0:camera.aspect*(music&&window.__mobileMusicView!=='pet'?-.75:.59);
-      const vertical=narrow?(music?-.42:.38):.12;
+      const factor=(1+.048*phone.solo-.06*phone.caption)*framing*(1-off*(narrow? .365:.26));
+      const horizontal=narrow?0:camera.aspect*(music&&window.__mobileMusicView!=='pet'?-.36:.42);
+      const vertical=narrow?(music ? .24+.095*exam:.38):.12;
       if(first){draw.fx=horizontal;draw.fy=vertical;first=false;}
       draw.fx+=(horizontal-draw.fx)*ease;draw.fy+=(vertical-draw.fy)*ease;
       root.position.copy(camera.position).addScaledVector(r.forward,depth*.82);
       root.quaternion.copy(camera.quaternion);
       root.translateX(half*.82*(off*draw.fx+soloMix*(orbit+(narrow?1.36:1.23)*exam*factor-3.18*factor*rigReveal-.65*travelX*factor*run+.044*gentle*span(253,256,259,262))));
-      root.translateY(half*.82*(.082+.044*phone.solo+.164*phone.caption-.108*frameIn-.437*rigReveal+.309*mirror+.075*run+off*draw.fy-4.13*factor+focus*(narrow? .142:.32)*(1-go(265.15,267.35))+.048*span(253,258,261,264)+.135*exam*soloMix-.08*alarm));
+      root.translateY(half*.82*(.082+.044*phone.solo+.19*phone.caption-.108*frameIn-.437*rigReveal+.309*mirror+.075*run+off*draw.fy-4.13*factor+focus*(narrow? .142:.32)*(1-go(265.15,267.35))+.048*span(253,258,261,264)+.135*exam*soloMix-.08*alarm));
       root.rotateX(-.143*run*gentle*soloMix);
       root.scale.setScalar(half*.82*factor);
       root.visible=true;clock.value=t;aspect.value=camera.aspect;
@@ -1624,6 +1624,7 @@ const HUE_PLAYDEAD_AUDIO = {
       r.ecgTex.needsUpdate = true;
     }
     r.wasAudible = audible;
+    if(window.__hueResponse)window.__hueResponse.cue(8,s.time,audible ? 1-smooth((s.time-261.44)/1.01) : 0,audible ? lastPulse08(s.time) : 0,reviveSpike);
 
     const wu = r.wallMat.uniforms;
     wu.uPrismOffsetY.value = 0;

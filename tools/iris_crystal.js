@@ -417,8 +417,8 @@ const irisNotes = {
     const space=q.space*motion;
     const x=portrait ? mix(.26,.5,solo) : mix(.77,.595-.095*space,solo);
     const phone=window.__hueCinemaFX.portraitFrame();
-    const y=portrait ? mix(.224,.322+.081*space+.057*phone.solo-.045*phone.caption,solo) : mix(.312,.426+.023*space,solo);
-    const size=portrait ? mix(.205,.345+.067*phone.solo,solo)*w : Math.min(w*.193,h*mix(.17,.27,solo));
+    const y=portrait ? mix(.211,.322+.081*space+.057*phone.solo-.045*phone.caption,solo) : mix(.312,.426+.023*space,solo);
+    const size=portrait ? mix(.229,.345+.067*phone.solo,solo)*w : Math.min(w*.193,h*mix(.17,.27,solo));
     const bow=span(t,201.8,209.2,215,224.7);
     const fallAway=span(t,323.8,333.5,335.2,343);
     r.flower.position.set(w*(x+.029*sin(breeze*.43)-.024*motion*bow),

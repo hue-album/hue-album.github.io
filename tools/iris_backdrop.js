@@ -887,6 +887,7 @@
     const phase = story.clock * .12;
     const bendStrength = response(HUE_IRIS_AUDIO_EVENTS.low, time, .22, .75, 2.1);
     const flutter = petalFlutter(time, reduced);
+    if(window.__hueResponse)window.__hueResponse.cue(2,time,bendStrength,bloom,story.vanish);
     const glintStrength = response(HUE_IRIS_AUDIO_EVENTS.high, time, reduced ? .36 : .16, reduced ? .88 : .49, reduced ? 2.4 : 1.6);
     const rawFloor = typeof window.__huePrismFloor === 'function' ? window.__huePrismFloor() : null;
     const floor = height * (rawFloor == null ? .72 : rawFloor);

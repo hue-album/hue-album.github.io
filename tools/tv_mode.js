@@ -207,7 +207,14 @@
     || /SMART-TV|SmartTV|Tizen|Web0S|WebOS|BRAVIA|AppleTV|Android TV|GoogleTV|HbbTV|NetCast|Viera|CrKey|Maple/i.test(navigator.userAgent)
     || typeof window.tizen !== 'undefined'
     || typeof window.webapis !== 'undefined';
-  if (!isSmartTV) return;
+  var liteStyle=document.createElement('style');
+  liteStyle.textContent=
+    'html.hue-lite body *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}'+
+    'html.hue-lite body #playerTrackListDrawer,html.hue-lite body .hue-angles{background:rgba(255,255,255,.97)!important}'+
+    'html.hue-lyrics-only body .hue-view-orb,html.hue-lyrics-only body #btnMusicViewHandle,html.hue-lyrics-only body #mobileViewSwitcher,html.hue-lyrics-only body #btnEnterMusicPlayer,html.hue-lyrics-only body #btnBackToAlbumHome{display:none!important}';
+  document.head.appendChild(liteStyle);
+  window.__enableHueTV=function(){
+  if(document.getElementById('hueTvLyricsOnlyStyles'))return;
 
   window.__isHueSmartTV = true;
   if (document.body) document.body.classList.add('is-smart-tv');
@@ -236,19 +243,27 @@
     'body.is-smart-tv.hue-idle-ui #musicModeLyricsFloat{opacity:1 !important;pointer-events:none !important;}',
     'body.is-smart-tv.hue-idle-ui #musicModeLyricsFloat > div.relative.z-10{opacity:0 !important;}'
   ].join('');
+  if(window.__hueLite){
+    tvStyle.textContent += [
+      'body.is-smart-tv:not(.hue-prism-layer) #canvasContainer>canvas,body.is-smart-tv #playerLyricsWatermark{visibility:hidden!important}',
+      'body.is-smart-tv #musicModeLyricsFloat #playerLyricsScroll{margin:0 auto!important;padding:35vh 2vw!important;width:88vw!important;max-width:none!important}',
+      'body.is-smart-tv #playerLyricsScroll .ig-lyric-line{text-align:center!important;transform-origin:center!important;font-size:26px!important;font-size:clamp(20px,2vw,40px)!important;line-height:1.55!important;filter:none!important;transform:none!important;padding:8px 0!important}',
+      'body.is-smart-tv #playerLyricsScroll .ig-lyric-line.active{font-size:36px!important;font-size:clamp(28px,3vw,66px)!important;color:#0f172a!important}'
+    ].join('');
+  }
   document.head.appendChild(tvStyle);
 
   // 依曲目背景深淺自動切換歌詞字色（03/05/07/08/09 為深色背景）
   var darkTracks = { '03': true, '05': true, '07': true, '08': true, '09': true };
   function syncTvTheme(track) {
     var num = track && track.num;
-    document.body.classList.toggle('tv-dark-bg', !!(num && darkTracks[num]));
+    document.body.classList.toggle('tv-dark-bg', !!(!window.__hueLite && num && darkTracks[num]));
   }
   syncTvTheme(window.__hueCurrentTrack);
   document.addEventListener('hue:trackchange', function (e) {
     syncTvTheme(e.detail || window.__hueCurrentTrack);
     // 切歌後若背景特效未啟動，自動維持背景動態
-    if (window.__hueScreensaver && typeof window.__hueScreensaver.startPrism === 'function') {
+    if (!window.__hueLite && window.__hueScreensaver && typeof window.__hueScreensaver.startPrism === 'function') {
       setTimeout(function () {
         if (!document.body.classList.contains('hue-prism-active')) {
           window.__hueScreensaver.startPrism();
@@ -264,7 +279,7 @@
       document.body.classList.add('music-mode');
       syncTvTheme(window.__hueCurrentTrack);
       setTimeout(function () {
-        if (typeof window.__hueScreensaver.startPrism === 'function') {
+        if (!window.__hueLite && typeof window.__hueScreensaver.startPrism === 'function') {
           window.__hueScreensaver.startPrism();
         }
       }, 450);
@@ -313,4 +328,6 @@
       if (pb) pb.click();
     }
   });
+  };
+  if(isSmartTV)window.__enableHueTV();
 })();

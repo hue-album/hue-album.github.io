@@ -709,6 +709,7 @@ function makeCast(T,r,buffer,mobile,rigBytes){
       }
       foot.y=height;
     });
+      if(window.__hueResponse)window.__hueResponse.cue(6,t,Math.max(feet[0].last,feet[1].last),clamp((marks[0].y+marks[1].y+10)/24),u.hit.value);
     for(const w of waves){
       if(reset||w.start==null){w.start=null;w.w=0;continue;}
       w.z=t-w.start;
@@ -832,7 +833,7 @@ function updateCast(T,r,s,camera,depth,half,dt,opacity,mobile){
   const fade=go(0,7)*(1-go(380,387.9)),solo=document.body.classList.contains('hue-prism-only')?1:0;
   const portrait=camera.aspect<.94;
   r.blend=r.blend==null?solo:r.blend+(solo-r.blend)*(1-Math.exp(-dt*4.5));
-  // Keep the silhouette clear of the CD spindle and the printed lyric area.
+  // Anchor the stage to the optical centre. Only the choreography moves laterally.
   const music=document.body.classList.contains('music-mode')?1:0;
   const disc=music && window.__mobileMusicView!=='pet'?1:0;
   const ease=1-Math.exp(-dt*4.5);
@@ -842,10 +843,10 @@ function updateCast(T,r,s,camera,depth,half,dt,opacity,mobile){
   root.position.copy(camera.position).addScaledVector(r.forward,depth*.88);
   root.quaternion.copy(camera.quaternion);
   const phone=window.__hueCinemaFX.portraitFrame();
-  root.translateY(half*.88*(.053+.052*phone.solo+.159*phone.caption+(1-r.blend)*(portrait? .39-.89*r.music:.14)));
-  root.translateX(half*.88*(1-r.blend)*(portrait?0:camera.aspect*(.54-1.34*r.disc)));
+  const albumLift=portrait ? .39-.13*r.music : .24+.073*r.disc;
+  root.translateY(half*.88*(.053+.052*phone.solo+.184*phone.caption+(1-r.blend)*albumLift));
   const close=span(52,66,76,83)+span(271,279,294,301);
-  const scale=Math.min(.072+.002*close,camera.aspect*(.127-.009*span(132,140,147,154)))*(1-(1-r.blend)*(portrait? .43+.20*r.music:.26+.26*r.disc));
+  const scale=Math.min(.072+.002*close,camera.aspect*(.127-.009*span(132,140,147,154)))*(1-(1-r.blend)*(portrait? .39+.16*r.music:.245+.16*r.disc));
   const closeUp=span(82,93,97,106)+span(156,169,172,181)+span(232,241,244,252);
   const lateral=span(79,91,95,103)-span(157,167,173,182)+span(229,239,245,256);
   root.translateY(half*.88*r.blend*.032*gentle*(1-go(361,377)));

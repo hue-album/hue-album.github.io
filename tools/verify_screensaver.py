@@ -105,7 +105,7 @@ def run(resources):
         assert layer['sameParent'] and layer['frontZ'] > layer['backdropZ'] and layer['alpha'], layer
         assert layer['size'] <= (960 if label.startswith('desktop') else 480) and layer['fade'] >= 5, layer
         audio_time = c.eval_js('audioPlayer.currentTime')
-        frame_probe = ("hueViewer.scene.getObjectByName('hue-gem-caustics')?.material.map.version"
+        frame_probe = ("hueViewer.scene.getObjectByName('hue-gem-scatter')?.material.uniforms.uTime.value"
                        if track == '03' else 'huePrismVisual.toDataURL()')
         first_frame = c.eval_js(frame_probe)
         pose = '({spin:hueViewer.getCDSpinAngle(), radius:hueViewer.camSpherical.radius, theta:hueViewer.camSpherical.theta})'
@@ -323,14 +323,19 @@ def run(resources):
                 while state()['prismCue'] != cue or abs(c.eval_js('audioPlayer.currentTime') - position) > 2:
                     assert time.monotonic() < deadline, (cue, state())
                     time.sleep(.1)
+                if cue == 'constraint':
+                    assert c.eval_js("""(() => {
+                        const f=hueViewer.scene.getObjectByName('hue-crown-facets');
+                        return f.visible && f.parent.visible && f.material.uniforms.uAlpha.value > 0 &&
+                            f.matrixWorld.elements.every(Number.isFinite);
+                    })()"""), 'Crown fragments missing or invalid'
                 v.save_shot(c, str(out), label + '_' + cue + '.png')
             reaction = c.eval_js("""(() => {
                 const ctx = huePrismVisual.getContext('2d');
                 const {scene, camera} = hueViewer;
                 const gem = scene.getObjectByName('hue-cut-gem');
-                const receiver = scene.getObjectByName('hue-gem-caustics');
-                if (!gem?.visible || !receiver?.visible) return [];
-                const floor = receiver.position.y - 0.18;
+                const wall = scene.getObjectByName('hue-gem-scatter');
+                if (!gem?.visible || !wall?.visible || scene.getObjectByName('hue-gem-caustics')) return [];
                 const peak = (source, minimum) => {
                     const digits = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_';
                     for (let i = 70 * 8; i < 95 * 8; i++)
@@ -340,8 +345,8 @@ def run(resources):
                 };
                 const frame = (at, reduced) => {
                     __drawHueMajesty(ctx, huePrismVisual.width, huePrismVisual.height, at, 0, reduced);
-                    __syncHueMajestyScene(THREE, scene, camera, floor, null, true, 1, innerWidth < 768);
-                    return [receiver.material.opacity, gem.children[0].material.uniforms.glint.value];
+                    __syncHueMajestyScene(THREE, scene, camera, 0, null, true, 1, innerWidth < 768);
+                    return [wall.material.uniforms.uLow.value, gem.children[0].material.uniforms.glint.value];
                 };
                 const compare = (field, dimension, at, reduced) => {
                     if (at === null) return 0;
@@ -350,7 +355,7 @@ def run(resources):
                     HUE_MAJESTY_AUDIO[field] = '0';
                     try {
                         const after = frame(at, reduced)[dimension];
-                        return (before - after) / after;
+                        return dimension === 0 ? before - after : (before - after) / after;
                     } finally { HUE_MAJESTY_AUDIO[field] = saved; }
                 };
                 const low = peak(HUE_MAJESTY_AUDIO.low, 47);
@@ -358,37 +363,18 @@ def run(resources):
                 try {
                     const foot = gem.position.clone().project(camera);
                     const tip = gem.position.clone().add(new THREE.Vector3(0, 1.32 * gem.scale.y, 0)).project(camera);
-                    const rt = receiver.userData?.causticsRT;
-                    let mapWidth = 0, brightCoverage = 0;
-                    if (rt) {
-                        mapWidth = rt.width;
-                        const buf = new Uint8Array(rt.width * rt.height * 4);
-                        hueViewer.renderer.readRenderTargetPixels(rt, 0, 0, rt.width, rt.height, buf);
-                        for (let i = 3; i < buf.length; i += 4)
-                            if (buf[i] > 55) brightCoverage++;
-                        brightCoverage /= (rt.width * rt.height);
-                    } else {
-                        const canvas = receiver.material.map.image;
-                        mapWidth = canvas.width;
-                        const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
-                        for (let i = 3; i < pixels.length; i += 4)
-                            if (pixels[i] > 89) brightCoverage++;
-                        brightCoverage /= (canvas.width * canvas.height);
-                    }
                     const albumDepth = new THREE.Vector3(0, 0, 0).project(camera).z;
                     const aspectRatio = gem.scale.x / Math.max(1e-5, gem.scale.y);
                     return [compare('low', 0, low, false), compare('glint', 1, high, false),
                         compare('low', 0, low, true), compare('glint', 1, high, true),
-                        receiver.position.y - floor, foot.x, (tip.y - foot.y) / 2, mapWidth,
-                        brightCoverage, foot.z - albumDepth, aspectRatio];
+                        foot.x, (tip.y - foot.y) / 2, foot.z - albumDepth, aspectRatio];
                 } finally { frame(audioPlayer.currentTime, false); }
             })()""")
             assert reaction[0] >= .40 and reaction[1] >= 1, reaction
             assert 0 < reaction[2] < reaction[0] and 0 < reaction[3] < reaction[1], reaction
-            assert 0 < reaction[4] < .5 and 0 < reaction[5] < .90 and .015 <= reaction[6] <= .75, reaction
-            # At the finale cue the crown has flown in front of the album.
-            assert reaction[7] <= 512 and .002 < reaction[8] < .65 and reaction[9] < 0, reaction
-            assert abs(reaction[10] - 1.0) < 0.02, ('gem scale distorted', reaction[10])
+            assert 0 < reaction[4] < .90 and .015 <= reaction[5] <= .75, reaction
+            assert reaction[6] < 0, reaction
+            assert abs(reaction[7] - 1.0) < 0.02, ('gem scale distorted', reaction[7])
             print('[MAJESTY_AUDIO_RESPONSE]', reaction, flush=True)
         print('[PRISM_PROFILE_PASSED]', label, layer, flush=True)
     def verify_prism_framing():
@@ -440,10 +426,22 @@ def run(resources):
                     }
                     const wall = scene.getObjectByName(name);
                     const offset = wall?.material?.uniforms?.uPrismOffsetY?.value;
-                    if (!wall?.visible || (name !== 'hue-conquest-wall' && typeof offset === 'number' && !(offset > .15))) return null;
+                    if (!wall?.visible) return null;
                     wall.updateMatrixWorld(true);
                     const ys = [-.5, .5].map(y => new THREE.Vector3(0, y, 0).applyMatrix4(wall.matrixWorld).project(camera).y);
                     const xs = [-.5, .5].map(x => new THREE.Vector3(x, 0, 0).applyMatrix4(wall.matrixWorld).project(camera).x);
+                    // Measure displacement in viewport units. Portrait subtitles reserve
+                    // extra room and the wall overscan changes its texture-space offset.
+                    if (name !== 'hue-conquest-wall' && typeof offset === 'number') {
+                        const portrait = innerWidth < 768 && innerWidth < innerHeight;
+                        const captions = portrait && !document.body.classList.contains('hue-visual-only');
+                        const captionShift = {'hue-weight-wall':.241, 'hue-playdead-wall':.246,
+                                              'hue-devour-wall':.27, 'hue-hero-wall':.335};
+                        if (captions && captionShift[name]) {
+                            const shift = offset * (ys[1] - ys[0]);
+                            if (!Number.isFinite(shift) || Math.abs(shift - captionShift[name]) > .04) return null;
+                        } else if (!(offset > .15)) return null;
+                    }
                     if (name === 'hue-conquest-wall') {
                         // The portrait stage frames its own camera. Wait for the
                         // three real meshes, not the removed firework emitter.
@@ -479,11 +477,18 @@ def run(resources):
                     return {xs, ys, offset, crownTop, lightGap};
                 })()""".replace('WALL_NAME', json.dumps(name))
                 deadline = time.monotonic() + (20 if track == 5 else 12)
+                # The aquarium waits up to 45 s for parallel shader compilation,
+                # then fades in. Keep that budget separate from audio readiness.
+                deadline = time.monotonic() + (50 if track == 4 else 12)
                 result = c.eval_js(probe)
                 while result is None or c.eval_js(floor_pass)['cd']:
-                    assert time.monotonic() < deadline, (label, track, 'no visible centered wall', state())
+                    assert time.monotonic() < deadline, (label, track, 'no visible centered wall', state(), c.eval_js(f"(() => {{const w=hueViewer.scene.getObjectByName({json.dumps(name)});return [w?.visible,w?.material?.uniforms?.uPrismOffsetY?.value,document.body.className,window.__hueScreensaver.prismOpacity(),document.body.style.getPropertyValue('--hue-prism-foreground')]}})()"))
                     time.sleep(.1)
                     result = c.eval_js(probe)
+                # Leave time for the incoming 740 ms dissolve before framing the shot.
+                time.sleep(1.25)
+                result = c.eval_js(probe)
+                assert result is not None, (label, track, 'stage moved out of frame after dissolve')
                 if name is None:
                     assert all(edge <= .5 for edge in result['canvas']), (label, track, result)
                 else:
@@ -497,7 +502,7 @@ def run(resources):
                 rendered_floor = c.eval_js(floor_pass)
                 assert not rendered_floor['cd'], (label, track, rendered_floor)
                 if track == 3:
-                    assert rendered_floor['trackCaustics'], (label, track, rendered_floor)
+                    assert not rendered_floor['trackCaustics'], (label, track, rendered_floor)
                     assert result['lightGap'] < 2, (label, 'halo separated from crown', result)
                 suffix = f'_{at}' if track == 5 else ''
                 v.save_shot(c, str(out), f'{label}_{track:02d}{suffix}_prism.png')

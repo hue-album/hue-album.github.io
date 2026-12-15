@@ -2474,6 +2474,12 @@ ${optics04}
   // 4. 2D 畫布極簡清澈日光背景（底部 y >= 0.89 柔順歸白）
   // ---------------------------------------------------------------------------
   window.__drawHueFishtank = function (ctx, width, height, time, liveBass, reduced) {
+    // The progress ripple must not wait for the aquarium shader to compile.
+    if(window.__hueResponse){
+      let at=-1;
+      for(const contact of impacts04)if(contact<=time)at=contact;
+      window.__hueResponse.cue(4,time,at<0?0:phrase(time,at,at+.075,at+.11,at+.56),liveBass,at);
+    }
     latest = cueState(time, liveBass, reduced);
     const s = latest;
 

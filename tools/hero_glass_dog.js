@@ -671,6 +671,7 @@
   }
 
   function updateGround(state, seconds, speed, reduced) {
+    let contact=-1,weight=0;
     for(let i=0;i<4;i++) {
       const paw=state.landings[i];
       const cycle=Math.floor(legCycle(i,seconds,speed));
@@ -698,8 +699,10 @@
         const travel=(.22+.036*g+freeStride(at,reduced))*(Math.min(1,elapsed/stance(g)) +
           Math.max(0,elapsed-stance(g))*2.45);
         print.set(-reach(i,g)+travel,paw.z,age / duration,power);
+        if(at>contact){contact=at;weight=power;}
       }
     }
+    if(window.__hueResponse)window.__hueResponse.cue(7,seconds,contact,weight,seconds-176.97);
   }
 
   // Each bevelled tile stays in the same instance slot through fitting and release.
@@ -2191,7 +2194,7 @@
       -.052*ramp(seconds,192,205)-.39*ramp(seconds,206,221);
     const phone=window.__hueCinemaFX.portraitFrame();
     const scale = (1+.092*phone.solo)*zoom*approach*Math.min(halfH * (1.02 + .12 * state.center), halfW * (state.mobile ? .9 + .29 * state.center : .82));
-    const placement = (state.mobile ? .34 : .40) * (1 - state.center) + .12 * state.center+.132*phone.caption;
+    const placement = (state.mobile ? .39 : .40) * (1 - state.center) + .12 * state.center+.165*phone.caption;
     camera.getWorldDirection(state.forward);
     // Keep a shallow view across the plane even when the rig is raised behind the CD.
     state.root.quaternion.copy(camera.quaternion);

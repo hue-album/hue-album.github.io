@@ -1053,7 +1053,7 @@ const HUE_DEVOUR_AUDIO = {
     }
   }
 
-  function swallowLyrics(wall,camera,mobile){
+  function swallowLyrics(wall,camera,mobile,holes){
     const body=document.body.classList, audio=window.audioPlayer;
     if(!audio || document.hidden || latest.reduced || !body.contains('hue-prism-active') ||
        body.contains('hue-visual-only') || body.contains('rgb-lightbox-open') ||
@@ -1083,10 +1083,9 @@ const HUE_DEVOUR_AUDIO = {
     if(c.cursor && c.t===t && !changed && !c.flight && !c.tails)return;
     const departed=changed && c.line.nextElementSibling===line;
     const rest=c.t<tail && t>=tail;
-    let holes;
     if(!jump && !audio.seeking && !audio.paused && (departed||rest) && !c.line.hasAttribute('data-devoured') &&
        getComputedStyle(scroll).visibility!=='hidden' && parseFloat(getComputedStyle(scroll).opacity)>.12){
-      holes=horizons(wall,camera,latest.time);
+      if(!holes)holes=horizons(wall,camera,latest.time);
       takeLine(c,c.line,t,holes,tail===261.34 && rest);
     }
     syncInkHistory(c,scroll,line,inRest);
@@ -1119,10 +1118,14 @@ const HUE_DEVOUR_AUDIO = {
       const u=this.material.uniforms;
       u.uAfterA.value.set(0,0,0,0);u.uAfterB.value.set(0,0,0,0);
       u.uInkA.value.set(0,0,0,0);u.uInkB.value.set(0,0,0,0);
-      swallowLyrics(this,camera,camera.aspect<1);
+      const trace=window.__hueResponse;
+      const holes=this.userData.measureFocus || (trace && trace.railVisible()) ? horizons(this,camera,latest.time) : null;
+      if(trace && holes)trace.cue(9,latest.time,holes[0].x/innerWidth,holes[1].x/innerWidth,holes[0].r/innerHeight);
+      swallowLyrics(this,camera,camera.aspect<1,holes);
       if(this.userData.measureFocus){
-        const h=horizons(this,camera,latest.time)[0];
-        this.userData.measureFocus.set(h.x/innerWidth,1-h.y/innerHeight,h.r/innerHeight);
+        const [h,other]=holes;
+        this.userData.measureFocus.uHole.value.set(h.x/innerWidth,1-h.y/innerHeight,h.r/innerHeight);
+        this.userData.measureFocus.uTwin.value.set(other.x/innerWidth,1-other.y/innerHeight,other.r/innerHeight);
       }
     };
     scene.add(wallMesh);

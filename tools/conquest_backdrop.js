@@ -2364,6 +2364,7 @@ const HUE_CONQUEST_AUDIO = {
     const seconds = Number.isFinite(playbackTime) ? playbackTime : s.time;
     const performanceCues = r.performance;
     readPerformance(seconds,s.reduced,performanceCues);
+    if(window.__hueResponse)window.__hueResponse.cue(5,seconds,performanceCues.heart,performanceCues.guitar,seconds-sliceImpact);
 
     camera.getWorldDirection(r.forward);
     const camDist = Math.max(12, camera.position.length());
@@ -2540,7 +2541,7 @@ const HUE_CONQUEST_AUDIO = {
     const aim=r.portraitAim.set(0,pivotHeight,0).multiplyScalar(stageSize).applyQuaternion(r.stage.quaternion);
     r.stage.position.copy(camera.position).addScaledVector(r.forward,stageDepth)
       .addScaledVector(r.right,halfHeight*camera.aspect*(mobile ? finalePan-.39*Math.sin(3*orbitAngle)*opening : lerp(.21,.085,orbitReturn)+desktopPan))
-      .addScaledVector(r.up,halfHeight*(.082*phone.caption+ (mobile ? lerp(.185,.235,steady)-.075*opening+portraitLift+finaleLift : -.055*(1-steady)-.055*opening+portraitLift+finaleLift)))
+      .addScaledVector(r.up,halfHeight*(.106*phone.caption+ (mobile ? lerp(.185,.235,steady)-.075*opening+portraitLift+finaleLift : -.055*(1-steady)-.055*opening+portraitLift+finaleLift)))
       .sub(aim);
     r.stage.userData.elevation = elevation;
     r.stage.userData.azimuth = orbitAngle;

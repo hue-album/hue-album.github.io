@@ -308,7 +308,7 @@
     [[41,44,47,51],[90,94,98,102],[113,115,123,127],[191,194,197,201],[220,223,226,231],[234,236,245,249],[325,329,331,334],[334,336,342,347]],
     [[27,41,56,61],[62.8,65.48,87,90.8],[176.5,179.17,201,204.6],[201.8,203,235,240.8],[239.5,242.54,267,271.5]],
     [[52,54,56,58.6],[87,90,94,98],[101,104,107,110],[145,149,152,156],[184,187,191,195],[216,220,226,229],[231,233,238,242],[248,251,254,257],[257,260,264,269],[283,285,292,298]],
-    [[51,53,54,57],[65,67,69,71],[119,121,122,124],[124,126,128,131],[178,181,184,188],[211,213,217.9,221.8],[217.7,218.15,220.3,223.6],[228,231,233,236]],
+    [[51,53,54,57],[65,67,69,71],[119,121,122,124],[124,126,128,131],[178,181,184,188],[211,213,217.9,221.8],[217.7,218.31,220.3,223.6],[228,231,233,236]],
     [[26,29,32,36],[67,70,77,81],[86,89,93,97],[101,104,105,109],[134,137,142,148],[164,168,172,176],[176,179,185,191],[271,274,278,283],[285,289,293,298],[350,353,357,361]],
     [[19,20,23,26],[28,30,32,35],[46,49,52,55],[57,60,62,65],[100,103,107,111],[158,161,164,168],[170,172,175,179],[186,188.64,192,197],[198,200,204,209]],
     [[59,61,64,68],[86,89,91,95],[103,106,109,112],[132,135,140,145],[221,224,227,231],[238,241,245,250],[257,261,264,265],[265,266.5,268,269.9]],
@@ -360,13 +360,17 @@
   var focusShader = `
     varying vec2 vUv;
     uniform sampler2D uAlbum,uBackdrop,uSubject;
-    uniform float uRack,uFront,uSongId,uMoment,uClose,uRatio,uGlass;
-    uniform vec3 uHole;
+    uniform float uPulse,uRack,uFront,uSongId,uMoment,uClose,uRatio,uGlass;
+    uniform vec3 uHole,uTwin;
     uniform vec2 uSoft;
     uniform vec4 uDisc,uPage;
     uniform vec3 uLook;
     uniform vec2 uStep;
     uniform float uOpacity,uFade,uMusic,uFloorY;
+    float lensWeight(float distanceRatio){
+      float x=distanceRatio-1.13;
+      return smoothstep(.12,.6,distanceRatio)*exp(-6.6*(sqrt(x*x+.0025)-.05));
+    }
     float zone(vec4 rect){
       vec2 d=abs(vUv-rect.xy)/rect.zw;
       return 1.-smoothstep(.55,1.85,length(d*d)*.78);
@@ -390,27 +394,42 @@
       float whiteFloor=1.-smoothstep(floorY*.48,floorY+.24,vUv.y);
       strength*=1.-whiteFloor*uMusic;
       b=mix(b,vec4(1.),(1.-strength)*uOpacity*uFade);
-      if(uOpacity<1. || uRack>0.){
+      if(uOpacity<1. || uRack>0. || uGlass>0.){
         vec2 uv=vUv, aspect=vec2(uRatio,1.);
         vec2 local=(vUv-uDisc.xy)*aspect;
         float radius=length(local);
         float ring=0.;
-        if(uSongId==9.){
+        if(uSongId==9. && uGlass>0.){
           vec2 d=(vUv-uHole.xy)*aspect;
           float r=max(.001,length(d)), edge=max(.025,uHole.z);
           float peak=uMoment<110.?76.34:(uMoment<200.?153.52:222.53);
           float age=uMoment-peak;
           float wave=exp(-36.*abs(r-edge-.26*age))*step(0.,age);
-          float band=exp(-7.*abs(r/edge-1.13));
-          uv+=d/aspect/r*(.021*wave+.036*band)*uGlass;
-          ring=band*.42+wave*.55;
+          float band=lensWeight(r/edge);
+          // Fold the secondary lens into the primary as the horizons merge.
+          vec2 d2=(vUv-uTwin.xy)*aspect;
+          float r2=max(.001,length(d2)), edge2=max(.025,uTwin.z);
+          float separate=smoothstep(.25,1.45,length((uHole.xy-uTwin.xy)*aspect)/(edge+edge2));
+          float second=separate*lensWeight(r2/edge2);
+          vec2 pull=d/r*(.021*wave+.036*band)+d2/r2*(.036*second);
+          // A narrow Einstein ring alone misses the cover as the pair orbits.
+          // Give each mass a smooth, finite field beyond the bright rim.
+          float reach=.24+.85*edge;
+          float reach2=.24+.85*edge2;
+          vec2 field=d*reach/(r*r+reach*reach)
+            +separate*d2*reach2/(r2*r2+reach2*reach2);
+          field*=(.112+.014*uPulse)/(1.+.65*separate);
+          vec2 offset=pull/max(1.,band+second)+field;
+          vec2 margin=min(vUv,1.-vUv)*aspect;
+          uv+=offset*uGlass/aspect*smoothstep(0.,.10,min(margin.x,margin.y));
+          ring=max(band,second)*.42+wave*.55;
         }else if(uSongId==6.||uSongId==4.){
           float age=uMoment-(uSongId==6.?177.6:220.17);
           ring=exp(-51.*abs(radius-.24*age))*step(0.,age);
           uv+=local/aspect/max(.001,radius)*.017*ring*uGlass;
         }else if(uSongId==5.){
           float slash=vUv.y-.54+(vUv.x-.5)*.49;
-          float pulse=exp(-7.*abs(uMoment-218.12));
+          float pulse=exp(-7.*abs(uMoment-218.31));
           ring=exp(-92.*abs(slash))*pulse;
           uv.y+=.014*sign(slash)*pulse*uGlass;
         }else if(uSongId==2.){
@@ -422,10 +441,13 @@
         }
         vec4 f=texture2D(uAlbum,uv);
         if(uRack>0.){
-          vec2 d=uSoft*uRack;
+          // Keep page type sharp and soften peripheral glass first.
+          float paper=zone(uPage);
+          float peripheral=1.-smoothstep(.08,.59,radius);
+          vec2 d=uSoft*uRack*(1.23-.39*peripheral-.47*paper);
           vec4 soft=.25*(texture2D(uAlbum,uv+d)+texture2D(uAlbum,uv-d)
              +texture2D(uAlbum,uv+vec2(d.x,-d.y))+texture2D(uAlbum,uv+vec2(-d.x,d.y)));
-          f=mix(f,soft,.64*uRack)*(1.-.28*uRack);
+          f=mix(f,soft,(.65-.45*paper)*uRack)*(1.-(.27-.18*paper)*uRack);
         }
         f*=uOpacity;
         f.rgb+=ring*uGlass*vec3(.81,.93,1.)*f.a;
@@ -434,17 +456,26 @@
         if(uFront>0.){
           vec4 g=texture2D(uSubject,vUv);
           if(uClose>.001){
-            vec2 d=uClose*uSoft*1.65;
-            g=.32*g+.17*(texture2D(uSubject,vUv+d)+texture2D(uSubject,vUv-d)
+            vec2 d=uClose*uSoft*.65;
+            g=.64*g+.09*(texture2D(uSubject,vUv+d)+texture2D(uSubject,vUv-d)
               +texture2D(uSubject,vUv+vec2(-d.x,d.y))+texture2D(uSubject,vUv+vec2(d.x,-d.y)));
           }
-          g.rgb=mix(g.rgb,vec3(g.a),.42*(1.-uFront));
+          float approach=smoothstep(.04,.84,uFront);
+          g.rgb=mix(g.rgb,vec3(g.a),.33*(1.-approach));
+          g.rgb+=max(vec3(0.),g.rgb-.6*g.a)*uPulse*.16*approach;
           if(uSongId==7.||uSongId==4.||uSongId==3.){
             vec2 bend=vec2(g.r-g.b,g.g-.41*g.a)*.065/aspect;
             vec4 image=texture2D(uAlbum,uv+bend);
             float amount=uGlass*g.a*image.a*.36;
             vec3 glass=vec3(texture2D(uAlbum,uv+1.32*bend).r,image.g,texture2D(uAlbum,uv+.69*bend).b);
             g.rgb=mix(g.rgb,glass*g.a,amount);
+          }
+          // Preserve the glass silhouette only over opaque album pixels.
+          if((uSongId==6.||uSongId==8.||uSongId==7.) && f.a>.001 && g.a>.001){
+            float cover=f.a*uFront;
+            float light=dot(f.rgb,vec3(.213,.715,.072))/f.a;
+            vec3 accent=mix(vec3(.96,.985,1.),vec3(.24,.31,.43),smoothstep(.34,.81,light));
+            g.rgb=mix(g.rgb,accent*g.a,.32*cover);
           }
           vec4 behind=g+b*(1.-g.a);
           vec4 front=f+b*(1.-f.a);
@@ -469,10 +500,13 @@
       Math.max(.065,Math.min(.65,(x1-x0)*.25)),Math.max(.065,Math.min(.65,(y1-y0)*.25)));
   }
   function releaseFocus(){
+    window.__hueResponse.unbind();
     if(!prismComposite)return;
     var pass=prismComposite;
     if(pass.albumLive)pass.album.dispose();
-    if(pass.active)pass.backdrop.dispose();
+    if(pass.sharpLive)pass.backdrop.dispose();
+    if(pass.softLive)pass.soft.dispose();
+    pass.sharpLive=pass.softLive=false;
     if(pass.subjectLive)pass.subject.dispose();
     pass.subjectLive=false;
     pass.albumLive=pass.active=false;
@@ -489,9 +523,9 @@
       album.texture.encoding=backdrop.texture.encoding=renderer.outputEncoding;
       var material=new THREE.ShaderMaterial({
         uniforms:{
-          uSongId:{value:0},uMoment:{value:0},uGlass:{value:0},uRatio:{value:1},uClose:{value:0},uHole:{value:new THREE.Vector3()},
+          uSongId:{value:0},uMoment:{value:0},uGlass:{value:0},uRatio:{value:1},uClose:{value:0},uHole:{value:new THREE.Vector3()},uTwin:{value:new THREE.Vector3()},
           uRack:{value:0},uFront:{value:0},uSubject:{value:null},uSoft:{value:new THREE.Vector2()},
-          uAlbum:{value:null},uBackdrop:{value:backdrop.texture},uOpacity:{value:1},uFade:{value:1},uMusic:{value:0},uFloorY:{value:.3},
+          uPulse:{value:0},uAlbum:{value:null},uBackdrop:{value:backdrop.texture},uOpacity:{value:1},uFade:{value:1},uMusic:{value:0},uFloorY:{value:.3},
           uDisc:{value:new THREE.Vector4()},uPage:{value:new THREE.Vector4()},
           uLook:{value:new THREE.Vector3()},uStep:{value:new THREE.Vector2()}
         },
@@ -515,7 +549,10 @@
     if(Math.abs(t-pass.lastT)>.65)k=1;
     pass.lastT=t;
     var cue=cueFocus(track,t);
-    var target=cue*opacity*fade;
+    // Pull focus on phrases. Attacks catch the light without shaking the camera.
+    var energy=window.__hueResponse.lightLevel(Number(track));
+    pass.glint=pass.track===track && pass.glint!=null?pass.glint+(energy-pass.glint)*k:energy;
+    var target=cue*opacity*fade*(.94+.06*pass.glint);
     pass.rack=pass.active && pass.track===track ? pass.rack+(target-pass.rack)*k : target;
     pass.track=track;
     var rack=pass.rack>.002?pass.rack:0;
@@ -527,23 +564,26 @@
     var hero=flight>.002 && takeDepth(scene,id,t,pass);
     var split=pass.split;
     var crown=id===3 && hero && !split ? hero:null;
-    var hole=id===9 && rack && scene.getObjectByName('hue-devour-wall');
-    u.uSongId.value=id;
+    // Keep the lens independent of the timed rack focus and its album softening.
+    var lens=id===9 && !isReduced() ? opacity*fade*pass.cross:0;
+    var hole=lens>.001 && scene.getObjectByName('hue-devour-wall');
+    u.uPulse.value=pass.glint;u.uSongId.value=id;
     u.uRatio.value=camera.aspect;
     u.uMoment.value=t;
-    u.uGlass.value=flight*(music ? .7:1);
+    u.uGlass.value=(id===9 ? (hole && hole.visible ? Math.max(.88*lens,flight):0):flight)*(music ? .7:1);
     u.uClose.value=flight*(id===3 ? depthWindow(t,75,77,78,80)+depthWindow(t,189,191,192,194)+depthWindow(t,258,260,261,263):
       id===2 ? depthWindow(t,116,118,119,121)+depthWindow(t,237,239,240,242):
       id===7 ? depthWindow(t,59,61,62,64)+depthWindow(t,188,190,191,193):0);
     var depthGain=rack*(book ? .26:music ? .71:1);
-    var reveal=depthGain*(crown ? .12:.87);
+    var reveal=depthGain*(crown ? .12:hero ? .76:.93);
     var radius=(3+2*book)*look[2]*(1-.94*reveal);
     u.uRack.value=depthGain;
     u.uSoft.value.set(1.8/innerWidth,1.8/innerHeight);
-    var strength=[0,.63,.58,1,1,.94,.84,.97,.72][id];
+    var strength=[0,.64,.72,1,1,.92,1,.98,1][id];
+    if(id===4 && t<100)strength*=depthWindow(t,54.111,54.35,57.7,58.58);
     if(id===5)strength*=depthWindow(t,217.7,218.16,220.3,223.5);
     if(id===4 && t>100)strength*=depthWindow(t,220.17,221,296,298);
-    u.uFront.value=hero?Math.max(.0001,easeFocus((flight-.06)/.87)*strength*(music ? .8:1)):0;
+    u.uFront.value=hero?Math.max(.0001,easeFocus((flight-.06)/.87)*strength*(music ? (id===6||id===3||id===8 ? .94:.83):1)):0;
     
     u.uLook.value.lerp(pass.point.set((.55-.2*book)*look[0]+.39*reveal,(.75-.15*book)*look[1]+.22*reveal,radius),k); u.uStep.value.set(u.uLook.value.z/innerWidth,u.uLook.value.z/innerHeight);
     u.uOpacity.value=opacity;u.uFade.value=fade;
@@ -553,14 +593,26 @@
     projectFocus(pass,disc,camera,u.uDisc.value,63,disc.rotation.z);
     projectFocus(pass,music?page:null,camera,u.uPage.value,63);
     renderer.getDrawingBufferSize(pass.size);
-    var blend=opacity<1||rack>0,auto=renderer.autoClear,hidden=pass.hidden;
+    var blend=opacity<1||rack>0||u.uGlass.value>0,auto=renderer.autoClear,hidden=pass.hidden;
     var scale=blend ? 1 :Math.min(.75,1/renderer.getPixelRatio());
-    pass.backdrop.setSize(Math.max(1,Math.round(pass.size.x*scale)),Math.max(1,Math.round(pass.size.y*scale)));
+    // Reuse each size across short cue gaps. On large buffers limit peak memory.
+    var hold=pass.size.x*pass.size.y>2400000 ? 0 : (innerWidth<768?1600:3200);
+    if(blend){
+      pass.sharpLive=true;pass.lastSharp=now;
+      if(pass.softLive && now-pass.lastSoft>hold){pass.soft.dispose();pass.softLive=false;}
+    }else{
+      if(!pass.soft)pass.soft=pass.backdrop.clone();
+      pass.softLive=true;pass.lastSoft=now;
+      if(pass.sharpLive && now-pass.lastSharp>hold){pass.backdrop.dispose();pass.sharpLive=false;}
+    }
+    var backgroundTarget=blend ? pass.backdrop : pass.soft;
+    u.uBackdrop.value=backgroundTarget.texture;
+    backgroundTarget.setSize(Math.max(1,Math.round(pass.size.x*scale)),Math.max(1,Math.round(pass.size.y*scale)));
     var parts=pass.parts||(pass.parts=[]),rest=pass.rest||(pass.rest=[]);
     var selective=id===1||id===5||(id>=6&&id<=8)||!!split;
     pass.active=true;
     try{
-      if(hole)hole.userData.measureFocus=u.uHole.value;
+      if(hole)hole.userData.measureFocus=u;
       if(crown){
         if(!pass.from){pass.from=new THREE.Vector3();pass.dest=new THREE.Vector3();}
         var travel=flight*(1-depthWindow(t,199.5,201.8,241.6,244.3));
@@ -570,10 +622,10 @@
         var x=music ? u.uDisc.value.x*2-1 : 0;
         var y=music ? u.uDisc.value.y*2-1 : (camera.aspect<1 ? .245:.04);
         var sweep=Math.cos(arc*.31);
-        ndc.x+=travel*(x+(camera.aspect<1 ? .265:.21)*sweep-ndc.x);
-        ndc.y+=travel*(y+.105+.116*Math.sin(arc*.31)-ndc.y);
+        ndc.x+=travel*(x+(camera.aspect<1 ? .195:.21)*sweep-ndc.x);
+        ndc.y+=travel*(y+(camera.aspect<1 ? .075:.105)+.098*Math.sin(arc*.31)-ndc.y);
         crown.position.copy(ndc.unproject(camera));
-        var swell=1+travel*(camera.aspect<1 ? .44:.33);
+        var swell=1+travel*(camera.aspect<1 ? .32:.33);
         crown.scale.multiplyScalar(swell);
         crown.updateMatrixWorld(true);
       }
@@ -587,7 +639,7 @@
           else for(var p of parts)p.visible=false;
         }else hero.visible=false;
       }
-      drawPass(pass.backdrop,false);
+      drawPass(backgroundTarget,false);
       if(hero)hero.visible=true;
       for(var root of scene.children){
         if(root.visible&&root.name.indexOf('hue-')===0){
@@ -601,7 +653,7 @@
           pass.subject=new THREE.WebGLRenderTarget(1,1);
           pass.subject.texture.encoding=renderer.outputEncoding;
         }
-        pass.subject.setSize(pass.size.x,pass.size.y);pass.subjectLive=true;
+        pass.subject.setSize(pass.size.x,pass.size.y);pass.subjectLive=true;pass.lastSubject=now;
         if(split)split.value=1;
         for(var p of parts)p.visible=true;
         for(var p of rest)p.visible=false;
@@ -611,8 +663,9 @@
         u.uSubject.value=pass.subject.texture;
       }else{
         u.uFront.value=0;u.uSubject.value=null;
-        if(pass.subjectLive){pass.subject.dispose();pass.subjectLive=false;}
+        if(pass.subjectLive && now-pass.lastSubject>hold){pass.subject.dispose();pass.subjectLive=false;}
       }
+      window.__hueResponse.bind(backgroundTarget.texture,pass.size,id,t,fade*opacity,disc.rotation.z);
       if(blend){
         pass.album.setSize(pass.size.x,pass.size.y);
         pass.albumLive=true;
@@ -620,13 +673,14 @@
         u.uAlbum.value=pass.album.texture;
       }else{
         u.uAlbum.value=null;
-        if(pass.albumLive){pass.album.dispose();pass.albumLive=false;}
+        if(pass.albumLive && now-pass.lastSharp>hold){pass.album.dispose();pass.albumLive=false;}
       }
       renderer.setRenderTarget(null);
       renderer.render(pass.scene,pass.camera);
       // Keep the steady foreground on the native multisampled drawing buffer.
       if(!blend){renderer.autoClear=false;drawPass(null,true);}
     }finally{
+      window.__hueResponse.unbind();
       renderer.autoClear=auto;
       renderer.setRenderTarget(null);
       if(hole)hole.userData.measureFocus=null;
@@ -701,9 +755,9 @@
           // Move the procedural pattern within its full-screen plane.
           // The crown's halo follows the same offset as its hanging gem.
           var offset = obj.name === 'hue-gem-scatter' ? 0.68 : 0.44;
-          if(obj.name==='hue-devour-wall')offset-=.025*phone.solo+.145*phone.caption;
-          if(obj.name==='hue-weight-wall')offset-=.045*phone.solo+.154*phone.caption;
-          if(obj.name==='hue-playdead-wall')offset-=.04*phone.solo+.154*phone.caption;
+          if(obj.name==='hue-devour-wall')offset-=.025*phone.solo+.174*phone.caption;
+          if(obj.name==='hue-weight-wall')offset-=.045*phone.solo+.18*phone.caption;
+          if(obj.name==='hue-playdead-wall')offset-=.04*phone.solo+.18*phone.caption;
           if(obj.name==='hue-hero-wall')offset-=.105*phone.caption;
           obj.material.uniforms.uPrismOffsetY.value = offset * halfH * centerBlend / obj.scale.y;
         } else {
@@ -727,11 +781,14 @@
     var active=innerWidth<768 && innerWidth<innerHeight && classes.contains('hue-prism-only')?1:0;
     var text=active && !classes.contains('hue-visual-only')?1:0;
     phoneFrame.solo+=(active-phoneFrame.solo)*k;
-    phoneFrame.caption+=(text-phoneFrame.caption)*k;
+    // On short phones the fixed transport occupies more of the stage.
+    var compact=easeFocus((815-innerHeight)/180);
+    phoneFrame.caption+=(text*(1+.14*compact)-phoneFrame.caption)*k;
     return phoneFrame;
   }
   window.__hueCinemaFX = {
     portraitFrame:portraitFrame,
+    scoreFocus:cueFocus,
     smoothBass: smoothBass,
     triggerDissolve: triggerDissolve,
     backdropMix: backdropMix,

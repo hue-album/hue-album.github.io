@@ -2,6 +2,7 @@
 """驗證生成後 index.html 的所有內嵌 <script> 語法（node --check）、24 張 WebP 與靜態結構完整性。"""
 
 import argparse
+import hashlib
 import html.parser
 import io
 import json
@@ -112,6 +113,13 @@ def check_html(index_path, assets_dir, baseline_path=None):
     assert len(local_scripts) == 1, local_scripts
     guide_path = os.path.join(os.path.dirname(index_path), local_scripts[0])
     assert os.path.isfile(guide_path), guide_path
+    with open(guide_path, encoding="utf-8") as f:
+        fx_urls=re.findall(r'src="([^"]*play-fx-[0-9a-f]{12}\.js)"',f.read())
+    assert len(fx_urls)==1, fx_urls
+    fx_path=os.path.join(os.path.dirname(index_path),fx_urls[0])
+    with open(fx_path,"rb") as f:
+        assert hashlib.sha256(f.read()).hexdigest()[:12] in os.path.basename(fx_path)
+    subprocess.run(["node","--check",fx_path],check=True)
     result = subprocess.run(["node", "--check", guide_path], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
 

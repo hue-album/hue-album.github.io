@@ -140,7 +140,6 @@ const HUE_MAJESTY_AUDIO = {
   }
 
   let latest = cueState(0, 0, false);
-  let lastRenderer = null;
 
   // ---------------------------------------------------------------------------
   // 1. 懸吊水晶皇冠（Faceted Royal Crystal Crown）
@@ -758,152 +757,6 @@ const HUE_MAJESTY_AUDIO = {
   }
 
   // ---------------------------------------------------------------------------
-  // 4. Maxime Heckel GPU Multi-Pass Caustics Pipeline（同源彩虹折射光束母版）
-  //    同時驅動「右上寶石 → 全畫面散射光幕」與「CD 下方水平面放射彩虹光影」！
-  // ---------------------------------------------------------------------------
-  function buildNormalPassMaterial(THREE) {
-    return new THREE.ShaderMaterial({
-      side: THREE.DoubleSide,
-      vertexShader: /* glsl */ `
-        varying vec3 vWorldNormal;
-        varying float vDepth;
-        void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldNormal = normalize(mat3(modelMatrix) * normal);
-          vec4 mv = viewMatrix * wp;
-          vDepth = clamp((-mv.z - 2.0) / 8.0, 0.0, 1.0);
-          gl_Position = projectionMatrix * mv;
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        varying vec3 vWorldNormal;
-        varying float vDepth;
-        void main() {
-          vec3 n = normalize(vWorldNormal);
-          if (!gl_FrontFacing) n = -n;
-          gl_FragColor = vec4(n * 0.5 + 0.5, 0.25 + 0.75 * vDepth);
-        }
-      `,
-    });
-  }
-
-  function buildCausticsPassMaterial(THREE, normalTex) {
-    return new THREE.ShaderMaterial({
-      extensions: { derivatives: true },
-      uniforms: {
-        uNormalTex: { value: normalTex },
-        uLightDir: { value: new THREE.Vector3(0.45, 0.78, 0.42).normalize() },
-        uSpread: { value: 0.9 },
-        uWarmth: { value: 0.25 },
-        uLow: { value: 0 },
-        uGlint: { value: 0 },
-        uGemAngle: { value: 0 },
-        uTime: { value: 0 },
-      },
-      vertexShader: /* glsl */ `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = vec4(position.xy, 0.0, 1.0);
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform sampler2D uNormalTex;
-        uniform vec3 uLightDir;
-        uniform float uSpread;
-        uniform float uWarmth;
-        uniform float uLow;
-        uniform float uGlint;
-        uniform float uGemAngle;
-        uniform float uTime;
-        varying vec2 vUv;
-
-        // Maxime Heckel 畫面空間面積收斂比（dFdx/dFdy）計算真實 GPU 折射焦散
-        float computeCausticChannel(vec2 uv, float ior, float offsetScale) {
-          vec4 sampleData = texture2D(uNormalTex, uv);
-          float mask = step(0.05, sampleData.a);
-          vec3 N = normalize(sampleData.rgb * 2.0 - 1.0);
-          vec3 L = normalize(uLightDir);
-          vec3 refr = refract(-L, N, 1.0 / ior);
-          if (length(refr) < 1e-3) refr = reflect(-L, N);
-
-          vec3 basePos = vec3((uv - 0.5) * 4.4, 0.0);
-          float tHit = (0.65 + sampleData.a * 0.9) / max(0.18, abs(refr.y));
-          vec3 projPos = basePos + vec3(refr.x, refr.z, 0.0) * tHit * offsetScale * mask;
-
-          float oldArea = length(dFdx(basePos)) * length(dFdy(basePos));
-          float newArea = length(dFdx(projPos)) * length(dFdy(projPos));
-          float ratio = clamp(oldArea / max(newArea, 1e-4), 0.0, 4.2);
-          return pow(max(0.0, ratio - 0.40), 1.45) * mask;
-        }
-
-        void main() {
-          vec2 p = (vUv - 0.5) * 2.0;
-          float dist = length(p);
-          float ang = atan(p.y, p.x);
-
-          // 1) 真實 GPU 法線折射焦散（3 色道彩虹色散偏移）
-          float offScale = 0.25 + 0.12 * uSpread + 0.08 * uLow;
-          vec2 dispShift = normalize(p + vec2(1e-4)) * (0.011 + 0.006 * uSpread);
-          float cR = computeCausticChannel(vUv - dispShift, 2.34, offScale * 1.08);
-          float cG = computeCausticChannel(vUv,             2.417, offScale);
-          float cB = computeCausticChannel(vUv + dispShift, 2.51, offScale * 0.92);
-
-          vec3 gpuCaustic = vec3(cR, cG, cB) * (0.72 + 0.42 * uLow + 0.26 * uGlint);
-
-          // 2) 與附圖 CD 下方同款的「細長銳利＋柔和彩虹色散」放射光束！
-          float rot = uGemAngle * 0.55;
-          float reach = 0.92 + 0.12 * uSpread + 0.10 * uLow;
-          float beamEnv = smoothstep(reach, 0.08, dist) * smoothstep(0.02, 0.16, dist);
-
-          // 每道細長光束依角度產生清晰的紅／金／青／藍紫三原色展開（完全還原附圖質感）
-          float dAng = 0.036; // 色散張角
-          float bR = pow(max(0.0, cos((ang - dAng) * 6.0 - rot * 0.9 + 0.4)), 22.0) * 0.95
-                   + pow(max(0.0, cos((ang - dAng * 0.8) * 9.0 + rot * 0.7 - 1.1)), 30.0) * 0.85
-                   + pow(max(0.0, cos((ang - dAng * 0.6) * 13.0 - rot * 1.1 + 2.0)), 38.0) * 0.55;
-
-          float bG = pow(max(0.0, cos(ang * 6.0 - rot * 0.9 + 0.4)), 22.0) * 0.98
-                   + pow(max(0.0, cos(ang * 9.0 + rot * 0.7 - 1.1)), 30.0) * 0.88
-                   + pow(max(0.0, cos(ang * 13.0 - rot * 1.1 + 2.0)), 38.0) * 0.58;
-
-          float bB = pow(max(0.0, cos((ang + dAng) * 6.0 - rot * 0.9 + 0.4)), 22.0) * 1.05
-                   + pow(max(0.0, cos((ang + dAng * 0.8) * 9.0 + rot * 0.7 - 1.1)), 30.0) * 0.96
-                   + pow(max(0.0, cos((ang + dAng * 0.6) * 13.0 - rot * 1.1 + 2.0)), 38.0) * 0.68;
-
-          // 柔和銀白寬光暈托底
-          float softFan = pow(max(0.0, cos(ang * 4.0 - rot * 0.5 + 0.2)), 4.0) * 0.24;
-          vec3 beamCol = (vec3(bR, bG, bB) + vec3(softFan * 0.92, softFan * 0.96, softFan * 1.05))
-            * beamEnv * (0.78 + 0.54 * uLow + 0.28 * uGlint);
-
-          // 3) 中心聚光核心 + 浮動彩虹焦散光斑（Caustic Shards）
-          float coreBloom = exp(-dist * dist * 18.0) * (0.68 + 0.45 * uLow + 0.30 * uGlint);
-          float shardRing1 = exp(-pow((dist - (0.42 + 0.07 * uSpread)) * 7.0, 2.0));
-          float shardRing2 = exp(-pow((dist - (0.68 + 0.06 * uSpread)) * 6.5, 2.0));
-          float shardPat1 = pow(max(0.0, sin(ang * 7.0 - rot * 0.8) * cos(ang * 4.0 + rot * 0.5)), 6.0);
-          float shardPat2 = pow(max(0.0, cos(ang * 11.0 + rot * 0.6) * sin(ang * 3.0 - rot * 0.4)), 8.0);
-          vec3 shardSpec = 0.5 + 0.5 * cos(ang * 3.0 + rot + vec3(0.0, 2.094, 4.188));
-          vec3 shards = mix(vec3(0.95, 0.98, 1.0), shardSpec, 0.68)
-            * (shardRing1 * shardPat1 * 0.75 + shardRing2 * shardPat2 * 0.55)
-            * (0.65 + 0.50 * uLow + 0.45 * uGlint);
-
-          vec3 total = gpuCaustic * 0.75 + beamCol + vec3(0.95, 0.98, 1.0) * coreBloom + shards;
-
-          // 外緣平滑歸零避免邊界切痕
-          float edgeMask = smoothstep(0.99, 0.74, dist);
-          total *= edgeMask;
-
-          float alpha = clamp(max(total.r, max(total.g, total.b)), 0.0, 1.0);
-          gl_FragColor = vec4(clamp(total, 0.0, 1.4), alpha);
-        }
-      `,
-    });
-  }
-
-  // ---------------------------------------------------------------------------
-  // 5. 雙層光影接收材質：
-  //    A) 全畫面 GPU 動態鑽石光網＋飄移捕光光斑（hue-gem-scatter，呼應鑽石光影燈牆面）
-  //    B) CD 下方水平面連動彩虹折射光影（hue-gem-caustics）
-  // ---------------------------------------------------------------------------
   function buildWallCausticMaterial(THREE) {
     return new THREE.ShaderMaterial({
       transparent: true,
@@ -1143,54 +996,6 @@ const HUE_MAJESTY_AUDIO = {
 
       `,
     });
-  }
-
-  function buildFloorReceiverMaterial(THREE, causticsTex) {
-    const mat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.NormalBlending,
-      uniforms: {
-        uMap: { value: causticsTex },
-        uOpacity: { value: 0 },
-      },
-      vertexShader: /* glsl */ `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform sampler2D uMap;
-        uniform float uOpacity;
-        varying vec2 vUv;
-        void main() {
-          vec2 p = (vUv - 0.5) * 2.0;
-          float fade = smoothstep(1.0, 0.60, length(p));
-          vec4 tex = texture2D(uMap, vUv);
-          // 無光束處嚴格 alpha = 0（徹底杜絕地板黑灰圈！），僅呈現純淨明亮的彩虹光束
-          float peak = max(tex.r, max(tex.g, tex.b));
-          float beamMask = smoothstep(0.10, 0.42, peak);
-          vec3 normCol = tex.rgb / max(peak, 1e-4);
-          vec3 vivid = mix(vec3(1.0), normCol, 0.64);
-          vivid = mix(vivid, vec3(1.0), smoothstep(0.68, 1.12, peak) * 0.52);
-          float alpha = clamp(beamMask * 0.74, 0.0, 0.76) * fade * uOpacity;
-          gl_FragColor = vec4(vivid, alpha);
-        }
-      `,
-    });
-    mat.map = causticsTex;
-    let opacityBacking = 0;
-    Object.defineProperty(mat, 'opacity', {
-      get() { return opacityBacking; },
-      set(v) {
-        opacityBacking = v;
-        mat.uniforms.uOpacity.value = v;
-      },
-      configurable: true,
-    });
-    return mat;
   }
 
   // 03.mp3 5 ms analysis: [seconds, low impact, high transient].
@@ -1816,12 +1621,12 @@ const HUE_MAJESTY_AUDIO = {
   // 使用現有輸出目標，視角交叉淡化時也不需要增加貼圖。
   window.__renderHueCrownBehind=function(renderer,scene,camera,target,drawAlbum) {
     if (!rig || rig.scene!==scene || !rig.gem.visible || !rig.gem.userData.closeUp) return false;
-    const {gem,scatterMesh,receiver}=rig;
-    const clear=renderer.autoClear, floor=receiver.visible, wall=scatterMesh.visible;
+    const {gem,scatterMesh}=rig;
+    const clear=renderer.autoClear, wall=scatterMesh.visible;
     const hidden=rig.hidden;
     try {
       for(const obj of scene.children) {
-        if(obj.visible && obj!==gem && obj!==scatterMesh && obj!==receiver) {
+        if(obj.visible && obj!==gem && obj!==scatterMesh) {
           obj.visible=false;
           hidden.push(obj);
         }
@@ -1830,7 +1635,7 @@ const HUE_MAJESTY_AUDIO = {
       renderer.render(scene,camera);
       for(const obj of hidden) obj.visible=true;
       hidden.length=0;
-      gem.visible=scatterMesh.visible=receiver.visible=false;
+      gem.visible=scatterMesh.visible=false;
       renderer.autoClear=false;
       renderer.clearDepth();
       drawAlbum(target);
@@ -1841,7 +1646,6 @@ const HUE_MAJESTY_AUDIO = {
       hidden.length=0;
       gem.visible=true;
       scatterMesh.visible=wall;
-      receiver.visible=floor;
     }
   };
 
@@ -1853,22 +1657,6 @@ const HUE_MAJESTY_AUDIO = {
 
   function ensureRig(THREE, scene, mobile) {
     if (rig && rig.scene === scene) return rig;
-
-    const rtSize = mobile ? 256 : 512;
-    const rtOpts = {
-      minFilter: THREE.LinearFilter,
-      magFilter: THREE.LinearFilter,
-      format: THREE.RGBAFormat,
-      type: THREE.UnsignedByteType,
-      depthBuffer: true,
-      stencilBuffer: false,
-    };
-
-    const normalRT = new THREE.WebGLRenderTarget(rtSize, rtSize, rtOpts);
-    const causticsRT = new THREE.WebGLRenderTarget(rtSize, rtSize, {
-      ...rtOpts,
-      depthBuffer: false,
-    });
 
     const pear = buildCrystalCrownGem(THREE);
     const diamondMat = buildCrystalDiamondMaterial(THREE, pear.planes, mobile);
@@ -1893,20 +1681,6 @@ const HUE_MAJESTY_AUDIO = {
     scene.add(gem);
     const fracture = buildCrownFracture(THREE, pear, mobile);
     gem.add(fracture.group);
-
-    // 獨立 Pass 1 法線渲染場景
-    const normalScene = new THREE.Scene();
-    const normalMat = buildNormalPassMaterial(THREE);
-    const normalProxy = new THREE.Mesh(pear.geometry, normalMat);
-    normalScene.add(normalProxy);
-    const normalCam = new THREE.OrthographicCamera(-2.3, 2.3, 2.3, -2.3, 0.1, 16);
-
-    // 獨立 Pass 2 全螢幕焦散與彩虹光束計算場景
-    const causticsScene = new THREE.Scene();
-    const causticsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    const causticsPassMat = buildCausticsPassMaterial(THREE, normalRT.texture);
-    const causticsQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), causticsPassMat);
-    causticsScene.add(causticsQuad);
 
     // 光影層 A：全畫面 GPU 動態交織鑽石光網＋飄移捕光光斑牆面
     const scatterMat = buildWallCausticMaterial(THREE);
@@ -1982,17 +1756,6 @@ const HUE_MAJESTY_AUDIO = {
     };
     scene.add(scatterMesh);
 
-    // 光影層 B：CD 下方水平面連動放射彩虹光影
-    const receiverMat = buildFloorReceiverMaterial(THREE, causticsRT.texture);
-    const receiver = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), receiverMat);
-    receiver.name = 'hue-gem-caustics';
-    receiver.rotation.x = -Math.PI / 2;
-    receiver.renderOrder = 1;
-    receiver.visible = false;
-    receiver.userData.causticsRT = causticsRT;
-    receiver.userData.rtSize = rtSize;
-    scene.add(receiver);
-
     rig = {
       hidden: [],
       scene,
@@ -2005,78 +1768,16 @@ const HUE_MAJESTY_AUDIO = {
       stringMat,
       scatterMesh,
       scatterMat,
-      receiver,
-      receiverMat,
-      normalRT,
-      causticsRT,
-      normalScene,
-      normalProxy,
-      normalCam,
-      causticsScene,
-      causticsCam,
-      causticsPassMat,
       pearCenterY: pear.centerY,
-      rtSize,
       lightDir: new THREE.Vector3(0.45, 0.78, 0.42).normalize(),
       forward: new THREE.Vector3(),
       right: new THREE.Vector3(),
       up: new THREE.Vector3(),
-      clearColor: new THREE.Color(),
-      lastRenderMs: -1,
       crownSpin: 0,
     };
     return rig;
   }
 
-  function renderCausticsGPU(renderer, r, s, gemAngle) {
-    if (!renderer || !r) return;
-
-    r.normalProxy.position.set(0, -r.pearCenterY, 0);
-    r.normalProxy.rotation.copy(r.gemMesh.rotation);
-    r.normalProxy.scale.set(1, 1, 1);
-
-    r.normalCam.position.copy(r.lightDir).multiplyScalar(6.0);
-    r.normalCam.lookAt(0, 0, 0);
-    r.normalCam.updateMatrixWorld();
-
-    const prevTarget = renderer.getRenderTarget();
-    const prevAutoClear = renderer.autoClear;
-    renderer.getClearColor(r.clearColor);
-    const prevClearAlpha = renderer.getClearAlpha();
-
-    try {
-      renderer.autoClear = true;
-
-      // Pass 1：渲染世界空間法線與深度至 normalRT
-      renderer.setRenderTarget(r.normalRT);
-      renderer.setClearColor(0x000000, 0);
-      if(!renderer.autoClearColor||!renderer.autoClearDepth)renderer.clear(true,true,false);
-      renderer.render(r.normalScene, r.normalCam);
-
-      // Pass 2：執行 GPU dFdx/dFdy 焦散與同源細長彩虹光束計算至 causticsRT
-      const u = r.causticsPassMat.uniforms;
-      u.uLightDir.value.copy(r.lightDir);
-      u.uSpread.value = s.spread;
-      u.uWarmth.value = s.warmth;
-      u.uLow.value = s.low;
-      u.uGlint.value = s.glint;
-      u.uGemAngle.value = gemAngle;
-      u.uTime.value = s.time;
-
-      renderer.setRenderTarget(r.causticsRT);
-      renderer.setClearColor(0x000000, 0);
-      if(!renderer.autoClearColor)renderer.clear(true,false,false);
-      renderer.render(r.causticsScene, r.causticsCam);
-
-      // A rendered framebuffer is already GPU-resident. Never upload its size descriptor as an image.
-    } finally {
-      renderer.setRenderTarget(prevTarget);
-      renderer.setClearColor(r.clearColor, prevClearAlpha);
-      renderer.autoClear = prevAutoClear;
-    }
-  }
-
-  // ---------------------------------------------------------------------------
   // 7. 2D 畫布清透淺冷銀白背景（上方柔和光幕，底部 y >= 0.89 柔順歸白）
   // ---------------------------------------------------------------------------
   window.__drawHueMajesty = function (ctx, width, height, time, liveBass, reduced) {
@@ -2116,22 +1817,15 @@ const HUE_MAJESTY_AUDIO = {
   };
 
   // ---------------------------------------------------------------------------
-  // 8. 3D 場景同步入口（右上懸吊隨風慢擺 + 全畫面彩虹散射 + CD 下方連動光影）
+  // 8. 3D 場景同步入口（右上懸吊隨風慢擺 + 全畫面彩虹散射）
   // ---------------------------------------------------------------------------
   window.__syncHueMajestyScene = function (THREE, scene, camera, floor, envMap, active, opacity, mobile, renderer, playbackTime) {
-    if (renderer) lastRenderer = renderer;
     if (!active || opacity <= 0.002) {
       window.__hueCrownState=null;
       if (rig) {
-        if(rig.scatterMesh.visible){
-          rig.normalRT.dispose();
-          rig.causticsRT.dispose();
-          rig.lastRenderMs=-Infinity;
-        }
         rig.gem.visible = false;
         rig.fracture.group.visible = false;
         rig.scatterMesh.visible = false;
-        rig.receiver.visible = false;
       }
       return;
     }
@@ -2139,7 +1833,6 @@ const HUE_MAJESTY_AUDIO = {
     const r = ensureRig(THREE, scene, mobile);
     const flightTime = Number.isFinite(playbackTime) ? playbackTime : latest.time;
     const s = Math.abs(latest.time-flightTime)>.15 ? cueState(flightTime,0,latest.reduced) : latest;
-    const now = performance.now();
     // 3:22 碎開後維持同一個展示空間，碎片沿著心石的軌道回到各自的切面。
     const constraintAmt = smooth((s.time - 200.5) / 2.5) * (1 - smooth((s.time - 240.5) / 2.2));
     const finaleAmt = smooth((s.time - 242.0) / 2.2) * (1 - smooth((s.time - 266.0) / 5.0));
@@ -2223,7 +1916,7 @@ const HUE_MAJESTY_AUDIO = {
     const breathe = 1 + .024*s.pulse + (s.reduced ? 0 : .14*finaleAmt+.08*peak-.06*constraintAmt);
     const phone=window.__hueCinemaFX.portraitFrame();
     const heroScale = (mobile ? 0.054 : 0.066)*(1+.35*phone.solo) * homeDepth * viewSlope * breathe;
-    const maxWidth = mobile ? (finalShot ? 0.49 : 0.40+.177*phone.solo) : (finalShot ? 0.60 : 0.49);
+    const maxWidth = mobile ? (finalShot ? 0.49 : 0.414+.163*phone.solo) : (finalShot ? 0.60 : 0.49);
     const bodyRadius = r.gemMesh.geometry.boundingSphere.radius * heroScale;
     const safeDepth = Math.max(camera.near + bodyRadius * 1.4,
       bodyRadius / (viewSlope * camera.aspect * maxWidth));
@@ -2321,6 +2014,7 @@ const HUE_MAJESTY_AUDIO = {
     wu.uWarmth.value = clamp(s.warmth * (1 - 0.85 * constraintAmt) + 0.38 * finaleAmt);
     wu.uLow.value = s.low;
     wu.uPulse.value = s.pulse;
+    if(window.__hueResponse)window.__hueResponse.cue(3,flightTime,Math.max(s.pulse,pick),fractured,peak);
     wu.uWaveEnergy.value = s.waveEnergy;
     wu.uWavePos.value = s.wavePos;
     wu.uPluck.value = clamp(.78*pick+.22*passage+.26*solo*s.pulse*(s.reduced ? 0 : 1));
@@ -2330,27 +2024,8 @@ const HUE_MAJESTY_AUDIO = {
     wu.uOpacity.value=opacity*fade*(1-.49*quiet);
     wu.uGlint.value=clamp(wu.uGlint.value+accent(flightTime,2)*.23*(s.reduced? .12:1));
 
-    // 光影層 B：CD 下方地板連動放射彩虹光影（同步緩慢漂移與音波呼吸！）
-    const floorSize = camDist * (mobile ? 0.85 : 0.96) * (0.90 + 0.12 * s.spread + 0.08 * s.pulse);
-    r.receiver.position.set(driftX * camDist * 0.25, floor + 0.18, 0)
-      .addScaledVector(r.right, (nx - homeX) * camDist * .12);
-    r.receiver.position.y = floor + .18;
-    r.receiver.scale.set(floorSize, floorSize, 1);
-    r.receiver.rotation.set(-Math.PI / 2, 0, heading + spinY * 0.48);
-    r.receiverMat.opacity = clamp((0.36 + 0.56 * s.low + 0.14 * s.glint) * opacity);
-
-    r.receiverMat.opacity*=fade*(1-.86*quiet)*wu.uBreath.value.x;
     r.gem.visible = true;
     r.gemMesh.visible = fractured < .999;
     r.scatterMesh.visible = true;
-    r.receiver.visible = true;
-
-    // 執行 GPU 多通道焦散與彩虹光束計算
-    const minInterval = mobile ? 32 : 16;
-    if (lastRenderer && (now - r.lastRenderMs >= minInterval || now < r.lastRenderMs)) {
-      r.lastRenderMs = now;
-      renderCausticsGPU(lastRenderer, r, s, spinY);
-
-    }
   };
 })();

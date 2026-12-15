@@ -1,2127 +1,3 @@
-/* One visible guide, bounded repeat visits, no animation loop or polling timer. */
-(() => {
-  'use strict';
-  const body = document.body, KEY = 'hue_guides_v2', LIMIT = 3, MS = 8000;
-  const rgb = document.getElementById('btnTopShelfToggle');
-  const tilt = document.getElementById('mobileCoverTiltHint');
-  const align = document.getElementById('rgbLightboxHint');
-  const drawer = document.getElementById('playerTrackListDrawer');
-  const viewButton = document.getElementById('btnMusicViewHandle');
-  const shelfButton = document.getElementById('btnBottomShelfToggle');
-  const guideStyle = document.createElement('style');
-  guideStyle.textContent = `
-    .hue-action-guide{position:fixed;left:50%;bottom:calc(var(--hue-shelf-handle-center) + 21px);
-      transform:translateX(-50%);display:none;align-items:center;justify-content:center;
-      z-index:61;pointer-events:none;color:#475569;filter:drop-shadow(0 1px 3px white)}
-    .hue-action-guide.show{display:flex;animation:hueGuideFade 2.4s ease both}
-    .hue-action-guide svg{width:22px;height:22px;overflow:visible;fill:none;stroke:currentColor;
-      stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
-    .hue-action-guide.show .top{animation:hueGuideLift 2.4s ease both}
-    .hue-action-guide.show .next{animation:hueGuideSwap 2.4s ease both}
-    .hue-action-guide.show .first{animation:hueGuideSwap 2.4s ease reverse both}
-    @keyframes hueGuideLift{0%,100%{transform:translateY(0)}40%,65%{transform:translateY(-4px)}}
-    @keyframes hueGuideSwap{0%,42%{opacity:0;transform:translateY(3px)}58%,100%{opacity:1;transform:none}}
-    @keyframes hueGuideFade{0%,100%{opacity:0}16%,82%{opacity:1}}
-    @media(prefers-reduced-motion:reduce){
-      .hue-action-guide.show,.hue-action-guide.show svg *{animation:none!important}
-      .hue-action-guide .first{display:none}
-    }`;
-  document.head.appendChild(guideStyle);
-  function hint(paths) {
-    const node = document.createElement('span');
-    node.className = 'hue-action-guide';
-    node.setAttribute('aria-hidden','true');
-    node.innerHTML = '<svg viewBox="0 0 24 24">'+paths+'</svg>';
-    body.appendChild(node);
-    return node;
-  }
-  const shelf = hint('<path class="top" d="M3 8l9-5 9 5-9 5z"/><path d="M3 12l9 5 9-5"/><path d="M3 16l9 5 9-5"/>');
-  const view = hint('<g class="first"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2"/><path d="M7 11a5 5 0 0 1 4-4"/></g><path class="next" d="M12 6Q7 3 2 6v13q5-3 10 0 5-3 10 0V6q-5-3-10 0v13"/>');
-  const els = {rgb, tilt, align, shelf, view}, classes = {rgb:'rgb-discover-visible',tilt:'is-visible',align:'is-visible',shelf:'show',view:'show'};
-  let rotated = false, drag = null, musicSince = null;
-  function canHint() {
-    return document.hasFocus() && !document.hidden && innerHeight >= 520 &&
-      !body.matches('.gate-locked,.gate-revealing,.hue-idle-ui,.rgb-lightbox-open,.top-bar-open,.bottom-bar-open') &&
-      (!drawer || drawer.classList.contains('hidden')) && !document.querySelector('#hueVolumeControl.is-open');
-  }
-  let saved = {};
-  try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (_) {}
-  const records = {};
-  ['rgb','tilt','shelf','view'].forEach(k => {
-    const r = saved[k] || {};
-    records[k] = {done:r.done === true, shown:Math.max(0,Math.min(LIMIT,Number(r.shown)||0))};
-  });
-  const offered = {rgb:false,tilt:false,align:false};
-  let active = null, pickTimer = null, unlockAt = null, quietUntil = 0;
-  const heldPointers = new Set();
-  function persist() { try { localStorage.setItem(KEY,JSON.stringify(records)); } catch (_) {} }
-  function count() {
-    if (!active || active.counted || !records[active.name] || performance.now()-active.start < 1000) return;
-    active.counted = true; records[active.name].shown++; persist();
-  }
-  function stop() {
-    if (!active) return;
-    count(); clearTimeout(active.end); clearTimeout(active.count);
-    els[active.name].classList.remove(classes[active.name]); active = null;
-  }
-  function plan(ms=0) {
-    if (pickTimer !== null) return;
-    pickTimer = setTimeout(() => { pickTimer=null; refresh(); },ms);
-  }
-  function start(name) {
-    if (!els[name]) return;
-    offered[name] = true;
-    active = {name,start:performance.now(),counted:false};
-    if (name === 'tilt') window.__coverTiltHintShownAt = active.start;
-    els[name].classList.add(classes[name]);
-    active.count = setTimeout(count,1000);
-    active.end = setTimeout(() => { stop(); plan(400); },name === 'view' || name === 'shelf' ? 2400 : MS);
-  }
-  function complete(name) {
-    if (!records[name] || records[name].done) return;
-    records[name].done = true; persist();
-    if (active && active.name === name) stop();
-    plan(400);
-  }
-  function isHome() {
-    return document.hasFocus() && !document.hidden && !body.classList.contains('gate-locked') &&
-      !body.classList.contains('music-mode') && !body.classList.contains('rgb-lightbox-open') &&
-      !body.classList.contains('top-bar-open') && !body.classList.contains('bottom-bar-open') &&
-      !body.classList.contains('hue-idle-ui') && !window.__petStandaloneActive &&
-      (!drawer || drawer.classList.contains('hidden'));
-  }
-  function front() {
-    const v = window.hueViewer, s = v && v.state, c = v && v.camSpherical;
-    return innerWidth < 768 && s && c && Math.cos(c.theta) > .15 && c.phi > .45 && c.phi < 2.65 &&
-      (s.knolling||0)<35 && (s.cdShowcase||0)<35 && (s.opticStage||0)<35;
-  }
-  let wasLightbox = false, lastA11y = '';
-  function syncA11y() {
-    const signature = body.className + '|' + (drawer ? drawer.className : '');
-    if (signature === lastA11y) return;
-    lastA11y = signature;
-    [['btnTopShelfToggle','rgbLightboxBar','top-bar-open']].forEach(([id,target,state]) => {
-      const e = document.getElementById(id);
-      if (e) { e.setAttribute('aria-controls',target); e.setAttribute('aria-expanded',String(body.classList.contains(state))); }
-    });
-    const t = document.getElementById('btnPlayerToggleTracks');
-    if (t && drawer) { t.setAttribute('aria-controls',drawer.id); t.setAttribute('aria-expanded',String(!drawer.classList.contains('hidden'))); }
-    const overlay = document.getElementById('rgbLightboxOverlay');
-    const lightbox = body.classList.contains('rgb-lightbox-open');
-    if (overlay) {
-      overlay.setAttribute('aria-hidden',String(!lightbox));
-      overlay.setAttribute('role','dialog'); overlay.setAttribute('aria-modal','true');
-      overlay.setAttribute('aria-label','RGB 純色背光，按 Escape 返回');
-      if (lightbox && !wasLightbox) overlay.querySelector('button').focus({preventScroll:true});
-      if (!lightbox && wasLightbox) rgb.focus({preventScroll:true});
-    }
-    wasLightbox = lightbox;
-  }
-  function refresh() {
-    syncA11y();
-    if (body.classList.contains('top-bar-open')) complete('rgb');
-    if (window.__hueGyroHasTilted) complete('tilt');
-    const unlocked = !body.classList.contains('gate-locked');
-    if (unlocked && unlockAt === null) unlockAt = performance.now();
-    const lightbox = unlocked && document.hasFocus() && !document.hidden && body.classList.contains('rgb-lightbox-open');
-    // Start tilt only on the cover; automatic rotation must not shorten its eight seconds.
-    const music = body.classList.contains('music-mode');
-    if (!music) musicSince = null;
-    else if (musicSince === null) musicSince = performance.now();
-
-
-    if (music && (body.classList.contains('hue-prism-only') || window.__mobileMusicView === 'pet')) complete('view');
-    if (active && active.name === 'shelf' && !canHint()) stop();
-    if (active && (active.name === 'align' ? !lightbox :
-        active.name === 'view' ? !music || !canHint() : !isHome())) stop();
-    if (active) return;
-    if (lightbox) { if (!offered.align) start('align'); return; }
-    if (music && !heldPointers.size && canHint() && !offered.view && !records.view.done && records.view.shown < 1) {
-      const delay = Math.max(musicSince+1800,quietUntil)-performance.now();
-      if (delay > 0) plan(delay);
-      else if (innerWidth < 768 || viewButton.matches(':hover,:focus-visible')) start('view');
-      return;
-    }
-    if (!isHome() || heldPointers.size || unlockAt === null) return;
-    const delay = Math.max(unlockAt+2000,quietUntil)-performance.now();
-    if (delay > 0) { plan(delay); return; }
-    if (!offered.rgb && !records.rgb.done && records.rgb.shown < LIMIT) { start('rgb'); return; }
-    if (!offered.tilt && !records.tilt.done && records.tilt.shown < LIMIT && front()) { start('tilt'); return; }
-    if (rotated && canHint() && !records.shelf.done && records.shelf.shown < 1 && !offered.shelf &&
-        !(offered.rgb && offered.tilt) && shelfButton.getClientRects().length) start('shelf');
-  }
-  shelfButton.addEventListener('click', () => complete('shelf'));
-  const views = document.getElementById('mobileViewSwitcher');
-  new MutationObserver(refresh).observe(views,{attributes:true,attributeFilter:['data-selected']});
-  viewButton.addEventListener('pointerenter',refresh);
-  viewButton.addEventListener('focus',refresh);
-  new MutationObserver(refresh).observe(viewButton,{attributes:true,attributeFilter:['aria-expanded']});
-  addEventListener('pointerdown',e => {
-    drag = isHome() && e.target === (window.hueViewer && window.hueViewer.renderer.domElement) ?
-      {x:e.clientX,y:e.clientY,id:e.pointerId} : null;
-  },true);
-  addEventListener('pointerup',e => {
-    if (drag && drag.id===e.pointerId && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>24) rotated=true;
-    drag=null;
-  },true);
-  function activity(e) {
-    if (e.type === 'keydown' && ['Shift','Control','Alt','Meta'].includes(e.key)) return;
-    quietUntil = performance.now()+1200;
-    // Keep the tilt button hit-testable through pointer/key release; the click
-    // dismisses it after the browser has chosen the action target.
-    const tiltAction = active && active.name==='tilt' && e.type!=='click' && e.target.closest && e.target.closest('#mobileCoverTiltHint');
-    if (active && active.name !== 'align' && !tiltAction) stop();
-    plan(1200);
-  }
-  window.__hueGuides = {refresh,complete,getState:() => ({active:active&&active.name,startedAt:active&&active.start,records:JSON.parse(JSON.stringify(records)),offered:{...offered},storageKey:KEY,durationMs:MS})};
-  let lastCheck = 0;
-  window.__updateCoverTiltHintVisibility = force => {
-    if (innerWidth >= 768) return;
-    const now = performance.now();
-    if (!force && now-lastCheck < 220) return;
-    lastCheck = now; refresh();
-  };
-  new MutationObserver(refresh).observe(body,{attributes:true,attributeFilter:['class']});
-  if (drawer) new MutationObserver(syncA11y).observe(drawer,{attributes:true,attributeFilter:['class']});
-  document.addEventListener('visibilitychange',() => { if(document.hidden) heldPointers.clear(); refresh(); });
-  addEventListener('resize',refresh);
-  addEventListener('pointerdown',e => { heldPointers.add(e.pointerId); activity(e); },{capture:true,passive:true});
-  ['pointerup','pointercancel'].forEach(type => addEventListener(type,e => { heldPointers.delete(e.pointerId); activity(e); },{capture:true,passive:true}));
-  addEventListener('blur',() => { heldPointers.clear(); refresh(); });
-  addEventListener('focus',refresh);
-  addEventListener('wheel',activity,{capture:true,passive:true});
-  addEventListener('click',activity,{capture:true,passive:true});
-  addEventListener('keydown',activity,{capture:true,passive:true});
-  addEventListener('keydown',e => {
-    if (e.key !== 'Tab' || !body.classList.contains('rgb-lightbox-open')) return;
-    const buttons = [...document.querySelectorAll('#rgbLightboxOverlay button')];
-    const i = buttons.indexOf(document.activeElement);
-    e.preventDefault(); buttons[(i+(e.shiftKey?-1:1)+buttons.length)%buttons.length].focus();
-  },true);
-  refresh();
-})();
-
-(() => {
-  'use strict';
-  const DEFAULT_VOLUME_PERCENT = 50;
-  const progress = document.getElementById('playerTimeTotal').parentElement;
-  const control = document.createElement('div');
-  control.id = 'hueVolumeControl';
-  control.innerHTML = `
-    <div class="hue-progress-glass hue-volume-glass" aria-hidden="true"><div class="hue-volume-fill"></div></div>
-    <button type="button" id="btnPlayerVolume" class="hue-progress-button" aria-label="音量" aria-expanded="false" aria-controls="hueVolumePanel">
-      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M3 9h4l5-4v14l-5-4H3z"/><path data-sound d="M16 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/><path data-mute d="m16 10 4 4m0-4-4 4" hidden/>
-      </svg>
-    </button>
-    <div id="hueVolumePanel" hidden>
-      <input id="playerVolumeSlider" type="range" min="0" max="100" value="${DEFAULT_VOLUME_PERCENT}" aria-label="音量" aria-orientation="vertical" aria-valuetext="${DEFAULT_VOLUME_PERCENT}%">
-    </div>`;
-  // Keep the existing controls, handlers and overlay visibility in one layout.
-  const bar = progress.parentElement;
-  const transport = document.getElementById('btnPlayerPlayPause').parentElement;
-  transport.classList.add('hue-transport');
-  transport.prepend(control);
-  bar.appendChild(transport);
-  // The effects camera resets __mobileMusicView, so remember the source before entering.
-  const quietMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  let returnView = 'home', returnFx = false, returnDisabled = false;
-  function currentView() {
-    const body = document.body.classList;
-    if (!body.contains('music-mode')) return 'home';
-    if (body.contains('hue-prism-only')) return 'prism';
-    return window.__mobileMusicView === 'pet' ? 'pet' : 'cd';
-  }
-  const menu = document.getElementById('mobileViewSwitcher');
-  const handle = document.getElementById('btnMusicViewHandle');
-  const choices = Array.from(document.getElementById('musicOrbIcons').content.querySelectorAll('[data-view]'));
-  const homeHandle=document.getElementById('btnBottomShelfToggle');
-  const labels={captions:'字幕',cd:'CD',pet:'歌詞本',fx:'背景特效'};
-  const keys={};
-  // Follow the live line, including instrumental gaps and track 09's swallowed ink.
-  const captionWash=document.createElement('div');
-  captionWash.id='hueCaptionWash';
-  captionWash.setAttribute('aria-hidden','true');
-  document.body.appendChild(captionWash);
-  const scrollInk=document.getElementById('playerLyricsScroll');
-  function syncCaptionWash(){
-    const ink=scrollInk.querySelector('.ig-lyric-line.active:not([data-devoured])');
-    captionWash.classList.toggle('has-ink',!!ink && !!ink.textContent.trim());
-  }
-  if(scrollInk){
-    new MutationObserver(syncCaptionWash).observe(scrollInk,{subtree:true,childList:true,attributes:true,attributeFilter:['class','data-devoured']});
-    syncCaptionWash();
-  }
-  const body=document.body.classList;
-  function showView(id) {
-    if (window.__hueDismissVolume) window.__hueDismissVolume();
-    const drawer=document.getElementById('playerTrackListDrawer');
-    if(drawer)drawer.classList.add('hidden');
-    if(id==='home')window.setMusicMode(false);
-    else {
-      if(currentView()==='home' && id!=='prism')window.setMusicMode(true);
-      window.setMobileMusicView(id);
-    }
-  }
-  function syncControls(){
-    const view=currentView(),sv=window.__hueScreensaver;
-    if(view!=='prism')returnView=view;
-    const fx=body.contains('hue-prism-active');
-    const state={cd:view==='cd',pet:view==='pet',captions:(view!=='home'||body.contains('hue-captions-set'))&&!body.contains('hue-visual-only'),fx};
-    Object.keys(keys).forEach(id=>keys[id].setAttribute('aria-pressed',String(state[id])));
-    [handle,homeHandle].forEach(h=>{
-      h.title=view==='prism'?'返回'+(labels[returnView]||'專輯首頁'):'第三視角與專輯角度';
-      h.setAttribute('aria-label',h.title);
-    });
-    handle.classList.toggle('is-third',view==='prism');
-    if(view!=='prism'||body.contains('hue-idle-ui')||body.contains('rgb-lightbox-open'))closeAngles();
-  }
-  function activate(id){
-    const sv=window.__hueScreensaver,view=currentView();
-    if(id==='captions'){
-      const hide=keys.captions.getAttribute('aria-pressed')==='true';
-      body.add('hue-captions-set');
-      body.toggle('hue-visual-only',hide);
-      if(!hide && window.__hueRefreshLyrics)window.__hueRefreshLyrics();
-    }else if(id==='fx'){
-      if(!sv)return;
-      if(body.contains('hue-prism-active')){
-        sv.setFxOff(true);
-      }else{
-        sv.setFxOff(false);
-        sv.startPrism({keepUI:true});
-      }
-      // Explicit effect choices take precedence over the saved state when returning.
-      if(view==='prism'){
-        returnFx=body.contains('hue-prism-active');
-        returnDisabled=sv.isFxOff();
-      }
-    }else if(view!==id)showView(id);
-    syncControls();
-  }
-  ['captions','cd','pet','fx'].forEach((id,i)=>{
-    const key=document.createElement('button');
-    key.type='button';
-    key.className='hue-view-orb '+['aux-toggle aux-caption','orb-left','orb-right','aux-toggle aux-fx'][i];
-    key.dataset.option=id;
-    key.title=labels[id];
-    key.setAttribute('aria-label',labels[id]);
-    const source=choices.find(x=>x.dataset.view===id)||choices[2];
-    const icon=source.querySelector('svg').cloneNode(true);
-    icon.removeAttribute('class');
-    icon.setAttribute('aria-hidden','true');
-    if(id==='captions')icon.innerHTML='<rect x="2" y="4.5" width="20" height="15" rx="3"/><path stroke-linecap="round" d="M6 11h3m3 0h6M6 15h7m3 0h2"/>';
-    if(id==='fx')icon.setAttribute('viewBox','1.5 0 24 24');
-    if(i===1||i===2)key.innerHTML='<span class="orb-glow"></span>';
-    key.appendChild(icon);
-    key.addEventListener('click',e=>{e.stopPropagation();activate(id);});
-    keys[id]=key;
-    bar.insertBefore(key,i<2?handle:transport);
-  });
-  const tray=document.createElement('div');
-  tray.className='hue-angles';
-  tray.id='hueAngles';
-  tray.setAttribute('role','group');
-  tray.setAttribute('aria-label','專輯展示角度');
-  bar.insertBefore(tray,handle.nextSibling);
-  let timer;
-  function closeAngles(){
-    clearTimeout(timer);
-    tray.inert=true;
-    tray.classList.remove('shown');
-    handle.setAttribute('aria-expanded','false');
-    homeHandle.setAttribute('aria-expanded','false');
-  }
-  function armAngles(){
-    clearTimeout(timer);
-    timer=setTimeout(()=>{
-      if(tray.contains(document.activeElement))handle.focus({preventScroll:true});
-      closeAngles();
-    },3000);
-  }
-  const angleLabels = {
-    assembled:'專輯封面', pullout:'抽出內盒', unfold:'展開專輯', exploded:'立體分解',
-    exploded_h:'水平分解', petfold:'扇形歌詞本', knolling:'平鋪展示',
-    back_cd:'背面與光碟', fan_orbit:'扇形環繞'
-  };
-  document.querySelectorAll('#floatingDock .mode-btn[data-mode]').forEach(source=>{
-    const b=document.createElement('button');
-    b.type='button';
-    b.dataset.angle=source.dataset.mode;
-    b.title=angleLabels[source.dataset.mode] || source.getAttribute('aria-label') || '專輯視角';
-    b.setAttribute('aria-label',b.title);
-    const svg=source.querySelector('svg').cloneNode(true);
-    svg.removeAttribute('class');
-    svg.setAttribute('aria-hidden','true');
-    b.appendChild(svg);
-    b.addEventListener('click',e=>{
-      e.stopPropagation();
-      closeAngles();
-      showView('home');
-      source.click();
-      if(!e.detail)homeHandle.focus({preventScroll:true});
-    });
-    tray.appendChild(b);
-  });
-  function openThird(e){
-    e.stopPropagation();
-    const sv=window.__hueScreensaver;
-    if(!sv)return;
-    if(currentView()==='prism'){
-      closeAngles();
-      showView(returnView);
-      if(!returnFx)sv.stopPrism(true);
-      if(returnDisabled)sv.setFxOff(true);
-      syncControls();
-      if(!e.detail)(returnView==='home'?homeHandle:handle).focus({preventScroll:true});
-      return;
-    }
-    returnView=currentView();
-    returnFx=body.contains('hue-prism-active');
-    returnDisabled=sv.isFxOff();
-    sv.setFxOff(false);
-    showView('prism');
-    syncControls();
-    if(currentView()!=='prism')return;
-    tray.inert=false;
-    tray.classList.add('shown');
-    handle.setAttribute('aria-expanded','true');
-    if(!e.detail)tray.firstElementChild.focus({preventScroll:true});
-    armAngles();
-  }
-  [homeHandle,handle].forEach(h=>{
-    h.setAttribute('aria-controls',tray.id);
-    h.addEventListener('click',openThird);
-  });
-  document.addEventListener('pointerdown',e=>{
-    if(!tray.contains(e.target)&&!handle.contains(e.target)&&!homeHandle.contains(e.target))closeAngles();
-  },true);
-  tray.addEventListener('focusin',armAngles);
-  window.addEventListener('keydown',e=>{
-    if(e.key==='Escape'&&tray.classList.contains('shown')){
-      e.stopImmediatePropagation();e.preventDefault();closeAngles();handle.focus({preventScroll:true});
-    }
-  },true);
-  const viewObserver=new MutationObserver(syncControls);
-  viewObserver.observe(menu,{attributes:true,attributeFilter:['data-selected']});
-  viewObserver.observe(document.body,{attributes:true,attributeFilter:['class']});
-  syncControls();
-  const playKey = document.getElementById('btnPlayerPlayPause');
-  const glyph = document.createElement('span');
-  glyph.className = 'hue-play-shape';
-  glyph.setAttribute('aria-hidden', 'true');
-  playKey.appendChild(glyph);
-  let sampledAt = -1, baseline = 0, lastLevel = -1;
-  window.__hueTransportBass = function (now, bass) {
-    if (now - sampledAt < .04 || quietMotion.matches || playKey.getAttribute('aria-pressed') !== 'true') return;
-    if (now - sampledAt > .5) baseline = bass;
-    sampledAt = now;
-    baseline += (bass - baseline) * .12;
-    const level = Math.round(6 * Math.min(1, Math.max(0, bass - baseline) * 4 + bass * .32));
-    if (level === lastLevel) return;
-    lastLevel = level;
-    playKey.style.setProperty('--hue-pulse', String(.06 + level * .035));
-  };
-  const layout = document.createElement('style');
-  layout.id = 'huePlayerLayout';
-  layout.textContent = `
-    html body {
-      --hue-bar-height:136px;
-      --hue-aux-offset:26px;
-      --hue-rail-y:65px;
-      --hue-shelf-handle-center:calc(var(--hue-player-bottom) + var(--hue-bar-height) - var(--hue-aux-offset));
-      --hue-shelf-center:var(--hue-shelf-handle-center);
-      --hue-knob:7px;
-      --hue-play-size:44px;
-    }
-    #musicModeBottomBar {
-      height:var(--hue-bar-height);gap:0;justify-content:flex-end;
-      width:540px;max-width:calc(100vw - 48px);
-    }
-    #musicModeBottomBar::before {
-      content:"";position:absolute;pointer-events:none;z-index:-1;
-      top:-22px;bottom:calc(0px - var(--hue-player-bottom));left:-24px;right:-24px;
-      background:linear-gradient(transparent,rgba(255,255,255,.76) 53%,rgba(255,255,255,.94));
-      opacity:.14;transition:opacity .5s ease;
-      -webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);
-      mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);
-    }
-    body.hue-prism-active #musicModeBottomBar::before {opacity:.93}
-    #musicModeBottomBar #playerProgressFill::before {
-      content:"";position:absolute;top:0;bottom:0;left:0;right:0;border-radius:inherit;
-      background:var(--hue-track-accent);opacity:.18;pointer-events:none;transition:background-color .45s;
-    }
-    #musicModeBottomBar .hue-seek-time {
-      position:absolute;bottom:10px;transform:translateX(-50%);z-index:5;pointer-events:none;
-      width:54px;line-height:23px;text-align:center;font-size:12px;font-variant-numeric:tabular-nums;
-      color:#1e293b;background:rgba(255,255,255,.88);border-radius:14px;
-      -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 2px 12px rgba(15,23,42,.13);
-    }
-    #musicModeBottomBar .spotify-progress-wrap {
-      display:grid;position:absolute;left:0;top:var(--hue-rail-y);
-      grid-template-columns:1fr 1fr;grid-template-rows:2.5px 16px;
-      gap:8px 0;align-items:center;
-    }
-    #musicModeBottomBar .spotify-progress-wrap > * {margin:0}
-    #musicModeBottomBar .hue-progress-side {
-      position:absolute;top:calc(var(--hue-aux-offset) - var(--hue-rail-y));width:36px;
-    }
-    #musicModeBottomBar .is-left {left:4px}
-    #musicModeBottomBar #hueVolumeControl {
-      position:relative;flex:0 0 44px;height:44px;z-index:12;
-    }
-    #musicModeBottomBar #btnPlayerVolume {left:0;top:0}
-    #hueVolumeControl .hue-volume-glass {bottom:8px;left:8px}
-    body.hue-captions-set:not(.music-mode) #playerLyricsScroll .ig-lyric-line.active {
-      text-shadow:0 0 2px white,0 0 5px white,0 0 10px white,0 1px 16px white;
-    }
-    body.hue-captions-set:not(.music-mode) #playerLyricsScroll {
-      position:fixed;left:clamp(24px,6.5vw,96px);top:16vh;width:clamp(260px,34vw,440px);
-      height:calc(84vh - var(--hue-shelf-center) - 38px);padding:18vh 4px;
-      pointer-events:auto;
-    }
-    @media(max-width:767px){
-      body.hue-captions-set:not(.music-mode) #playerLyricsScroll {
-        left:16px;right:16px;width:auto;top:auto;bottom:calc(var(--hue-shelf-center) + 32px);
-        height:clamp(110px,24vh,185px);padding:clamp(30px,7vh,62px) 10px!important;
-      }
-    }
-    @media(min-width:768px){
-      body:not(.tv-dark-bg) #playerLyricsScroll .ig-lyric-line.active {
-        text-shadow:0 0 2px #fff,0 0 5px #fff,0 0 12px rgba(255,255,255,.92);
-      }
-    }
-    #hueCaptionWash {
-      position:fixed;left:0;bottom:0;width:100%;height:100%;pointer-events:none;
-      z-index:29;opacity:0;transition:opacity 1s ease;
-      background:radial-gradient(ellipse clamp(240px,28vw,415px) 30% at clamp(125px,19vw,263px) 47%,
-        rgba(255,255,255,.65),rgba(255,255,255,.47) 32%,rgba(255,255,255,0) 100%);
-    }
-    body.music-mode #hueCaptionWash.has-ink,body.hue-captions-set #hueCaptionWash.has-ink {opacity:1}
-    body.hue-visual-only #hueCaptionWash,body.rgb-lightbox-open #hueCaptionWash,
-    body.hue-prism-only.hue-more-prelude #hueCaptionWash {opacity:0!important}
-    @media(max-width:767px){
-      #hueCaptionWash {
-        background:linear-gradient(to top,#fff 0%,rgba(255,255,255,.97) 24%,
-          rgba(255,255,255,.86) 32%,rgba(255,255,255,.39) 39%,rgba(255,255,255,0) 48%);
-      }
-    }
-    @media(prefers-reduced-motion:reduce){#hueCaptionWash{transition:none}}
-    body #playerLyricsScroll {
-      opacity:var(--hue-lyric-gain,1);transition:opacity 1s ease,visibility 0s;
-    }
-    body.hue-visual-only #playerLyricsScroll,
-    body.hue-visual-only #playerLyricsWatermark,
-    body.hue-visual-only #huePrismTrackWatermark {
-      opacity:0!important;visibility:hidden;pointer-events:none!important;
-      transition:opacity 1s ease,visibility 0s 1s;
-    }
-    @media(prefers-reduced-motion:reduce) {
-      body #playerLyricsScroll,body.hue-visual-only #playerLyricsWatermark,
-      body.hue-visual-only #huePrismTrackWatermark {transition:none!important}
-    }
-    .hue-view-orb {
-      position:absolute;bottom:calc(var(--hue-shelf-handle-center) - var(--hue-player-bottom) - 22px);
-      width:44px;height:44px;padding:0;border:0;background:none;cursor:pointer;
-      display:grid;place-items:center;border-radius:50%;color:#475569;
-      transition:opacity .17s ease,transform .3s cubic-bezier(.2,1.65,.42,1);
-    }
-    #musicModeBottomBar {--edge:0%;--inner:25%}
-    @media(min-width:768px){#musicModeBottomBar {--edge:6%;--inner:28%}}
-    .hue-view-orb {z-index:11}
-    .hue-view-orb.orb-left {left:calc(var(--inner) - 11px)}
-    .hue-view-orb.orb-right {right:calc(var(--inner) - 11px)}
-    .aux-caption {left:var(--edge)}
-    .aux-fx {right:var(--edge)}
-    .hue-view-orb.aux-toggle {color:#778598;transition:color .25s,transform .2s}
-    .hue-view-orb.aux-toggle svg {width:20px;height:20px;top:12px;left:12px}
-    .hue-view-orb.aux-toggle[aria-pressed=true] {color:var(--hue-track-accent,#e40012)}
-    .hue-view-orb .orb-glow {opacity:0;transition:opacity .25s}
-    .hue-view-orb[aria-pressed=true] .orb-glow {opacity:.25}
-    .hue-view-orb[aria-pressed=true]:not(.aux-toggle) {color:#0f172a}
-    #btnMusicViewHandle.is-third .shelf-bar-pill::after {background:var(--hue-track-accent)!important}
-    .hue-angles {
-      position:absolute;z-index:22;bottom:calc(var(--hue-shelf-handle-center) - var(--hue-player-bottom) + 29px);
-      width:404px;max-width:calc(100vw - 28px);left:50%;padding:4px;box-sizing:border-box;
-      display:flex;flex-wrap:wrap;justify-content:center;border-radius:26px;
-      background:rgba(255,255,255,.84);box-shadow:0 6px 22px rgba(15,23,42,.09),inset 0 0 0 1px rgba(100,116,139,.13);
-      -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
-      opacity:0;visibility:hidden;pointer-events:none;transform:translate(-50%,8px) scale(.94);
-      transition:opacity .16s,transform .21s,visibility 0s .21s;
-    }
-    .hue-angles.shown {visibility:visible;opacity:1;pointer-events:auto;transform:translate(-50%,0);transition-delay:0s}
-    .hue-angles button {width:44px;height:44px;display:grid;place-items:center;border-radius:50%;color:#475569}
-    .hue-angles button svg {width:16px;height:16px}
-    .hue-angles button:hover,.hue-angles button:focus-visible {background:rgba(100,116,139,.11);color:#0f172a}
-    .hue-angles button:active {color:var(--hue-track-accent)}
-    @media(max-width:431px){.hue-angles {width:228px}}
-    @media(prefers-reduced-motion:reduce){.hue-angles {transition:none}}
-    .hue-view-orb:not(.aux-toggle)::before {
-      content:'';position:absolute;left:8px;top:8px;width:28px;height:28px;border-radius:50%;
-      background:radial-gradient(ellipse at 36% 12%,#fff,transparent 58%),linear-gradient(155deg,rgba(255,255,255,.85),rgba(230,238,248,.62));
-      box-shadow:inset 0 0 0 1px rgba(15,23,42,.06),inset 0 1.5px 1px #fff,inset 0 -1px 2px rgba(119,145,179,.12),0 3px 9px -4px rgba(15,23,42,.16);
-      backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
-    }
-    .hue-view-orb .orb-glow {
-      position:absolute;left:9px;top:9px;width:26px;height:26px;border-radius:50%;pointer-events:none;
-      background:radial-gradient(ellipse at 50% 85%,var(--hue-track-accent,#e40012),transparent 84%);
-    }
-    .hue-view-orb svg {position:absolute;left:14px;top:14px;width:16px;height:16px;pointer-events:none;stroke-width:1.65}
-    .hue-view-orb:active {transform:scale(.9);transition:transform .075s ease-out}
-    .hue-view-orb:focus-visible {outline:2px solid #475569;outline-offset:-5px}
-    @media(hover:hover){.hue-view-orb:hover:not(:active) {color:#0f172a;transform:scale(1.07)}}
-    .hue-view-orb:disabled {opacity:0;pointer-events:none;visibility:hidden;transform:scale(.7)}
-    body.is-smart-tv .hue-view-orb {display:none}
-    @media(prefers-reduced-motion:reduce){.hue-view-orb,.hue-view-orb:active,.hue-view-orb:hover:not(:active) {transition:none;transform:none}}
-    #musicModeBottomBar.volume-open #huePlaybackViewControl,
-    #musicModeBottomBar.volume-open #playerTimeCurrent {visibility:hidden}
-    #musicModeBottomBar.volume-open .spotify-progress-track {clip-path:inset(-20px -8px -20px 46px)}
-    #musicModeBottomBar .spotify-progress-track {
-      grid-row:1;grid-column:1 / 3;width:100%;height:2.5px!important;overflow:visible!important;
-    }
-    #musicModeBottomBar #playerProgressSlider {height:32px!important}
-    #musicModeBottomBar #playerProgressFill::after {
-      width:var(--hue-knob);height:var(--hue-knob);
-      right:calc(var(--hue-knob) / -2);margin-top:calc(var(--hue-knob) / -2);
-    }
-    #musicModeBottomBar .spotify-progress-track.is-seeking #playerProgressFill::after {transform:scale(1.5);opacity:1}
-    #musicModeBottomBar .spotify-progress-track:focus-within {box-shadow:0 0 0 3px rgba(100,116,139,.12)}
-    #musicModeBottomBar #playerTimeCurrent,#musicModeBottomBar #playerTimeTotal {
-      grid-row:2;font-size:11px;line-height:16px;font-variant-numeric:tabular-nums;
-      width:auto;pointer-events:none;
-    }
-    #musicModeBottomBar #playerTimeCurrent {grid-column:1;text-align:left}
-    #musicModeBottomBar #playerTimeTotal {grid-column:2;text-align:right}
-    #musicModeBottomBar .hue-transport {display:flex;align-items:center;justify-content:space-between;width:100%;gap:0}
-    #musicModeBottomBar .hue-transport button {
-      display:flex;align-items:center;justify-content:center;margin:0;padding:0;width:44px;height:44px;
-    }
-    #musicModeBottomBar #btnPlayerPlayPause {width:var(--hue-play-size);height:var(--hue-play-size)}
-    #musicModeBottomBar .hue-transport button svg {width:22px;height:22px}
-    #musicModeBottomBar #btnPlayerVolume svg,#musicModeBottomBar #btnPlayerRepeat svg {width:18px;height:18px}
-    #musicModeBottomBar #btnPlayerRepeat[aria-pressed=true] {
-      color:var(--hue-track-accent,#e40012)!important;
-    }
-    #musicModeBottomBar .hue-transport button:not(#btnPlayerPlayPause):not([aria-pressed=true]) {color:#475569}
-    #musicModeBottomBar .hue-transport button svg {stroke-linecap:round;stroke-linejoin:round;stroke-width:1.5}
-    #musicModeBottomBar #btnPlayerPrev svg,#musicModeBottomBar #btnPlayerNext svg {width:25px;height:25px}
-    #musicModeBottomBar #btnPlayerPlayPause {
-      position:relative;transition:transform .32s cubic-bezier(.22,1.65,.42,1);
-    }
-    #musicModeBottomBar #btnPlayerPlayPause:active {transform:scale(.92);transition:transform .09s ease-out}
-    #btnPlayerPlayPause::before {
-      content:"";position:absolute;top:0;bottom:0;left:0;right:0;border-radius:50%;pointer-events:none;
-      box-shadow:0 0 15px 4px var(--hue-track-accent);opacity:0;transition:opacity .15s,box-shadow .45s;
-    }
-    #btnPlayerPlayPause[aria-pressed=true]::before {opacity:var(--hue-pulse,.06)}
-    @supports (clip-path:polygon(0 0,100% 0,0 100%)) {
-      #musicModeBottomBar #btnPlayerPlayPause>svg {display:none}
-      .hue-play-shape {position:relative;width:22px;height:22px;pointer-events:none}
-      .hue-play-shape::before,.hue-play-shape::after {
-        content:"";position:absolute;top:0;bottom:0;left:0;right:0;background:white;
-        transition:clip-path .21s cubic-bezier(.3,0,.2,1);
-      }
-      .hue-play-shape::before {clip-path:polygon(28% 16%,54% 32%,54% 68%,28% 84%)}
-      .hue-play-shape::after {clip-path:polygon(50% 29%,84% 50%,84% 50%,50% 71%)}
-      [aria-pressed=true]>.hue-play-shape::before {clip-path:polygon(25% 20%,42% 20%,42% 80%,25% 80%)}
-      [aria-pressed=true]>.hue-play-shape::after {clip-path:polygon(58% 20%,75% 20%,75% 80%,58% 80%)}
-    }
-    @media(prefers-reduced-motion:reduce) {
-      #musicModeBottomBar #btnPlayerPlayPause {transform:none!important;transition:none!important}
-      #btnPlayerPlayPause::before {display:none}
-      .hue-play-shape::before,.hue-play-shape::after,#musicModeBottomBar::before,
-      #musicModeBottomBar #playerProgressFill::after {transition:none}
-    }
-    @media(min-width:768px) {
-      #musicModeBottomBar .hue-transport {width:88%;align-self:center}
-    }
-    @media(max-width:767px) {
-      html body {--hue-bar-height:150px;--hue-rail-y:69px;--hue-knob:8px;--hue-play-size:46px}
-      html body #musicModeBottomBar {width:calc(100vw - 48px)!important}
-    }
-    @media(max-height:600px) {
-      html body {--hue-bar-height:124px;--hue-aux-offset:22px;--hue-rail-y:57px;--hue-play-size:44px;--hue-player-bottom: max(6px,env(safe-area-inset-bottom))}
-      #musicModeBottomBar .spotify-progress-wrap {row-gap:5px}
-    }
-    @media(max-height:480px) and (max-width:767px) {
-      html body.music-mode #musicModeLyricsFloat {height:92px!important}
-      html body.music-mode #playerLyricsScroll {padding-top:24px!important;padding-bottom:24px!important}
-    }
-    @media(max-height:480px) and (min-width:768px) {
-      html body.music-mode:not(.is-smart-tv) #musicModeLyricsFloat {top:12px;height:calc(100vh - 150px)}
-      html body.music-mode #playerLyricsScroll {padding:14vh 4px!important}
-      html body.music-mode .ig-lyric-line.active {font-size:18px!important}
-    }
-    body.is-smart-tv #musicModeBottomBar {max-width:64vw}
-  `;
-  document.head.appendChild(layout);
-
-  const style = document.createElement('style');
-  style.textContent = `
-    #hueVolumeControl {--volume-height:136px;--volume-target:44px;
-      --volume-slider-height:var(--volume-height);--volume-level:${DEFAULT_VOLUME_PERCENT / 100};--volume-color:#e40012}
-    @supports (height:clamp(1px,2vh,3px)) {
-      #hueVolumeControl {--volume-height:clamp(112px,24vh,164px)}
-    }
-    #btnPlayerVolume[aria-expanded=true] {color:#0f172a}
-    .hue-progress-button {color:#475569}
-    .hue-progress-button svg {width:18px;height:18px;stroke-width:1.5;transition:transform .16s ease}
-    .hue-progress-button:active svg {transform:scale(.91)}
-    .hue-progress-glass {opacity:0;transition:opacity .18s ease,height .28s cubic-bezier(.22,1,.36,1)}
-    @media (hover:hover) and (pointer:fine) {
-      .hue-progress-side:hover .hue-progress-glass,#hueVolumeControl:hover .hue-progress-glass {opacity:.32}
-    }
-    #hueVolumeControl.is-open .hue-volume-glass {opacity:1}
-    #hueVolumeControl.is-open .hue-volume-glass {height:var(--volume-height)}
-    #hueVolumePanel {position:absolute;left:0;bottom:22px;width:var(--volume-target);height:var(--volume-slider-height);
-      z-index:2;cursor:ns-resize;touch-action:none;
-      animation:hueVolumeHitArea .28s cubic-bezier(.22,1,.36,1) both}
-    #hueVolumePanel[hidden],#hueVolumeControl svg [hidden] {display:none}
-    .hue-volume-fill {position:absolute;top:auto;right:0;bottom:0;left:0;height:calc(100% * var(--volume-level));
-      color:var(--volume-color);background:linear-gradient(180deg,rgba(255,255,255,0.34),transparent 58%),currentColor;
-      box-shadow:inset 0 1px 0 rgba(255,255,255,0.85);
-      opacity:0;transition:height .08s ease-out,color .35s ease,opacity .16s ease}
-    #hueVolumeControl.is-open:not([data-empty]) .hue-volume-fill {opacity:.42}
-    #playerVolumeSlider {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-90deg);
-      width:var(--volume-slider-height);height:var(--volume-target);margin:0;opacity:0;pointer-events:none;direction:ltr}
-    #hueVolumeControl.is-open:focus-within .hue-volume-glass {outline:1px solid #64748b;outline-offset:1px}
-    @keyframes hueVolumeHitArea {from {clip-path:inset(100% 0 0)} to {clip-path:inset(0)}}
-    @media (prefers-reduced-motion:reduce) {
-      #hueVolumePanel {animation:none}
-      .hue-progress-glass,.hue-progress-button svg,.hue-volume-fill {transition:none}
-    }
-  `;
-  document.head.appendChild(style);
-  const button = control.querySelector('button');
-  const panel = control.querySelector('#hueVolumePanel');
-  const slider = panel.querySelector('input');
-  const soundIcon = button.querySelector('[data-sound]');
-  const muteIcon = button.querySelector('[data-mute]');
-  let lastAudiblePercent = Number(slider.value);
-  let autoCloseTimer = null;
-  const AUTO_CLOSE_MS = 5000;
-  function clearAutoClose() {
-    if (autoCloseTimer) {
-      clearTimeout(autoCloseTimer);
-      autoCloseTimer = null;
-    }
-  }
-  function armAutoClose() {
-    clearAutoClose();
-    if (!panel.hidden) {
-      autoCloseTimer = setTimeout(() => {
-        autoCloseTimer = null;
-        if (!panel.hidden) setOpen(false);
-      }, AUTO_CLOSE_MS);
-    }
-  }
-  function syncColor(track) {
-    control.style.setProperty('--volume-color', (track && track.color) || '#e40012');
-  }
-  syncColor(window.__hueCurrentTrack);
-  document.addEventListener('hue:trackchange', e => syncColor(e.detail));
-  function setOpen(open) {
-    bar.classList.toggle('volume-open', !!open);
-    panel.hidden = !open;
-    control.classList.toggle('is-open', !!open);
-    button.setAttribute('aria-expanded', String(open));
-    syncButtonLabel();
-    if (open) armAutoClose();
-    else clearAutoClose();
-  }
-  function syncButtonLabel() {
-    button.setAttribute('aria-label', panel.hidden ? '音量' : slider.value === '0' ? '恢復音量' : '靜音');
-  }
-  function applyVolume() {
-    const percent = Number(slider.value);
-    const level = percent / 100;
-    if (percent > 0) lastAudiblePercent = percent;
-    if (typeof window.__hueSetVolume === 'function') window.__hueSetVolume(level);
-    slider.setAttribute('aria-valuetext', `${percent}%`);
-    control.style.setProperty('--volume-level', level);
-    control.toggleAttribute('data-empty', level === 0);
-    soundIcon.toggleAttribute('hidden', level === 0);
-    muteIcon.toggleAttribute('hidden', level !== 0);
-    syncButtonLabel();
-  }
-  applyVolume();
-  const glass = control.querySelector('.hue-volume-glass');
-  function setVolumeFromClientY(clientY) {
-    const rect = (glass && glass.getBoundingClientRect().height > 40 ? glass : panel).getBoundingClientRect();
-    if (!rect || rect.height <= 0) return;
-    const ratio = Math.max(0, Math.min(1, (rect.bottom - clientY) / rect.height));
-    const percent = Math.round(ratio * 100);
-    if (Number(slider.value) !== percent) {
-      slider.value = String(percent);
-      applyVolume();
-    }
-    armAutoClose();
-  }
-  let dragPointerId = null;
-  let dragStartY = 0;
-  let dragMoved = false;
-  let startedOnButton = false;
-  panel.addEventListener('pointerdown', e => {
-    if (e.button && e.button !== 0) return;
-    e.preventDefault();
-    dragPointerId = e.pointerId;
-    dragStartY = e.clientY;
-    dragMoved = false;
-    const btnRect = button.getBoundingClientRect();
-    startedOnButton = (e.clientY >= btnRect.top && e.clientY <= btnRect.bottom);
-    try { panel.setPointerCapture(e.pointerId); } catch (err) {}
-    if (!startedOnButton) {
-      setVolumeFromClientY(e.clientY);
-    }
-    armAutoClose();
-  });
-  panel.addEventListener('pointermove', e => {
-    if (dragPointerId !== e.pointerId) return;
-    if (!dragMoved && Math.abs(e.clientY - dragStartY) >= 4) dragMoved = true;
-    if (dragMoved || !startedOnButton) {
-      setVolumeFromClientY(e.clientY);
-    }
-  });
-  function endDrag(e) {
-    if (dragPointerId !== e.pointerId) return;
-    dragPointerId = null;
-    try { panel.releasePointerCapture(e.pointerId); } catch (err) {}
-    if (startedOnButton && !dragMoved) {
-      slider.value = slider.value === '0' ? String(lastAudiblePercent) : '0';
-      applyVolume();
-    }
-    armAutoClose();
-  }
-  panel.addEventListener('pointerup', endDrag);
-  panel.addEventListener('pointercancel', endDrag);
-  button.addEventListener('click', () => {
-    if (panel.hidden) {
-      setOpen(true);
-
-      slider.focus({preventScroll:true});
-    } else {
-      slider.value = slider.value === '0' ? String(lastAudiblePercent) : '0';
-      applyVolume();
-      armAutoClose();
-    }
-  });
-  slider.addEventListener('input', () => {
-    applyVolume();
-    armAutoClose();
-  });
-  ['pointerdown', 'change', 'keydown', 'wheel'].forEach(ev => {
-    control.addEventListener(ev, () => {
-      if (!panel.hidden) armAutoClose();
-    }, {passive: true});
-  });
-  document.addEventListener('pointerdown', e => {
-    if (!panel.hidden && !control.contains(e.target)) setOpen(false);
-  });
-  window.__hueDismissVolume = () => {
-    if (panel.hidden) return false;
-    setOpen(false);
-    button.focus({preventScroll:true});
-    return true;
-  };
-
-  // 電腦鍵盤快捷鍵：左右方向鍵切換上一首／下一首，上下方向鍵調整音量（每步 5%）
-  window.addEventListener('keydown', e => {
-    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
-    const b = document.body;
-    if (b.classList.contains('gate-locked') || b.classList.contains('rgb-lightbox-open')) return;
-    const tag = e.target && e.target.tagName;
-    if (tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) return;
-    if (tag === 'INPUT' && e.target !== slider && e.target.id !== 'rgbPassInput') return;
-
-    if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      const prevBtn = document.getElementById('btnPlayerPrev');
-      if (prevBtn) prevBtn.click();
-    } else if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      const nextBtn = document.getElementById('btnPlayerNext');
-      if (nextBtn) nextBtn.click();
-    } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-      e.preventDefault();
-      const delta = e.key === 'ArrowUp' ? 5 : -5;
-      const next = Math.max(0, Math.min(100, Number(slider.value) + delta));
-      slider.value = String(next);
-      applyVolume();
-      if (panel.hidden) {
-        setOpen(true);
-      } else {
-        armAutoClose();
-      }
-    } else if (e.code === 'KeyE' || e.key === 'e' || e.key === 'E') {
-      e.preventDefault();
-      if (window.__hueScreensaver && typeof window.__hueScreensaver.startPrism === 'function') window.__hueScreensaver.startPrism();
-    } else if ((e.code === 'Space' || e.key === ' ') && !b.classList.contains('music-mode')) {
-      const creditsOv = document.getElementById('hueCreditsOverlay');
-      if (creditsOv && creditsOv.classList.contains('is-open')) return;
-      if (tag === 'BUTTON' || tag === 'A') return;
-      const playBtn = document.getElementById('btnPlayerPlayPause');
-      if (playBtn) {
-        e.preventDefault();
-        playBtn.click();
-      }
-    }
-  });
-})();
-
-(function () {
-  'use strict';
-
-  // === 精品級視覺微細節：美術館霧面玻璃曲目銘牌 + Hi-Fi 進度條主題微光 + 等寬數字 + 歌詞景深 ===
-  var wmStyle = document.createElement('style');
-  wmStyle.id = 'huePrismWatermarkStyles';
-  wmStyle.textContent = [
-    ':root{--hue-track-accent:#e40012;}',
-    '#playerTimeCurrent,#playerTimeTotal{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1;}',
-    '#playerProgressFill{position:relative;transition:background-color .45s ease;}',
-    '.spotify-progress-wrap .spotify-progress-track{overflow:visible;}',
-    '.spotify-progress-track #playerProgressSlider{top:50%!important;right:auto!important;bottom:auto!important;left:0!important;height:28px!important;transform:translateY(-50%);touch-action:none;}',
-    '#playerProgressFill::after{content:"";position:absolute;right:-3px;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--hue-track-accent,#0f172a);box-shadow:0 0 8px var(--hue-track-accent,#0f172a),0 0 2px rgba(255,255,255,0.9);opacity:0.78;transition:background-color .45s ease,box-shadow .45s ease,transform .22s ease,opacity .22s ease;}',
-    '.spotify-progress-track:hover #playerProgressFill::after{transform:scale(1.35);opacity:1;}',
-    '.ig-lyric-line{transition:opacity .42s cubic-bezier(.22,1,.36,1),transform .42s cubic-bezier(.22,1,.36,1),color .35s ease !important;opacity:0.42;}',
-    '.ig-lyric-line.active{opacity:1 !important;text-shadow:0 1px 14px rgba(15,23,42,0.07);}',
-    'body.hue-prism-only.hue-more-prelude #playerLyricsScroll .ig-lyric-line{opacity:0 !important;}',
-    'body.hue-prism-only.hue-more-instrumental #playerLyricsScroll .ig-lyric-line{opacity:.17 !important;}body.hue-prism-only.hue-more-instrumental #playerLyricsScroll .ig-lyric-line.active{opacity:.34 !important;}',
-    '#huePrismTrackWatermark{position:fixed;left:32px;bottom:32px;z-index:85;pointer-events:none;opacity:0;transform:translateY(8px);transition:opacity .55s cubic-bezier(.22,1,.36,1),transform .55s cubic-bezier(.22,1,.36,1);font-family:sans-serif;display:inline-flex;align-items:center;padding:8px 16px 8px 13px;border-radius:9999px;background:rgba(255,255,255,0.78);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);border:1px solid rgba(15,23,42,0.08);box-shadow:0 8px 24px -6px rgba(15,23,42,0.12),inset 0 1px 0 rgba(255,255,255,0.85);color:#0f172a;font-size:12.5px;font-weight:500;letter-spacing:0.12em;white-space:nowrap;}',
-    '#huePrismTrackWatermark .hue-wm-dot{width:6px;height:6px;border-radius:50%;margin-right:9px;background:var(--hue-track-accent,#e40012);box-shadow:0 0 8px var(--hue-track-accent,#e40012);flex-shrink:0;transition:background-color .45s ease,box-shadow .45s ease;}',
-    '#huePrismTrackWatermark.is-visible{opacity:1;transform:translateY(0);}',
-    '@media (max-width:767px){#huePrismTrackWatermark{display:none !important;}}',
-    'body.is-smart-tv #huePrismTrackWatermark{left:44px;bottom:146px;font-size:17px;padding:10px 22px 10px 18px;}'
-  ].join('');
-  wmStyle.textContent += `
-    #albumTrackHeader #playerTrackTitleZh {letter-spacing:.01em}
-    #albumTrackHeader #playerTrackTitleEn {
-      color:#64748b;font-size:12px;letter-spacing:.09em;line-height:1.35;
-    }
-    #btnPlayerToggleTracks>div {min-width:0}
-    #albumTrackHeader #btnPlayerToggleTracks {max-width:100%}
-    #albumTrackHeader #playerTrackTitleEn {overflow-wrap:anywhere}
-    html body #btnHueFullscreen {
-      border-color:transparent;background:transparent;box-shadow:none;color:#475569;
-      -webkit-backdrop-filter:none;backdrop-filter:none;transform:none;
-    }
-    #btnHueFullscreen svg {width:18px;height:18px;stroke-width:1.5}
-    html body #btnHueFullscreen:active,html body #btnHueFullscreen:focus-visible {
-      background:rgba(255,255,255,.79);box-shadow:0 2px 12px rgba(15,23,42,.09);
-      -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#0f172a;
-    }
-    @media(hover:hover) {
-      html body #btnHueFullscreen:hover {
-        background:rgba(255,255,255,.79);box-shadow:0 2px 12px rgba(15,23,42,.09);
-        -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#0f172a;
-      }
-    }
-    body #btnTopShelfToggle {
-      border-color:rgba(15,23,42,.065);box-shadow:0 2px 8px rgba(15,23,42,.055);
-    }
-    #btnTopShelfToggle .shelf-dot {
-      box-shadow:inset 0 1px 1px rgba(255,255,255,.38),0 0 4px rgba(15,23,42,.05);
-    }
-    @media(min-width:768px) {
-      body.music-mode:not(.hue-prism-only):not(.is-smart-tv) #musicModeLyricsFloat::before {
-        content:"";pointer-events:none;position:absolute;z-index:0;
-        top:50%;left:-22%;width:135%;height:clamp(210px,43vh,410px);transform:translateY(-50%);
-        background:radial-gradient(ellipse closest-side at 50% 50%,rgba(255,255,255,.88),rgba(255,255,255,.70) 38%,rgba(255,255,255,.24) 71%,rgba(255,255,255,0));
-      }
-    }
-    body #mobileViewSwitcher {
-      box-shadow:inset 0 0 0 1px rgba(15,23,42,.065),0 3px 11px -4px rgba(15,23,42,.12);
-    }
-    #mobileViewSwitcher .mobile-view-btn {transition:color .16s ease}
-    #btnHueFullscreen,#btnPlayerToggleTracks,#mobileViewSwitcher button svg,
-    #musicModeBottomBar .hue-progress-button svg,#musicModeBottomBar .hue-transport button:not(#btnPlayerPlayPause) svg,
-    #btnTopShelfToggle .shelf-dot {
-      transition:transform .28s cubic-bezier(.22,1.45,.4,1),background-color .18s,color .18s,box-shadow .18s;
-    }
-    html body #btnHueFullscreen:active,#btnPlayerToggleTracks:active,#mobileViewSwitcher button:active svg,
-    #musicModeBottomBar .hue-progress-button:active svg,#musicModeBottomBar .hue-transport button:not(#btnPlayerPlayPause):active svg,
-    #btnTopShelfToggle:active .shelf-dot {transform:scale(.92);transition-duration:.09s}
-    #btnPlayerToggleTracks {transform-origin:left center}
-    @media(prefers-reduced-motion:reduce) {
-      #mobileViewSwitcher::before,#mobileViewSwitcher .mobile-view-btn,#mobileViewSwitcher button svg,
-      #btnHueFullscreen,#btnPlayerToggleTracks,#musicModeBottomBar .hue-progress-button svg,
-      #musicModeBottomBar .hue-transport button svg,#btnTopShelfToggle .shelf-dot {transition:none!important}
-      #btnHueFullscreen:active,#btnPlayerToggleTracks:active,#mobileViewSwitcher button:active svg,
-      #musicModeBottomBar button:active svg,#btnTopShelfToggle:active .shelf-dot {transform:none!important}
-    }
-  `;
-  document.head.appendChild(wmStyle);
-
-  var progressSlider = document.getElementById('playerProgressSlider');
-  if (progressSlider && window.PointerEvent) {
-    var seekPointer = null;
-    var seekTip = document.createElement('span');
-    seekTip.className = 'hue-seek-time';
-    seekTip.setAttribute('aria-hidden', 'true');
-    seekTip.hidden = true;
-    progressSlider.parentElement.appendChild(seekTip);
-
-    // Leave the range input available to keyboard and assistive technology.
-    // A separate hit surface prevents native touch scrubbing from seeking twice.
-    var hit = document.createElement('span');
-    hit.setAttribute('aria-hidden','true');
-    hit.style.cssText='position:absolute;left:0;right:0;top:50%;height:32px;transform:translateY(-50%);touch-action:none;cursor:pointer;z-index:2';
-    progressSlider.parentElement.appendChild(hit);
-    progressSlider.style.pointerEvents = 'none';
-    var seekTrack;
-    var playerProgressFill = document.getElementById('playerProgressFill');
-    function pointerRatio(event) {
-      var rail = hit.getBoundingClientRect();
-      if (!rail.width) return null;
-      return Math.max(0,Math.min(1,(event.clientX-rail.left)/rail.width));
-    }
-    function previewSeek(event) {
-      var ratio = pointerRatio(event);
-      var duration = window.audioPlayer.duration || (seekTrack && seekTrack.duration);
-      if (ratio === null || !isFinite(duration) || duration <= 0) return;
-      var seconds = Math.floor(duration*ratio);
-      seekTip.textContent = Math.floor(seconds/60)+':'+('0'+seconds%60).slice(-2);
-      var width = hit.getBoundingClientRect().width;
-      seekTip.style.left = Math.max(27,Math.min(width-27,width*ratio))+'px';
-      seekTip.hidden = false;
-      playerProgressFill.style.width = (100*ratio)+'%';
-    }
-    function clearSeekPointer(event) {
-      if (seekPointer === null || (event.pointerId != null && event.pointerId !== seekPointer)) return;
-      seekPointer = null;
-      seekTip.hidden = true;
-      progressSlider.parentElement.classList.remove('is-seeking');
-      playerProgressFill.style.width = (100*progressSlider.value/progressSlider.max)+'%';
-    }
-    hit.addEventListener('pointerdown',function(event) {
-      if (event.button !== 0 || seekPointer !== null) return;
-      event.preventDefault();
-      seekTrack = window.__hueCurrentTrack;
-      seekPointer = event.pointerId;
-      progressSlider.parentElement.classList.add('is-seeking');
-      progressSlider.focus({preventScroll:true});
-      hit.setPointerCapture(event.pointerId);
-      previewSeek(event);
-    });
-    hit.addEventListener('pointermove',function(event) {
-      if (event.pointerId === seekPointer) previewSeek(event);
-    });
-    hit.addEventListener('pointerup',function(event) {
-      if (event.pointerId !== seekPointer) return;
-      var ratio = pointerRatio(event);
-      clearSeekPointer(event);
-      if (ratio === null || seekTrack !== window.__hueCurrentTrack) return;
-      progressSlider.value = String(Math.round(ratio*progressSlider.max));
-      progressSlider.dispatchEvent(new Event('input',{bubbles:true}));
-    });
-    hit.addEventListener('pointercancel',clearSeekPointer);
-    hit.addEventListener('lostpointercapture',clearSeekPointer);
-    window.addEventListener('blur',clearSeekPointer);
-  }
-
-  var wmEl = document.createElement('div');
-  wmEl.id = 'huePrismTrackWatermark';
-  wmEl.setAttribute('aria-hidden', 'true');
-  var wmDot = document.createElement('span');
-  wmDot.className = 'hue-wm-dot';
-  var wmLabel = document.createElement('span');
-  wmEl.appendChild(wmDot);
-  wmEl.appendChild(wmLabel);
-  document.body.appendChild(wmEl);
-
-  function syncTrackAccent(track) {
-    if (track && track.color) {
-      document.documentElement.style.setProperty('--hue-track-accent', track.color);
-    }
-  }
-  syncTrackAccent(window.__hueCurrentTrack);
-
-  var wmTimer = null;
-  function showTrackWatermark(track) {
-    syncTrackAccent(track);
-    if (window.__isHueMobileDevice || window.innerWidth < 768) return;
-    if (!track || !document.body.classList.contains('hue-prism-active')) return;
-    var num = track.num || '';
-    var zh = track.zh || track.title || '';
-    var en = track.en || track.sub || '';
-    wmLabel.textContent = (num ? num + ' ' : '') + zh + (en ? ' · ' + en : '');
-    wmEl.classList.add('is-visible');
-    if (wmTimer) clearTimeout(wmTimer);
-    wmTimer = setTimeout(function () {
-      wmEl.classList.remove('is-visible');
-      wmTimer = null;
-    }, 3000);
-  }
-
-  document.addEventListener('hue:trackchange', function (e) {
-    var tr = e.detail || window.__hueCurrentTrack;
-    syncTrackAccent(tr);
-    showTrackWatermark(tr);
-  });
-
-  var lastPrismState = false;
-  if (typeof MutationObserver === 'function' && document.body) {
-    new MutationObserver(function () {
-      var active = document.body.classList.contains('hue-prism-active');
-      if (active && !lastPrismState) {
-        showTrackWatermark(window.__hueCurrentTrack);
-      } else if (!active && lastPrismState) {
-        wmEl.classList.remove('is-visible');
-      }
-      lastPrismState = active;
-    }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
-  }
-
-  // === 智慧電視專屬：純大字同步歌詞 ＋ 全螢幕背景動態（完全停用 3D 專輯） ===
-  var isSmartTV = !!window.__isHueSmartTV
-    || /[?&#]tv\b/i.test(location.search + location.hash)
-    || /SMART-TV|SmartTV|Tizen|Web0S|WebOS|BRAVIA|AppleTV|Android TV|GoogleTV|HbbTV|NetCast|Viera|CrKey|Maple/i.test(navigator.userAgent)
-    || typeof window.tizen !== 'undefined'
-    || typeof window.webapis !== 'undefined';
-  if (!isSmartTV) return;
-
-  window.__isHueSmartTV = true;
-  if (document.body) document.body.classList.add('is-smart-tv');
-
-  // 註冊三星 Tizen 遙控器媒體鍵
-  try {
-    if (window.tizen && window.tizen.tvinputdevice && typeof window.tizen.tvinputdevice.registerKeyBatch === 'function') {
-      window.tizen.tvinputdevice.registerKeyBatch([
-        'MediaPlayPause', 'MediaPlay', 'MediaPause',
-        'MediaTrackPrevious', 'MediaTrackNext', 'MediaRewind', 'MediaFastForward'
-      ]);
-    }
-  } catch (e) {}
-
-  // 電視純歌詞＋背景動態樣式（Chromium 63 全相容，居中大字易讀）
-  var tvStyle = document.createElement('style');
-  tvStyle.id = 'hueTvLyricsOnlyStyles';
-  tvStyle.textContent = [
-    'body.is-smart-tv #musicModeLyricsFloat{position:fixed !important;top:36px !important;left:0 !important;right:0 !important;bottom:148px !important;width:100% !important;max-width:none !important;height:auto !important;display:flex !important;flex-direction:column !important;align-items:center !important;z-index:48 !important;pointer-events:none !important;opacity:1 !important;visibility:visible !important;}',
-    'body.is-smart-tv #musicModeLyricsFloat > div.relative.z-10{position:fixed !important;top:26px !important;left:36px !important;transform:scale(1.35);transform-origin:top left;pointer-events:auto !important;z-index:65 !important;}',
-    'body.is-smart-tv #playerLyricsScroll{display:block !important;width:76vw !important;max-width:1100px !important;height:100% !important;margin:76px auto 0 auto !important;padding:22vh 24px 30vh 24px !important;text-align:center !important;pointer-events:none !important;overflow-y:auto !important;mask-image:linear-gradient(to bottom,transparent 0%,black 18%,black 82%,transparent 100%);-webkit-mask-image:linear-gradient(to bottom,transparent 0%,black 18%,black 82%,transparent 100%);}',
-    'body.is-smart-tv #playerLyricsScroll p,body.is-smart-tv #playerLyricsScroll .lyric-line{font-size:26px !important;line-height:1.65 !important;text-align:center !important;margin:14px 0 !important;color:rgba(15,23,42,0.58) !important;text-shadow:0 2px 14px rgba(255,255,255,0.92),0 0 24px rgba(255,255,255,0.75) !important;transition:transform .3s ease,color .3s ease,opacity .3s ease;}',
-    'body.is-smart-tv #playerLyricsScroll .lyric-line.active,body.is-smart-tv #playerLyricsScroll p.active,body.is-smart-tv #playerLyricsScroll [data-active="true"]{font-size:38px !important;font-weight:700 !important;color:#0f172a !important;opacity:1 !important;transform:scale(1.04) !important;}',
-    'body.is-smart-tv.tv-dark-bg #playerLyricsScroll p,body.is-smart-tv.tv-dark-bg #playerLyricsScroll .lyric-line{color:rgba(248,250,252,0.62) !important;text-shadow:0 2px 18px rgba(0,0,0,0.9),0 0 26px rgba(0,0,0,0.7) !important;}',
-    'body.is-smart-tv.tv-dark-bg #playerLyricsScroll .lyric-line.active,body.is-smart-tv.tv-dark-bg #playerLyricsScroll p.active,body.is-smart-tv.tv-dark-bg #playerLyricsScroll [data-active="true"]{color:#ffffff !important;}',
-    'body.is-smart-tv.hue-idle-ui #musicModeLyricsFloat{opacity:1 !important;pointer-events:none !important;}',
-    'body.is-smart-tv.hue-idle-ui #musicModeLyricsFloat > div.relative.z-10{opacity:0 !important;}'
-  ].join('');
-  document.head.appendChild(tvStyle);
-
-  // 依曲目背景深淺自動切換歌詞字色（03/05/07/08/09 為深色背景）
-  var darkTracks = { '03': true, '05': true, '07': true, '08': true, '09': true };
-  function syncTvTheme(track) {
-    var num = track && track.num;
-    document.body.classList.toggle('tv-dark-bg', !!(num && darkTracks[num]));
-  }
-  syncTvTheme(window.__hueCurrentTrack);
-  document.addEventListener('hue:trackchange', function (e) {
-    syncTvTheme(e.detail || window.__hueCurrentTrack);
-    // 切歌後若背景特效未啟動，自動維持背景動態
-    if (window.__hueScreensaver && typeof window.__hueScreensaver.startPrism === 'function') {
-      setTimeout(function () {
-        if (!document.body.classList.contains('hue-prism-active')) {
-          window.__hueScreensaver.startPrism();
-        }
-      }, 150);
-    }
-  });
-
-  // 解鎖後自動進入「純歌詞＋全螢幕背景動態」模式
-  var bootTimer = setInterval(function () {
-    if (!document.body.classList.contains('gate-locked') && window.__hueScreensaver) {
-      clearInterval(bootTimer);
-      document.body.classList.add('music-mode');
-      syncTvTheme(window.__hueCurrentTrack);
-      setTimeout(function () {
-        if (typeof window.__hueScreensaver.startPrism === 'function') {
-          window.__hueScreensaver.startPrism();
-        }
-      }, 450);
-    }
-  }, 300);
-
-  // 三星電視遙控器原生按鍵支援
-  window.addEventListener('keydown', function (e) {
-    if (document.body.classList.contains('gate-locked')) return;
-    var kc = e.keyCode || e.which || 0;
-    var key = e.key || '';
-
-    if (kc === 10252 || kc === 415 || kc === 19 || kc === 179 || key === 'MediaPlayPause' || key === 'MediaPlay' || key === 'MediaPause') {
-      e.preventDefault();
-      var playBtn = document.getElementById('btnPlayerPlayPause');
-      if (playBtn) playBtn.click();
-      return;
-    }
-    if (kc === 412 || kc === 177 || key === 'MediaTrackPrevious') {
-      e.preventDefault();
-      var prevBtn = document.getElementById('btnPlayerPrev');
-      if (prevBtn) prevBtn.click();
-      return;
-    }
-    if (kc === 417 || kc === 176 || key === 'MediaTrackNext') {
-      e.preventDefault();
-      var nextBtn = document.getElementById('btnPlayerNext');
-      if (nextBtn) nextBtn.click();
-      return;
-    }
-    if (kc === 10009 || kc === 461 || key === 'BrowserBack') {
-      var drawer = document.getElementById('playerTrackListDrawer');
-      if (drawer && !drawer.classList.contains('hidden')) {
-        e.preventDefault();
-        drawer.classList.add('hidden');
-        return;
-      }
-      if (typeof window.__hueDismissVolume === 'function' && window.__hueDismissVolume()) {
-        e.preventDefault();
-        return;
-      }
-    }
-    if ((kc === 13 || key === 'Enter') && (!document.activeElement || document.activeElement === document.body || document.activeElement === document.documentElement)) {
-      e.preventDefault();
-      var pb = document.getElementById('btnPlayerPlayPause');
-      if (pb) pb.click();
-    }
-  });
-})();
-
-(function () {
-  'use strict';
-
-  var reduceMQ = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
-  function isReduced() { return !!(reduceMQ && reduceMQ.matches); }
-  function isDesktopRich() {
-    if (isReduced() || window.__isHueSmartTV || window.__isHueMobileDevice) return false;
-    return window.innerWidth >= 768;
-  }
-
-  // === 電影級特效樣式：#2 光學溶鏡轉場 + #3 微視差預備 + #4 寬銀幕拉絲光暈 ===
-  var fxStyle = document.createElement('style');
-  fxStyle.id = 'hueCinemaFxStyles';
-  fxStyle.textContent = [
-    '#huePrismVisual{will-change:transform,opacity,filter;transform-origin:50% 50%;}',
-    '#huePrismVisual.hue-prism-dissolve{animation:huePrismFocusPull .58s cubic-bezier(.22,1,.36,1) both;}',
-    '@keyframes huePrismFocusPull{0%{filter:blur(0px) brightness(1);}28%{filter:blur(5px) brightness(1.06);}100%{filter:blur(0px) brightness(1);}}',
-    '@media (prefers-reduced-motion:reduce){#huePrismVisual.hue-prism-dissolve{animation:none !important;}}',
-    '#hueCinemaDissolve{position:fixed;top:0;right:0;bottom:0;left:0;z-index:44;pointer-events:none;opacity:0;background:radial-gradient(ellipse 85% 75% at 50% 48%,rgba(255,255,255,0.22) 0%,var(--hue-track-accent,rgba(255,255,255,0.12)) 58%,rgba(15,23,42,0.18) 100%);will-change:opacity;}',
-    '#hueCinemaDissolve.is-pulsing{animation:hueCinemaDissolvePulse .62s cubic-bezier(.22,1,.36,1) both;}',
-    '@keyframes hueCinemaDissolvePulse{0%{opacity:0;}24%{opacity:0.26;}100%{opacity:0;}}',
-    '#hueAnamorphicStreak{position:fixed;left:50%;top:50%;width:92vw;max-width:1440px;height:86px;margin-left:-46vw;margin-top:-43px;z-index:43;pointer-events:none;opacity:0;mix-blend-mode:screen;will-change:transform,opacity;}',
-    '@media (min-width:1566px){#hueAnamorphicStreak{margin-left:-720px;}}',
-    '#hueAnamorphicStreak .hue-ana-halo{position:absolute;left:0;right:0;top:50%;height:34px;margin-top:-17px;border-radius:9999px;background:radial-gradient(ellipse 50% 50% at 50% 50%,var(--hue-track-accent,#e40012) 0%,rgba(255,255,255,0) 76%);opacity:0.52;filter:blur(10px);}',
-    '#hueAnamorphicStreak .hue-ana-core{position:absolute;left:6%;right:6%;top:50%;height:2px;margin-top:-1px;border-radius:9999px;background:linear-gradient(90deg,rgba(255,255,255,0) 0%,rgba(255,255,255,0.45) 28%,rgba(255,255,255,0.92) 50%,rgba(255,255,255,0.45) 72%,rgba(255,255,255,0) 100%);box-shadow:0 0 12px 1px var(--hue-track-accent,#e40012);}',
-    '@media (prefers-reduced-motion:reduce){#hueAnamorphicStreak{display:none !important;}}'
-  ].join('');
-  document.head.appendChild(fxStyle);
-
-  // 建立光學溶鏡層與寬銀幕拉絲光暈層
-  var dissolveEl = document.createElement('div');
-  dissolveEl.id = 'hueCinemaDissolve';
-  dissolveEl.setAttribute('aria-hidden', 'true');
-  document.body.appendChild(dissolveEl);
-
-  var streakEl = document.createElement('div');
-  streakEl.id = 'hueAnamorphicStreak';
-  streakEl.setAttribute('aria-hidden', 'true');
-  var haloEl = document.createElement('div');
-  haloEl.className = 'hue-ana-halo';
-  var coreEl = document.createElement('div');
-  coreEl.className = 'hue-ana-core';
-  streakEl.appendChild(haloEl);
-  streakEl.appendChild(coreEl);
-  document.body.appendChild(streakEl);
-
-  // === #5 Hi-Fi 音訊「快起慢收」阻尼引擎（Fast Attack / Silky Exponential Release） ===
-  var envBass = 0;
-  var slowBass = 0;
-  var lastEnvMs = 0;
-  var silentSinceMs = 0;
-
-  // === #4 電影寬銀幕拉絲光暈狀態 ===
-  var streakAmp = 0;
-  var streakTargetY = 0;
-  var lastStreakTriggerMs = 0;
-  var dramaticTracks = { '03': true, '05': true, '06': true, '09': true };
-
-  function smoothBass(rawBass, trackNum) {
-    var now = performance.now();
-    var dt = lastEnvMs ? Math.max(0.004, Math.min(0.1, (now - lastEnvMs) / 1000)) : 0.016;
-    lastEnvMs = now;
-
-    var audio = window.audioPlayer;
-    var playing = !!(audio && !audio.paused && !audio.ended);
-    var raw = playing ? Math.max(0, Math.min(1, Number(rawBass) || 0)) : 0;
-
-    if (raw < 0.008) {
-      if (!silentSinceMs) silentSinceMs = now;
-    } else {
-      silentSinceMs = 0;
-    }
-
-    // 靜音或暫停超過 0.25s 時平滑歸零，保持 05/09 靜止時的乾淨收斂
-    var releaseTau = (!playing || (silentSinceMs && now - silentSinceMs > 250)) ? 0.14 : 0.34;
-    var attackTau = 0.032;
-    var tau = raw > envBass ? attackTau : releaseTau;
-    var alpha = 1 - Math.exp(-dt / tau);
-    envBass += (raw - envBass) * alpha;
-    if (envBass < 0.001 && raw === 0) envBass = 0;
-
-    // 慢速基準線，用於抓出真正的鼓點／高潮瞬態
-    var slowAlpha = 1 - Math.exp(-dt / 0.48);
-    slowBass += (raw - slowBass) * slowAlpha;
-    var transient = Math.max(0, raw - slowBass);
-
-    // 觸發 #4 寬銀幕拉絲光暈（克制、有冷卻時間、只在重拍高潮輕掃）
-    if (playing && !isReduced() && document.body.classList.contains('hue-prism-active')) {
-      var isDramatic = !!(trackNum && dramaticTracks[trackNum]);
-      var thresh = isDramatic ? 0.14 : 0.21;
-      var minRaw = isDramatic ? 0.42 : 0.56;
-      var cooldown = isDramatic ? 1650 : 2400;
-      if (transient > thresh && raw > minRaw && (now - lastStreakTriggerMs) > cooldown) {
-        lastStreakTriggerMs = now;
-        streakAmp = Math.min(1, 0.55 + transient * 1.45);
-        streakTargetY = (Math.random() - 0.5) * 14;
-      scheduleVisualFrame();
-      }
-    }
-
-    return envBass;
-  }
-
-  // === #2 切歌「光學溶鏡轉場」 ===
-  var lastTrackNum = (window.__hueCurrentTrack && window.__hueCurrentTrack.num) || '';
-  var visualTrack = lastTrackNum;
-  var pendingTrack = '';
-  var mix = 1, lastFadeFrame = 0, fadeStart = 0, fadeFrom = 1, fading = false;
-  var canvas = document.getElementById('huePrismVisual');
-  function triggerDissolve(trackNum) {
-    if (!trackNum || trackNum === lastTrackNum) return;
-    envBass *= .25;
-    slowBass *= .25;
-    streakAmp = 0;
-    if (!visualTrack || !document.body.classList.contains('hue-prism-active')) {
-      visualTrack=trackNum;
-      pendingTrack='';
-      fading=false;
-      mix=1;
-      if (canvas) canvas.style.removeProperty('filter');
-      return;
-    }
-    // A new request replaces the pending destination, never the outgoing frame.
-    if (!pendingTrack || trackNum===visualTrack) {
-      lastFadeFrame=fadeStart=performance.now();
-      fadeFrom=mix;
-    }
-    pendingTrack=trackNum===visualTrack ? '' : trackNum;
-    fading=true;
-    if (window.__wakeHue3D) window.__wakeHue3D(1800);
-  }
-  function backdropMix(num) {
-    if (!fading) {visualTrack=num;return 1;}
-    var now=performance.now();
-    // Loading a shader must not consume the transition in one frame.
-    fadeStart+=Math.max(0,now-lastFadeFrame-65);
-    lastFadeFrame=now;
-    if (window.__wakeHue3D) window.__wakeHue3D(200);
-    var duration=isReduced()?180:(pendingTrack?460:740);
-    var x=Math.min(1,Math.max(0,(now-fadeStart)/duration));
-    mix=fadeFrom+((pendingTrack?0:1)-fadeFrom)*x*x*(3-2*x);
-    if (x===1) {
-      if (pendingTrack) {
-        visualTrack=pendingTrack;
-        pendingTrack='';
-        fadeFrom=0;
-        fadeStart=now;
-      } else fading=false;
-    }
-    if(canvas) {
-      if (fading) canvas.style.filter='opacity('+mix+')';
-      else canvas.style.removeProperty('filter');
-    }
-    return mix;
-  }
-
-  document.addEventListener('hue:trackchange', function (e) {
-    var tr = (e && e.detail) || window.__hueCurrentTrack;
-    var num = tr && tr.num;
-    if (num && num !== lastTrackNum) {
-      triggerDissolve(num);
-      lastTrackNum = num;
-    }
-  });
-
-  // === #3 克制級「立體微視差」（Micro-Parallax Depth）＋ 第 3 視角純背景置中平滑插值 ===
-  var targetPx = 0;
-  var targetPy = 0;
-  var curPx = 0;
-  var curPy = 0;
-  var centerBlend = 0;
-  var foregroundProgress = 0;
-  var prismComposite = null;
-  var lastRafMs = 0;
-  var visualFrame = null;
-  var parallaxActive = false;
-
-  function scheduleVisualFrame() {
-    var classes = document.body.classList;
-    if (document.hidden || classes.contains('gate-locked') || classes.contains('rgb-lightbox-open')) {
-      if (visualFrame !== null) cancelAnimationFrame(visualFrame);
-      visualFrame = null;
-      lastRafMs = 0;
-      return;
-    }
-    if (visualFrame === null && (classes.contains('hue-prism-active') ||
-        centerBlend || foregroundProgress || curPx || curPy || parallaxActive || streakAmp)) {
-      visualFrame = requestAnimationFrame(tickVisualLoop);
-    }
-  }
-
-  window.addEventListener('pointermove', function (e) {
-    if (!isDesktopRich() || e.pointerType === 'touch') return;
-    var w = Math.max(1, window.innerWidth);
-    var h = Math.max(1, window.innerHeight);
-    var x = Math.max(-1, Math.min(1, (e.clientX / w - 0.5) * 2));
-    var y = Math.max(-1, Math.min(1, (e.clientY / h - 0.5) * 2));
-    if (targetPx === x && targetPy === y) return;
-    targetPx = x;
-    targetPy = y;
-    if (document.body.classList.contains('hue-prism-active')) scheduleVisualFrame();
-  }, { passive: true });
-
-  function resetParallaxTarget() {
-    targetPx = 0;
-    targetPy = 0;
-    scheduleVisualFrame();
-  }
-
-  window.addEventListener('blur', resetParallaxTarget);
-  document.addEventListener('mouseleave', resetParallaxTarget);
-  document.addEventListener('visibilitychange', scheduleVisualFrame);
-  window.addEventListener('resize', scheduleVisualFrame);
-  if (reduceMQ) {
-    if (reduceMQ.addEventListener) reduceMQ.addEventListener('change', scheduleVisualFrame);
-    else if (reduceMQ.addListener) reduceMQ.addListener(scheduleVisualFrame);
-  }
-  new MutationObserver(scheduleVisualFrame).observe(document.body, { attributes: true, attributeFilter: ['class'] });
-
-  function tickVisualLoop(nowMs) {
-    visualFrame = null;
-    var dt = lastRafMs ? Math.max(0.004, Math.min(0.1, (nowMs - lastRafMs) / 1000)) : 0.016;
-    lastRafMs = nowMs;
-
-    var prismOn = document.body.classList.contains('hue-prism-active');
-    var allowParallax = prismOn && isDesktopRich();
-    var prevPx = curPx;
-    var prevPy = curPy;
-    var prevCenter = centerBlend;
-    var prevForeground = foregroundProgress;
-    var tx = allowParallax ? targetPx : 0;
-    var ty = allowParallax ? targetPy : 0;
-
-    // 電影三軸穩定器級阻尼 ＋ 純背景特效（hue-prism-only）垂直置中平滑過渡
-    var k = 1 - Math.exp(-dt * 4.2);
-    curPx += (tx - curPx) * k;
-    curPy += (ty - curPy) * k;
-    if (Math.abs(curPx - tx) < 0.0005) curPx = tx;
-    if (Math.abs(curPy - ty) < 0.0005) curPy = ty;
-
-    var targetCenter = document.body.classList.contains('hue-prism-only') ? 1 : 0;
-    var ck = 1 - Math.exp(-dt / 0.24);
-    centerBlend += (targetCenter - centerBlend) * ck;
-    if (Math.abs(targetCenter - centerBlend) < 0.001) centerBlend = targetCenter;
-    var fadeStep = dt / (isReduced() ? 0.18 : 1);
-    foregroundProgress = targetCenter
-      ? Math.min(1, foregroundProgress + fadeStep)
-      : Math.max(0, foregroundProgress - fadeStep);
-    if (foregroundProgress !== prevForeground) {
-      document.body.style.setProperty('--hue-prism-foreground', prismForegroundOpacity());
-    }
-
-    // 套用 2D 背景（01/02）微視差
-    var prism = document.getElementById('huePrismVisual');
-    if (prism) {
-      if (allowParallax || Math.abs(curPx) > 0.001 || Math.abs(curPy) > 0.001) {
-        parallaxActive = true;
-        var dx = (-curPx * 11).toFixed(2);
-        var dy = (-curPy * 7).toFixed(2);
-        var overscan = Math.max(1.028, 1 + 2 * Math.max(12 / window.innerWidth, 8 / window.innerHeight));
-        prism.style.transform = 'translate3d(' + dx + 'px,' + dy + 'px,0) scale(' + overscan + ')';
-      } else if (parallaxActive) {
-        parallaxActive = false;
-        prism.style.transform = '';
-      }
-    }
-
-    // 更新 #4 寬銀幕拉絲光暈（純 GPU transform + opacity）
-    if (streakAmp > 0.002 && prismOn && !isReduced()) {
-      var decay = Math.exp(-dt / 0.36);
-      streakAmp *= decay;
-      if (streakAmp < 0.003) streakAmp = 0;
-      var sx = (0.72 + streakAmp * 0.42).toFixed(3);
-      var sy = (0.65 + streakAmp * 0.55).toFixed(3);
-      var shiftX = (-curPx * 22).toFixed(1);
-      var shiftY = (streakTargetY - curPy * 10).toFixed(1);
-      streakEl.style.opacity = (streakAmp * (0.68 - 0.42 * prismForegroundOpacity())).toFixed(3);
-      streakEl.style.transform = 'translate3d(' + shiftX + 'px,' + shiftY + 'px,0) scale(' + sx + ',' + sy + ')';
-    } else if (streakEl.style.opacity !== '0') {
-      streakAmp = 0;
-      streakEl.style.opacity = '0';
-    }
-
-    if ((curPx !== prevPx || curPy !== prevPy || centerBlend !== prevCenter || foregroundProgress !== prevForeground) &&
-        (prismOn || document.body.classList.contains('hue-prism-layer')) &&
-        typeof window.__wakeHue3D === 'function') window.__wakeHue3D(120);
-    if (curPx !== tx || curPy !== ty || centerBlend !== targetCenter ||
-        foregroundProgress !== targetCenter || (prismOn && streakAmp > 0.002)) {
-      scheduleVisualFrame();
-    } else {
-      lastRafMs = 0;
-    }
-  }
-
-  function prismForegroundOpacity() {
-    var progress = foregroundProgress;
-    return 1 - progress * progress * (3 - 2 * progress);
-  }
-
-  // Per-track exposure, saturation and defocus multipliers, in album order.
-  var focusLooks = [
-    [1,1,1],[1.06,.98,.96],[.91,.96,1.08],[1.12,1,.9],
-    [.86,.92,1.2],[1.08,.97,.96],[.96,.91,1.06],[.96,.94,1.02],[.77,.93,1.14]
-  ];
-  // Song time, not frame count: approach, near, release, return.
-  var focusScore=[
-    [[4,9,11,15],[21,24,27,31],[41,43.3,45,48],[61,64,69,72],[73,75,87,91],[122,125,130,134],[153,155,174,175.1],[175.1,175.3,181,182.6],[182.6,183.6,200,207]],
-    [[41,44,47,51],[90,94,98,102],[113,115,123,127],[191,194,197,201],[220,223,226,231],[234,236,245,249],[325,329,331,334],[334,336,342,347]],
-    [[27,41,56,61],[62.8,65.48,87,90.8],[176.5,179.17,201,204.6],[201.8,203,235,240.8],[239.5,242.54,267,271.5]],
-    [[52,54,56,58.6],[87,90,94,98],[101,104,107,110],[145,149,152,156],[184,187,191,195],[216,220,226,229],[231,233,238,242],[248,251,254,257],[257,260,264,269],[283,285,292,298]],
-    [[51,53,54,57],[65,67,69,71],[119,121,122,124],[124,126,128,131],[178,181,184,188],[211,213,217.9,221.8],[217.7,218.15,220.3,223.6],[228,231,233,236]],
-    [[26,29,32,36],[67,70,77,81],[86,89,93,97],[101,104,105,109],[134,137,142,148],[164,168,172,176],[176,179,185,191],[271,274,278,283],[285,289,293,298],[350,353,357,361]],
-    [[19,20,23,26],[28,30,32,35],[46,49,52,55],[57,60,62,65],[100,103,107,111],[158,161,164,168],[170,172,175,179],[186,188.64,192,197],[198,200,204,209]],
-    [[59,61,64,68],[86,89,91,95],[103,106,109,112],[132,135,140,145],[221,224,227,231],[238,241,245,250],[257,261,264,265],[265,266.5,268,269.9]],
-    [[39,41,42,45],[73,76.34,79,83],[150,153.52,156,160],[218,222.53,226,231],[241,243,247,249],[251,253,255,257],[258,261.34,263,266]]
-  ];
-  function easeFocus(x){
-    x=Math.min(1,Math.max(0,x));return x*x*(3-2*x);
-  }
-  function cueFocus(track,t){
-    if(isReduced())return 0;
-    var cues=focusScore[Number(track)-1]||[];
-    var amount=0;
-    for(var i=0;i<cues.length;i++){
-      var q=cues[i];
-      if(t>q[0] && t<q[3])amount=Math.max(amount,easeFocus((t-q[0])/(q[1]-q[0]))*easeFocus((q[3]-t)/(q[3]-q[2])));
-    }
-    return amount;
-  }
-  // Only move a named model or a selected set of its meshes, never the whole sky.
-  var stageNames=['','hue-more-prism-stage','hue-iris-crystal','hue-cut-gem',
-    'hue-fishtank-wall','hue-conquest-orbit','hue-weight-cast','hue-glass-dog','hue-playdead-marionette'];
-  function depthWindow(t,a,b,c,d){
-    return easeFocus((t-a)/(b-a))*easeFocus((d-t)/(d-c));
-  }
-  function takeDepth(scene,id,t,pass){
-    if(id===9)return null;
-    if(id===3&&t<62.8 || id===4&&t<220.17&&!(t>54.111&&t<58.6) || id===5&&(t<217.7||t>224) ||
-       id===7&&t>97&&t<158)return null;
-    var group=scene.getObjectByName(stageNames[id]);
-    if(!group||!group.visible)return null;
-    pass.split=null;
-    if(id===4||id===3&&t>=201.8&&t<241.6){
-      var part=id===4?group:group.getObjectByName('hue-crown-facets');
-      if(!part||!part.visible||!part.material.uniforms||!part.material.uniforms.uPlanePass)return null;
-      pass.split=part.material.uniforms.uPlanePass;
-    }
-    return group;
-  }
-  function nearMesh(id,obj,split){
-    if(id>=6&&id<=8){
-      for(var node=obj;node;node=node.parent)if(node.userData.rackSubject)return true;
-      return false;
-    }
-    if(id===1)return obj.name==='hue-more-prism-emission'||obj.name==='hue-more-concert-lights';
-    if(id===3&&split)return obj.name==='hue-crown-facets';
-    if(id===5)return obj.name.indexOf('hue-conquest-slice-chunk')===0;
-    return true;
-  }
-  var focusShader = `
-    varying vec2 vUv;
-    uniform sampler2D uAlbum,uBackdrop,uSubject;
-    uniform float uRack,uFront,uSongId,uMoment,uClose,uRatio,uGlass;
-    uniform vec3 uHole;
-    uniform vec2 uSoft;
-    uniform vec4 uDisc,uPage;
-    uniform vec3 uLook;
-    uniform vec2 uStep;
-    uniform float uOpacity,uFade,uMusic,uFloorY;
-    float zone(vec4 rect){
-      vec2 d=abs(vUv-rect.xy)/rect.zw;
-      return 1.-smoothstep(.55,1.85,length(d*d)*.78);
-    }
-    void main(){
-      float shield=max(zone(uDisc),zone(uPage));
-      vec2 s=uStep*(.62+.5*shield)*uOpacity;
-      vec4 b=texture2D(uBackdrop,vUv)*.2;
-      vec2 a=s*vec2(.42,.91), c=s*vec2(.91,-.42);
-      b+=.1*(texture2D(uBackdrop,vUv+a)+texture2D(uBackdrop,vUv-a)
-            +texture2D(uBackdrop,vUv+c)+texture2D(uBackdrop,vUv-c));
-      a=s*vec2(1.65,.56); c=s*vec2(.56,-1.65);
-      b+=.1*(texture2D(uBackdrop,vUv+a)+texture2D(uBackdrop,vUv-a)
-            +texture2D(uBackdrop,vUv+c)+texture2D(uBackdrop,vUv-c));
-      float y=dot(b.rgb,vec3(.2126,.7152,.0722));
-      b.rgb=mix(b.rgb,vec3(y),uOpacity*(1.-uLook.y));
-      // Premultiplied white also softens the separate 2D sky beneath WebGL.
-      float strength=mix(uLook.x+.13,uLook.x*.55,shield);
-      // White floor behind the music views, clear above the lower third of the album.
-      float floorY=uFloorY;
-      float whiteFloor=1.-smoothstep(floorY*.48,floorY+.24,vUv.y);
-      strength*=1.-whiteFloor*uMusic;
-      b=mix(b,vec4(1.),(1.-strength)*uOpacity*uFade);
-      if(uOpacity<1. || uRack>0.){
-        vec2 uv=vUv, aspect=vec2(uRatio,1.);
-        vec2 local=(vUv-uDisc.xy)*aspect;
-        float radius=length(local);
-        float ring=0.;
-        if(uSongId==9.){
-          vec2 d=(vUv-uHole.xy)*aspect;
-          float r=max(.001,length(d)), edge=max(.025,uHole.z);
-          float peak=uMoment<110.?76.34:(uMoment<200.?153.52:222.53);
-          float age=uMoment-peak;
-          float wave=exp(-36.*abs(r-edge-.26*age))*step(0.,age);
-          float band=exp(-7.*abs(r/edge-1.13));
-          uv+=d/aspect/r*(.021*wave+.036*band)*uGlass;
-          ring=band*.42+wave*.55;
-        }else if(uSongId==6.||uSongId==4.){
-          float age=uMoment-(uSongId==6.?177.6:220.17);
-          ring=exp(-51.*abs(radius-.24*age))*step(0.,age);
-          uv+=local/aspect/max(.001,radius)*.017*ring*uGlass;
-        }else if(uSongId==5.){
-          float slash=vUv.y-.54+(vUv.x-.5)*.49;
-          float pulse=exp(-7.*abs(uMoment-218.12));
-          ring=exp(-92.*abs(slash))*pulse;
-          uv.y+=.014*sign(slash)*pulse*uGlass;
-        }else if(uSongId==2.){
-          vec2 drop=(vUv-vec2(.53,.93-.138*(uMoment-191.)))*aspect;
-          float dist=length(drop*vec2(1.,.73));
-          float lip=1.-smoothstep(.021,.026,dist);
-          uv-=drop*lip*.63*uGlass/aspect;
-          ring=.54*lip*smoothstep(.016,.024,dist);
-        }
-        vec4 f=texture2D(uAlbum,uv);
-        if(uRack>0.){
-          vec2 d=uSoft*uRack;
-          vec4 soft=.25*(texture2D(uAlbum,uv+d)+texture2D(uAlbum,uv-d)
-             +texture2D(uAlbum,uv+vec2(d.x,-d.y))+texture2D(uAlbum,uv+vec2(-d.x,d.y)));
-          f=mix(f,soft,.64*uRack)*(1.-.28*uRack);
-        }
-        f*=uOpacity;
-        f.rgb+=ring*uGlass*vec3(.81,.93,1.)*f.a;
-        if(uSongId==9.)f*=1.-.65*ring*uGlass;
-        if(uSongId==5. && uMoment<120.)f.rgb+=vec3(.1,.012,.008)*uGlass*f.a*exp(-9.*radius)*(.6+.4*cos(8.*uMoment));
-        if(uFront>0.){
-          vec4 g=texture2D(uSubject,vUv);
-          if(uClose>.001){
-            vec2 d=uClose*uSoft*1.65;
-            g=.32*g+.17*(texture2D(uSubject,vUv+d)+texture2D(uSubject,vUv-d)
-              +texture2D(uSubject,vUv+vec2(-d.x,d.y))+texture2D(uSubject,vUv+vec2(d.x,-d.y)));
-          }
-          g.rgb=mix(g.rgb,vec3(g.a),.42*(1.-uFront));
-          if(uSongId==7.||uSongId==4.||uSongId==3.){
-            vec2 bend=vec2(g.r-g.b,g.g-.41*g.a)*.065/aspect;
-            vec4 image=texture2D(uAlbum,uv+bend);
-            float amount=uGlass*g.a*image.a*.36;
-            vec3 glass=vec3(texture2D(uAlbum,uv+1.32*bend).r,image.g,texture2D(uAlbum,uv+.69*bend).b);
-            g.rgb=mix(g.rgb,glass*g.a,amount);
-          }
-          vec4 behind=g+b*(1.-g.a);
-          vec4 front=f+b*(1.-f.a);
-          b=mix(f+behind*(1.-f.a),g+front*(1.-g.a),uFront);
-        }else b=f+b*(1.-f.a);
-      }
-      gl_FragColor=b;
-    }`;
-  function projectFocus(pass,node,cam,rect,half,spin){
-    if(!node){rect.set(-5,-5,1,1);return;}
-    node.updateWorldMatrix(true,false);
-    var p=pass.point,x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
-    // Unwind disc spin so the focus mask follows the case, not rotating corners.
-    var co=Math.cos(spin||0),si=Math.sin(spin||0);
-    for(var j=0;j<4;j++){
-      var x=j&1?half:-half,y=j&2?half:-half;
-      p.set(x*co+y*si,y*co-x*si,0).applyMatrix4(node.matrixWorld).project(cam);
-      x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);
-      y0=Math.min(y0,p.y);y1=Math.max(y1,p.y);
-    }
-    rect.set(.5+(x0+x1)*.25,.5+(y0+y1)*.25,
-      Math.max(.065,Math.min(.65,(x1-x0)*.25)),Math.max(.065,Math.min(.65,(y1-y0)*.25)));
-  }
-  function releaseFocus(){
-    if(!prismComposite)return;
-    var pass=prismComposite;
-    if(pass.albumLive)pass.album.dispose();
-    if(pass.active)pass.backdrop.dispose();
-    if(pass.subjectLive)pass.subject.dispose();
-    pass.subjectLive=false;
-    pass.albumLive=pass.active=false;
-  }
-  function renderPrismForeground(THREE,renderer,drawPass,scene,camera,disc,page,studio,track,fade){
-    var opacity=prismForegroundOpacity();
-    if(opacity<=0||((!track||fade<=.001)&&opacity>=1)){
-      releaseFocus();
-      drawPass(null,opacity>0);
-      return;
-    }
-    if(!prismComposite){
-      var album=new THREE.WebGLRenderTarget(1,1),backdrop=new THREE.WebGLRenderTarget(1,1);
-      album.texture.encoding=backdrop.texture.encoding=renderer.outputEncoding;
-      var material=new THREE.ShaderMaterial({
-        uniforms:{
-          uSongId:{value:0},uMoment:{value:0},uGlass:{value:0},uRatio:{value:1},uClose:{value:0},uHole:{value:new THREE.Vector3()},
-          uRack:{value:0},uFront:{value:0},uSubject:{value:null},uSoft:{value:new THREE.Vector2()},
-          uAlbum:{value:null},uBackdrop:{value:backdrop.texture},uOpacity:{value:1},uFade:{value:1},uMusic:{value:0},uFloorY:{value:.3},
-          uDisc:{value:new THREE.Vector4()},uPage:{value:new THREE.Vector4()},
-          uLook:{value:new THREE.Vector3()},uStep:{value:new THREE.Vector2()}
-        },
-        vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
-        fragmentShader:focusShader,blending:THREE.NoBlending,depthTest:false,depthWrite:false,toneMapped:false
-      });
-      var quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),material);
-      quad.frustumCulled=false;
-      var compositeScene=new THREE.Scene();
-      compositeScene.add(quad);
-      prismComposite={album:album,backdrop:backdrop,material:material,scene:compositeScene,
-        camera:new THREE.Camera(),point:new THREE.Vector3(),size:new THREE.Vector2(),hidden:[],last:0};
-    }
-    var pass=prismComposite,u=pass.material.uniforms,now=performance.now();
-    var music=document.body.classList.contains('music-mode');
-    var book=music&&window.__mobileMusicView==='pet'?1:0;
-    var look=focusLooks[Number(track)-1]||focusLooks[0];
-    var k=pass.active?1-Math.exp(-(now-pass.last)/165):1;
-    pass.last=now;
-    var t=window.audioPlayer ? window.audioPlayer.currentTime : 0;
-    if(Math.abs(t-pass.lastT)>.65)k=1;
-    pass.lastT=t;
-    var cue=cueFocus(track,t);
-    var target=cue*opacity*fade;
-    pass.rack=pass.active && pass.track===track ? pass.rack+(target-pass.rack)*k : target;
-    pass.track=track;
-    var rack=pass.rack>.002?pass.rack:0;
-    pass.cross=pass.active && pass.trackId===track ? pass.cross+((book?0:1)-pass.cross)*k : (book?0:1);
-    pass.trackId=track;
-    var flight=rack*pass.cross;
-    var id=Number(track);
-    pass.split=null;
-    var hero=flight>.002 && takeDepth(scene,id,t,pass);
-    var split=pass.split;
-    var crown=id===3 && hero && !split ? hero:null;
-    var hole=id===9 && rack && scene.getObjectByName('hue-devour-wall');
-    u.uSongId.value=id;
-    u.uRatio.value=camera.aspect;
-    u.uMoment.value=t;
-    u.uGlass.value=flight*(music ? .7:1);
-    u.uClose.value=flight*(id===3 ? depthWindow(t,75,77,78,80)+depthWindow(t,189,191,192,194)+depthWindow(t,258,260,261,263):
-      id===2 ? depthWindow(t,116,118,119,121)+depthWindow(t,237,239,240,242):
-      id===7 ? depthWindow(t,59,61,62,64)+depthWindow(t,188,190,191,193):0);
-    var depthGain=rack*(book ? .26:music ? .71:1);
-    var reveal=depthGain*(crown ? .12:.87);
-    var radius=(3+2*book)*look[2]*(1-.94*reveal);
-    u.uRack.value=depthGain;
-    u.uSoft.value.set(1.8/innerWidth,1.8/innerHeight);
-    var strength=[0,.63,.58,1,1,.94,.84,.97,.72][id];
-    if(id===5)strength*=depthWindow(t,217.7,218.16,220.3,223.5);
-    if(id===4 && t>100)strength*=depthWindow(t,220.17,221,296,298);
-    u.uFront.value=hero?Math.max(.0001,easeFocus((flight-.06)/.87)*strength*(music ? .8:1)):0;
-    
-    u.uLook.value.lerp(pass.point.set((.55-.2*book)*look[0]+.39*reveal,(.75-.15*book)*look[1]+.22*reveal,radius),k); u.uStep.value.set(u.uLook.value.z/innerWidth,u.uLook.value.z/innerHeight);
-    u.uOpacity.value=opacity;u.uFade.value=fade;
-    u.uFloorY.value=.24+.17*Math.max(0,Math.min(1,(1.25-innerWidth/innerHeight)/.75));
-    u.uMusic.value+=((music?1:0)-u.uMusic.value)*k;
-    camera.updateMatrixWorld();
-    projectFocus(pass,disc,camera,u.uDisc.value,63,disc.rotation.z);
-    projectFocus(pass,music?page:null,camera,u.uPage.value,63);
-    renderer.getDrawingBufferSize(pass.size);
-    var blend=opacity<1||rack>0,auto=renderer.autoClear,hidden=pass.hidden;
-    var scale=blend ? 1 :Math.min(.75,1/renderer.getPixelRatio());
-    pass.backdrop.setSize(Math.max(1,Math.round(pass.size.x*scale)),Math.max(1,Math.round(pass.size.y*scale)));
-    var parts=pass.parts||(pass.parts=[]),rest=pass.rest||(pass.rest=[]);
-    var selective=id===1||id===5||(id>=6&&id<=8)||!!split;
-    pass.active=true;
-    try{
-      if(hole)hole.userData.measureFocus=u.uHole.value;
-      if(crown){
-        if(!pass.from){pass.from=new THREE.Vector3();pass.dest=new THREE.Vector3();}
-        var travel=flight*(1-depthWindow(t,199.5,201.8,241.6,244.3));
-        pass.from.copy(crown.position);
-        var ndc=pass.dest.copy(pass.from).project(camera);
-        var arc=t<120?t-65.48:t<210?t-179.17:t-242.54;
-        var x=music ? u.uDisc.value.x*2-1 : 0;
-        var y=music ? u.uDisc.value.y*2-1 : (camera.aspect<1 ? .245:.04);
-        var sweep=Math.cos(arc*.31);
-        ndc.x+=travel*(x+(camera.aspect<1 ? .265:.21)*sweep-ndc.x);
-        ndc.y+=travel*(y+.105+.116*Math.sin(arc*.31)-ndc.y);
-        crown.position.copy(ndc.unproject(camera));
-        var swell=1+travel*(camera.aspect<1 ? .44:.33);
-        crown.scale.multiplyScalar(swell);
-        crown.updateMatrixWorld(true);
-      }
-      if(hero){
-        if(selective){
-          hero.traverseVisible(function(o){
-            if(o.isMesh||o.isPoints||o.isLine||o.isSprite)
-              (nearMesh(id,o,split)?parts:rest).push(o);
-          });
-          if(split)split.value=-1;
-          else for(var p of parts)p.visible=false;
-        }else hero.visible=false;
-      }
-      drawPass(pass.backdrop,false);
-      if(hero)hero.visible=true;
-      for(var root of scene.children){
-        if(root.visible&&root.name.indexOf('hue-')===0){
-          hidden.push(root);root.visible=false;
-        }
-      }
-      var showStudio=studio.visible;
-      studio.visible=false;
-      if(hero && (!selective||parts.length)){
-        if(!pass.subject){
-          pass.subject=new THREE.WebGLRenderTarget(1,1);
-          pass.subject.texture.encoding=renderer.outputEncoding;
-        }
-        pass.subject.setSize(pass.size.x,pass.size.y);pass.subjectLive=true;
-        if(split)split.value=1;
-        for(var p of parts)p.visible=true;
-        for(var p of rest)p.visible=false;
-        hero.visible=true;
-        drawPass(pass.subject,false);
-        hero.visible=false;
-        u.uSubject.value=pass.subject.texture;
-      }else{
-        u.uFront.value=0;u.uSubject.value=null;
-        if(pass.subjectLive){pass.subject.dispose();pass.subjectLive=false;}
-      }
-      if(blend){
-        pass.album.setSize(pass.size.x,pass.size.y);
-        pass.albumLive=true;
-        drawPass(pass.album,true);
-        u.uAlbum.value=pass.album.texture;
-      }else{
-        u.uAlbum.value=null;
-        if(pass.albumLive){pass.album.dispose();pass.albumLive=false;}
-      }
-      renderer.setRenderTarget(null);
-      renderer.render(pass.scene,pass.camera);
-      // Keep the steady foreground on the native multisampled drawing buffer.
-      if(!blend){renderer.autoClear=false;drawPass(null,true);}
-    }finally{
-      renderer.autoClear=auto;
-      renderer.setRenderTarget(null);
-      if(hole)hole.userData.measureFocus=null;
-      if(split)split.value=0;
-      for(var p of parts)p.visible=true;
-      for(var p of rest)p.visible=true;
-      parts.length=rest.length=0;
-      if(hero)hero.visible=true;
-      if(crown){
-        crown.position.copy(pass.from);
-        crown.scale.multiplyScalar(1/swell);
-        crown.updateMatrixWorld(true);
-      }
-      if(showStudio!==undefined)studio.visible=showStudio;
-      for(var obj of hidden)obj.visible=true;
-      hidden.length=0;
-    }
-  }
-
-
-  // 供 3D 背景派發器（03~09）每幀呼叫：施加立體視差，並在「純背景特效（hue-prism-only）」時平滑將特效置中
-  function apply3DParallax(scene, camera) {
-    if (!scene || !camera) return;
-    var doParallax = isDesktopRich() && (Math.abs(curPx) >= 0.0005 || Math.abs(curPy) >= 0.0005);
-    var doCenter = centerBlend > 0.001;
-    if (!doParallax && !doCenter) return;
-    var m = camera.matrixWorld && camera.matrixWorld.elements;
-    if (!m || m.length < 16) return;
-    var rx = m[0], ry = m[1], rz = m[2];
-    var ux = m[4], uy = m[5], uz = m[6];
-    var fovRad = (camera.fov || 45) * Math.PI / 180;
-    var tanHalf = Math.tan(fovRad * 0.5) / (camera.zoom || 1);
-    var aspect = camera.aspect || 1.6;
-    var phone=portraitFrame();
-    var children = scene.children || [];
-    for (var i = 0; i < children.length; i++) {
-      var obj = children[i];
-      if (!obj || !obj.visible) continue;
-      var isGem = obj.name === 'hue-cut-gem';
-      var isBackdropWall = (obj.renderOrder === -2 || obj.renderOrder === -1);
-      if (!isBackdropWall && !isGem) continue;
-      var dx = obj.position.x - camera.position.x;
-      var dy = obj.position.y - camera.position.y;
-      var dz = obj.position.z - camera.position.z;
-      var depth = Math.sqrt(dx * dx + dy * dy + dz * dz);
-      if (depth < 5) continue;
-      var halfH = tanHalf * depth;
-      var halfW = halfH * aspect;
-      var ox = 0;
-      var oy = 0;
-      if (doParallax && isBackdropWall) {
-        // renderOrder -2 背景牆上限 1.25%（小於 03 majesty 的 2% 餘裕，絕不露白邊）；-1 前景火花稍大以形成多層景深
-        var mult = obj.renderOrder === -1 ? 0.018 : 0.0125;
-        ox += -curPx * halfW * mult;
-        oy += curPy * halfH * (mult * 0.8);
-      }
-      // The Conquest cast frames itself. Keep its light wall covering the viewport.
-      if (doCenter && obj.name !== 'hue-conquest-wall') {
-        if (isGem) {
-          // 03 皇上吉祥：3D 水晶皇冠平滑降落至視覺正中央
-          oy += -0.68 * halfH * centerBlend * (1 - (obj.userData.closeUp || 0));
-        } else if (obj.name === 'hue-conquest-sparks') {
-          obj.scale.y *= 1 - 0.18 * centerBlend;
-          oy += -0.44 * halfH * centerBlend;
-        } else if (obj.name === 'hue-fishtank-wall') {
-          // 04 魚缸：微幅等比放大＋下移置中，確保頂部水面無接縫
-          var fScale = 1 + (.26-.115*phone.solo-.052*phone.caption)*centerBlend;
-          obj.scale.x *= fScale;
-          obj.scale.y *= fScale;
-          oy -= (.25-.103*phone.solo-.124*phone.caption)*halfH*centerBlend;
-        } else if (obj.material && obj.material.uniforms && obj.material.uniforms.uPrismOffsetY) {
-          // Move the procedural pattern within its full-screen plane.
-          // The crown's halo follows the same offset as its hanging gem.
-          var offset = obj.name === 'hue-gem-scatter' ? 0.68 : 0.44;
-          if(obj.name==='hue-devour-wall')offset-=.025*phone.solo+.145*phone.caption;
-          if(obj.name==='hue-weight-wall')offset-=.045*phone.solo+.154*phone.caption;
-          if(obj.name==='hue-playdead-wall')offset-=.04*phone.solo+.154*phone.caption;
-          if(obj.name==='hue-hero-wall')offset-=.105*phone.caption;
-          obj.material.uniforms.uPrismOffsetY.value = offset * halfH * centerBlend / obj.scale.y;
-        } else {
-          oy += -0.44 * halfH * centerBlend;
-        }
-      }
-      obj.position.x += rx * ox + ux * oy;
-      obj.position.y += ry * ox + uy * oy;
-      obj.position.z += rz * ox + uz * oy;
-    }
-  }
-
-  // Normalized, eased portrait framing. Do not follow per-line text width or audio pulses.
-  var phoneFrame={solo:0,caption:0}, lastFrameAt=-1;
-  function portraitFrame(){
-    var now=performance.now(),dt=now-lastFrameAt;
-    if(dt<1 && lastFrameAt>=0)return phoneFrame;
-    var k=lastFrameAt<0||isReduced()?1:1-Math.exp(-dt/195);
-    lastFrameAt=now;
-    var classes=document.body.classList;
-    var active=innerWidth<768 && innerWidth<innerHeight && classes.contains('hue-prism-only')?1:0;
-    var text=active && !classes.contains('hue-visual-only')?1:0;
-    phoneFrame.solo+=(active-phoneFrame.solo)*k;
-    phoneFrame.caption+=(text-phoneFrame.caption)*k;
-    return phoneFrame;
-  }
-  window.__hueCinemaFX = {
-    portraitFrame:portraitFrame,
-    smoothBass: smoothBass,
-    triggerDissolve: triggerDissolve,
-    backdropMix: backdropMix,
-    outgoingTrack: function () { return pendingTrack ? visualTrack : ''; },
-    apply3DParallax: apply3DParallax,
-    releaseFocus: releaseFocus,
-    renderPrismForeground: renderPrismForeground,
-    triggerStreak: function (amp) {
-      if (isReduced()) return;
-      streakAmp = Math.max(0.2, Math.min(1, Number(amp) || 0.75));
-      streakTargetY = (Math.random() - 0.5) * 14;
-      scheduleVisualFrame();
-    },
-    getState: function () {
-      return {
-        envBass: envBass,
-        slowBass: slowBass,
-        parallax: { x: curPx, y: curPy },
-        streakAmp: streakAmp,
-        lastTrackNum: lastTrackNum
-      };
-    }
-  };
-
-  // === 極簡專輯製作團隊名單（曲目列表底端低調觸發，毛玻璃展品卡片呈現） ===
-  var creditsStyle = document.createElement('style');
-  creditsStyle.id = 'hueCreditsStyles';
-  creditsStyle.textContent = [
-    '#playerTrackListDrawer{max-height:520px !important;max-height:min(74vh,520px) !important;}',
-    '#hueCreditsFooter{margin-top:6px;padding-top:6px;border-top:1px solid rgba(15,23,42,0.08);}',
-    '#btnHueCreditsTrigger{width:100%;display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border:0;border-radius:10px;background:transparent;color:#64748b;font-size:11px;font-weight:500;letter-spacing:0.12em;cursor:pointer;transition:background-color .2s ease,color .2s ease;}',
-    '#btnHueCreditsTrigger:hover{background:rgba(15,23,42,0.05);color:#0f172a;}',
-    '#btnHueCreditsTrigger .hue-cr-dots{display:inline-flex;align-items:center;gap:4px;}',
-    '#btnHueCreditsTrigger .hue-cr-dots i{display:block;width:4px;height:4px;border-radius:50%;}',
-    '#hueCreditsOverlay{position:fixed;top:0;right:0;bottom:0;left:0;z-index:120;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,0.22);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .28s cubic-bezier(.22,1,.36,1),visibility .28s ease;}',
-    '#hueCreditsOverlay.is-open{opacity:1;visibility:visible;pointer-events:auto;}',
-    '#hueCreditsCard{position:relative;width:100%;max-width:460px;max-height:82vh;display:flex;flex-direction:column;border-radius:20px;background:rgba(255,255,255,0.94);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border:1px solid rgba(15,23,42,0.08);box-shadow:0 24px 60px -16px rgba(15,23,42,0.22),inset 0 1px 0 rgba(255,255,255,0.9);color:#0f172a;transform:translateY(10px) scale(0.98);transition:transform .32s cubic-bezier(.22,1,.36,1);overflow:hidden;}',
-    '#hueCreditsOverlay.is-open #hueCreditsCard{transform:translateY(0) scale(1);}',
-    '#hueCreditsHeader{display:flex;align-items:flex-start;justify-content:space-between;padding:22px 24px 14px 24px;border-bottom:1px solid rgba(15,23,42,0.07);flex-shrink:0;}',
-    '#hueCreditsTitle{font-size:15px;font-weight:600;letter-spacing:0.06em;color:#0f172a;line-height:1.35;}',
-    '#hueCreditsSub{margin-top:3px;font-size:11px;letter-spacing:0.16em;color:#64748b;text-transform:uppercase;}',
-    '#btnHueCreditsClose{width:32px;height:32px;margin:-4px -6px 0 12px;border:0;border-radius:9999px;background:transparent;color:#64748b;font-size:20px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background-color .18s ease,color .18s ease;}',
-    '#btnHueCreditsClose:hover{background:rgba(15,23,42,0.06);color:#0f172a;}',
-    '#hueCreditsBody{padding:16px 24px 24px 24px;overflow-y:auto;-webkit-overflow-scrolling:touch;scrollbar-width:thin;}',
-    '.hue-cr-row{padding:9px 0;border-bottom:1px solid rgba(15,23,42,0.05);}',
-    '.hue-cr-row:last-child{border-bottom:0;padding-bottom:2px;}',
-    '.hue-cr-role{font-size:11px;letter-spacing:0.06em;color:#64748b;margin-bottom:3px;line-height:1.45;}',
-    '.hue-cr-names{font-size:13px;font-weight:500;color:#0f172a;line-height:1.65;}',
-    '.hue-cr-names .hue-cr-note{font-weight:400;color:#475569;font-size:12px;}',
-    '#hueCreditsRgbBar{display:flex;justify-content:center;gap:8px;padding:12px 0 4px 0;}',
-    '#hueCreditsRgbBar i{display:block;width:5px;height:5px;border-radius:50%;}'
-  ].join('');
-  document.head.appendChild(creditsStyle);
-
-  var CREDITS_ITEMS = [
-    ['製作人 Producer', ['知更 John Stoniae']],
-    ['詞、曲 Lyrics & Music', ['知更 John Stoniae']],
-    ['編曲 Arrangement', ['hue']],
-    ['主唱、電吉他 Lead Vocals, Electric Guitar', ['知更 John Stoniae']],
-    ['爵士鼓 Drums', ['孫仲熙 Jhong Si Sun']],
-    ['貝斯 Bass', [
-      '黃建瑋 Jian-Wei Huang (Tracks 01, 03, 06, 08)',
-      '蝦蛄 Syagu (Tracks 02, 04, 05, 07, 09)'
-    ]],
-    ['和聲 Backing Vocals', [
-      '知更 John Stoniae (Tracks 03, 04, 07, 08, 09)',
-      '孫仲熙 Jhong Si Sun (Tracks 03, 04, 07, 08)',
-      '黃建瑋 Jian-Wei Huang (Tracks 03, 04, 07, 08)',
-      'David Liu (Track 08)'
-    ]],
-    ['錄音工程師 Recording Engineers', ['知更 John Stoniae、陳硬核 Hardcore Chen']],
-    ['錄音助理 Assistant Recording Engineer', ['吳境倫 Jin Wu']],
-    ['錄音室 Recording Studios', [
-      'Lights Up Studio',
-      '玉成戲院錄音室 YuChen Recording Studio',
-      '翠湖春錄音室 Jade Lake Spring Recording Studio'
-    ]],
-    ['混音工程師 Mixing Engineer', ['知更 John Stoniae']],
-    ['混音室 Mixing Studio', ['翠湖春錄音室 Jade Lake Spring Recording Studio']],
-    ['母帶後期處理工程師 Mastering Engineer', ['陳陸泰 LuTai Chen (A-Tai)']],
-    ['母帶後期處理錄音室 Mastering Studio', ['原艾母帶工程（東京）Mugwort Mastering (Tokyo)']],
-    ['器材支援 Equipment Support', ['錢煒安 Zen Chien @112F Recording Studio']],
-    ['專輯設計 Album Design', ['知更 John Stoniae', '姆貓 Cape Lee']],
-    ['07 狗英雄 · 3D 模型', ['Dalmatian by vinish.dev · CC BY 4.0 · 玻璃材質與耳形改作']]
-  ];
-
-  var creditsOverlay = document.createElement('div');
-  creditsOverlay.id = 'hueCreditsOverlay';
-  creditsOverlay.setAttribute('role', 'dialog');
-  creditsOverlay.setAttribute('aria-modal', 'true');
-  creditsOverlay.setAttribute('aria-labelledby', 'hueCreditsTitle');
-  creditsOverlay.setAttribute('aria-hidden', 'true');
-
-  var creditsCard = document.createElement('div');
-  creditsCard.id = 'hueCreditsCard';
-
-  var creditsHeader = document.createElement('div');
-  creditsHeader.id = 'hueCreditsHeader';
-  var titleWrap = document.createElement('div');
-  var titleEl = document.createElement('div');
-  titleEl.id = 'hueCreditsTitle';
-  titleEl.textContent = 'hue《RGB》專輯製作團隊';
-  var subEl = document.createElement('div');
-  subEl.id = 'hueCreditsSub';
-  subEl.textContent = 'Album Credits';
-  titleWrap.appendChild(titleEl);
-  titleWrap.appendChild(subEl);
-
-  var closeBtn = document.createElement('button');
-  closeBtn.id = 'btnHueCreditsClose';
-  closeBtn.type = 'button';
-  closeBtn.setAttribute('aria-label', '關閉製作團隊名單');
-  closeBtn.textContent = '×';
-
-  creditsHeader.appendChild(titleWrap);
-  creditsHeader.appendChild(closeBtn);
-
-  var creditsBody = document.createElement('div');
-  creditsBody.id = 'hueCreditsBody';
-  for (var ci = 0; ci < CREDITS_ITEMS.length; ci++) {
-    var row = document.createElement('div');
-    row.className = 'hue-cr-row';
-    var roleEl = document.createElement('div');
-    roleEl.className = 'hue-cr-role';
-    roleEl.textContent = CREDITS_ITEMS[ci][0];
-    var namesEl = document.createElement('div');
-    namesEl.className = 'hue-cr-names';
-    var lines = CREDITS_ITEMS[ci][1];
-    for (var li = 0; li < lines.length; li++) {
-      var lineDiv = document.createElement('div');
-      lineDiv.textContent = lines[li];
-      namesEl.appendChild(lineDiv);
-    }
-    row.appendChild(roleEl);
-    row.appendChild(namesEl);
-    creditsBody.appendChild(row);
-  }
-  var rgbBar = document.createElement('div');
-  rgbBar.id = 'hueCreditsRgbBar';
-  rgbBar.innerHTML = '<i style="background:#e40012"></i><i style="background:#009e49"></i><i style="background:#0047ab"></i>';
-  creditsBody.appendChild(rgbBar);
-
-  creditsCard.appendChild(creditsHeader);
-  creditsCard.appendChild(creditsBody);
-  creditsOverlay.appendChild(creditsCard);
-  document.body.appendChild(creditsOverlay);
-
-  function setCreditsOpen(open) {
-    creditsOverlay.classList.toggle('is-open', !!open);
-    creditsOverlay.setAttribute('aria-hidden', open ? 'false' : 'true');
-    if (open) {
-      creditsBody.scrollTop = 0;
-      var drawer = document.getElementById('playerTrackListDrawer');
-      if (drawer) drawer.classList.add('hidden');
-      closeBtn.focus();
-    }
-  }
-
-  closeBtn.addEventListener('click', function () { setCreditsOpen(false); });
-  creditsOverlay.addEventListener('click', function (e) {
-    if (e.target === creditsOverlay) setCreditsOpen(false);
-  });
-  window.addEventListener('keydown', function (e) {
-    if ((e.key === 'Escape' || e.key === 'Esc') && creditsOverlay.classList.contains('is-open')) {
-      e.preventDefault();
-      setCreditsOpen(false);
-    }
-  });
-
-  function ensureCreditsTrigger() {
-    var drawer = document.getElementById('playerTrackListDrawer');
-    if (!drawer) return;
-    var footer = document.getElementById('hueCreditsFooter');
-    if (!footer) {
-      footer = document.createElement('div');
-      footer.id = 'hueCreditsFooter';
-      var btn = document.createElement('button');
-      btn.id = 'btnHueCreditsTrigger';
-      btn.type = 'button';
-      btn.innerHTML = '<span>ALBUM CREDITS</span><span class="hue-cr-dots" aria-hidden="true"><i style="background:#e40012"></i><i style="background:#009e49"></i><i style="background:#0047ab"></i></span>';
-      btn.addEventListener('click', function (e) {
-        e.stopPropagation();
-        setCreditsOpen(true);
-      });
-      footer.appendChild(btn);
-    }
-    if (drawer.lastElementChild !== footer) {
-      drawer.appendChild(footer);
-    }
-  }
-
-  var drawerEl = document.getElementById('playerTrackListDrawer');
-  if (drawerEl) {
-    ensureCreditsTrigger();
-    if (typeof MutationObserver === 'function') {
-      new MutationObserver(function () {
-        ensureCreditsTrigger();
-      }).observe(drawerEl, { childList: true });
-    }
-  }
-  window.__hueOpenCredits = function () { setCreditsOpen(true); };
-})();
-
 (()=>{
   'use strict';
   // Factories only construct hidden objects. Never tick or hide the playing scene.
@@ -3067,6 +943,7 @@ const HUE_MORE_BANDS = [
     const flash = prismFlashAt(seconds, reduced);
     const solo = seconds >= soloStart && seconds < soloEnd ? readSoloLight(seconds, reduced) : null;
     const voice = voiceLightAt(seconds, reduced);
+    if(window.__hueResponse)window.__hueResponse.cue(1,seconds,solo ? solo.attack : riff ? riff.level : pulse,solo ? solo.travel : .5,solo ? 1 : 0);
     const power = clamp((.06 + opening * .18 + level * .085 + bass * .115 + body * .14 +
       pulse * .65 + returnLight * .29 + returnAccent * .25 + finale * .125 + reentry * .28) *
       intro * (1 - eclipse * .56) * (1 - coda * .98) + (riff ? eclipse * riff.level * .17 : 0));
@@ -4696,7 +2573,7 @@ const HUE_MORE_BANDS = [
     const halfW = halfH * camera.aspect;
     const phone=window.__hueCinemaFX.portraitFrame();
     const centerX = portrait ? mix(.18, -.26+.09*phone.solo, r.blend) : mix(.31, -.025, r.blend);
-    const centerY = portrait ? mix(.22, -.02+.11*phone.solo+.116*phone.caption, r.blend) : mix(.07, -.24, r.blend);
+    const centerY = portrait ? mix(.22, -.02+.11*phone.solo+.145*phone.caption, r.blend) : mix(.07, -.24, r.blend);
     const scale = Math.min(halfW * (portrait ? .56+.138*phone.solo : .48), halfH * mix(.41, .58, r.blend));
     r.root.position.set(centerX * halfW, centerY * halfH, -depth).applyQuaternion(camera.quaternion).add(camera.position);
     r.root.quaternion.copy(camera.quaternion);
@@ -5395,8 +3272,8 @@ const irisNotes = {
     const space=q.space*motion;
     const x=portrait ? mix(.26,.5,solo) : mix(.77,.595-.095*space,solo);
     const phone=window.__hueCinemaFX.portraitFrame();
-    const y=portrait ? mix(.224,.322+.081*space+.057*phone.solo-.045*phone.caption,solo) : mix(.312,.426+.023*space,solo);
-    const size=portrait ? mix(.205,.345+.067*phone.solo,solo)*w : Math.min(w*.193,h*mix(.17,.27,solo));
+    const y=portrait ? mix(.211,.322+.081*space+.057*phone.solo-.045*phone.caption,solo) : mix(.312,.426+.023*space,solo);
+    const size=portrait ? mix(.229,.345+.067*phone.solo,solo)*w : Math.min(w*.193,h*mix(.17,.27,solo));
     const bow=span(t,201.8,209.2,215,224.7);
     const fallAway=span(t,323.8,333.5,335.2,343);
     r.flower.position.set(w*(x+.029*sin(breeze*.43)-.024*motion*bow),
@@ -6494,6 +4371,7 @@ const irisNotes = {
     const phase = story.clock * .12;
     const bendStrength = response(HUE_IRIS_AUDIO_EVENTS.low, time, .22, .75, 2.1);
     const flutter = petalFlutter(time, reduced);
+    if(window.__hueResponse)window.__hueResponse.cue(2,time,bendStrength,bloom,story.vanish);
     const glintStrength = response(HUE_IRIS_AUDIO_EVENTS.high, time, reduced ? .36 : .16, reduced ? .88 : .49, reduced ? 2.4 : 1.6);
     const rawFloor = typeof window.__huePrismFloor === 'function' ? window.__huePrismFloor() : null;
     const floor = height * (rawFloor == null ? .72 : rawFloor);
@@ -6744,7 +4622,6 @@ const HUE_MAJESTY_AUDIO = {
   }
 
   let latest = cueState(0, 0, false);
-  let lastRenderer = null;
 
   // ---------------------------------------------------------------------------
   // 1. 懸吊水晶皇冠（Faceted Royal Crystal Crown）
@@ -7362,152 +5239,6 @@ const HUE_MAJESTY_AUDIO = {
   }
 
   // ---------------------------------------------------------------------------
-  // 4. Maxime Heckel GPU Multi-Pass Caustics Pipeline（同源彩虹折射光束母版）
-  //    同時驅動「右上寶石 → 全畫面散射光幕」與「CD 下方水平面放射彩虹光影」！
-  // ---------------------------------------------------------------------------
-  function buildNormalPassMaterial(THREE) {
-    return new THREE.ShaderMaterial({
-      side: THREE.DoubleSide,
-      vertexShader: /* glsl */ `
-        varying vec3 vWorldNormal;
-        varying float vDepth;
-        void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldNormal = normalize(mat3(modelMatrix) * normal);
-          vec4 mv = viewMatrix * wp;
-          vDepth = clamp((-mv.z - 2.0) / 8.0, 0.0, 1.0);
-          gl_Position = projectionMatrix * mv;
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        varying vec3 vWorldNormal;
-        varying float vDepth;
-        void main() {
-          vec3 n = normalize(vWorldNormal);
-          if (!gl_FrontFacing) n = -n;
-          gl_FragColor = vec4(n * 0.5 + 0.5, 0.25 + 0.75 * vDepth);
-        }
-      `,
-    });
-  }
-
-  function buildCausticsPassMaterial(THREE, normalTex) {
-    return new THREE.ShaderMaterial({
-      extensions: { derivatives: true },
-      uniforms: {
-        uNormalTex: { value: normalTex },
-        uLightDir: { value: new THREE.Vector3(0.45, 0.78, 0.42).normalize() },
-        uSpread: { value: 0.9 },
-        uWarmth: { value: 0.25 },
-        uLow: { value: 0 },
-        uGlint: { value: 0 },
-        uGemAngle: { value: 0 },
-        uTime: { value: 0 },
-      },
-      vertexShader: /* glsl */ `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = vec4(position.xy, 0.0, 1.0);
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform sampler2D uNormalTex;
-        uniform vec3 uLightDir;
-        uniform float uSpread;
-        uniform float uWarmth;
-        uniform float uLow;
-        uniform float uGlint;
-        uniform float uGemAngle;
-        uniform float uTime;
-        varying vec2 vUv;
-
-        // Maxime Heckel 畫面空間面積收斂比（dFdx/dFdy）計算真實 GPU 折射焦散
-        float computeCausticChannel(vec2 uv, float ior, float offsetScale) {
-          vec4 sampleData = texture2D(uNormalTex, uv);
-          float mask = step(0.05, sampleData.a);
-          vec3 N = normalize(sampleData.rgb * 2.0 - 1.0);
-          vec3 L = normalize(uLightDir);
-          vec3 refr = refract(-L, N, 1.0 / ior);
-          if (length(refr) < 1e-3) refr = reflect(-L, N);
-
-          vec3 basePos = vec3((uv - 0.5) * 4.4, 0.0);
-          float tHit = (0.65 + sampleData.a * 0.9) / max(0.18, abs(refr.y));
-          vec3 projPos = basePos + vec3(refr.x, refr.z, 0.0) * tHit * offsetScale * mask;
-
-          float oldArea = length(dFdx(basePos)) * length(dFdy(basePos));
-          float newArea = length(dFdx(projPos)) * length(dFdy(projPos));
-          float ratio = clamp(oldArea / max(newArea, 1e-4), 0.0, 4.2);
-          return pow(max(0.0, ratio - 0.40), 1.45) * mask;
-        }
-
-        void main() {
-          vec2 p = (vUv - 0.5) * 2.0;
-          float dist = length(p);
-          float ang = atan(p.y, p.x);
-
-          // 1) 真實 GPU 法線折射焦散（3 色道彩虹色散偏移）
-          float offScale = 0.25 + 0.12 * uSpread + 0.08 * uLow;
-          vec2 dispShift = normalize(p + vec2(1e-4)) * (0.011 + 0.006 * uSpread);
-          float cR = computeCausticChannel(vUv - dispShift, 2.34, offScale * 1.08);
-          float cG = computeCausticChannel(vUv,             2.417, offScale);
-          float cB = computeCausticChannel(vUv + dispShift, 2.51, offScale * 0.92);
-
-          vec3 gpuCaustic = vec3(cR, cG, cB) * (0.72 + 0.42 * uLow + 0.26 * uGlint);
-
-          // 2) 與附圖 CD 下方同款的「細長銳利＋柔和彩虹色散」放射光束！
-          float rot = uGemAngle * 0.55;
-          float reach = 0.92 + 0.12 * uSpread + 0.10 * uLow;
-          float beamEnv = smoothstep(reach, 0.08, dist) * smoothstep(0.02, 0.16, dist);
-
-          // 每道細長光束依角度產生清晰的紅／金／青／藍紫三原色展開（完全還原附圖質感）
-          float dAng = 0.036; // 色散張角
-          float bR = pow(max(0.0, cos((ang - dAng) * 6.0 - rot * 0.9 + 0.4)), 22.0) * 0.95
-                   + pow(max(0.0, cos((ang - dAng * 0.8) * 9.0 + rot * 0.7 - 1.1)), 30.0) * 0.85
-                   + pow(max(0.0, cos((ang - dAng * 0.6) * 13.0 - rot * 1.1 + 2.0)), 38.0) * 0.55;
-
-          float bG = pow(max(0.0, cos(ang * 6.0 - rot * 0.9 + 0.4)), 22.0) * 0.98
-                   + pow(max(0.0, cos(ang * 9.0 + rot * 0.7 - 1.1)), 30.0) * 0.88
-                   + pow(max(0.0, cos(ang * 13.0 - rot * 1.1 + 2.0)), 38.0) * 0.58;
-
-          float bB = pow(max(0.0, cos((ang + dAng) * 6.0 - rot * 0.9 + 0.4)), 22.0) * 1.05
-                   + pow(max(0.0, cos((ang + dAng * 0.8) * 9.0 + rot * 0.7 - 1.1)), 30.0) * 0.96
-                   + pow(max(0.0, cos((ang + dAng * 0.6) * 13.0 - rot * 1.1 + 2.0)), 38.0) * 0.68;
-
-          // 柔和銀白寬光暈托底
-          float softFan = pow(max(0.0, cos(ang * 4.0 - rot * 0.5 + 0.2)), 4.0) * 0.24;
-          vec3 beamCol = (vec3(bR, bG, bB) + vec3(softFan * 0.92, softFan * 0.96, softFan * 1.05))
-            * beamEnv * (0.78 + 0.54 * uLow + 0.28 * uGlint);
-
-          // 3) 中心聚光核心 + 浮動彩虹焦散光斑（Caustic Shards）
-          float coreBloom = exp(-dist * dist * 18.0) * (0.68 + 0.45 * uLow + 0.30 * uGlint);
-          float shardRing1 = exp(-pow((dist - (0.42 + 0.07 * uSpread)) * 7.0, 2.0));
-          float shardRing2 = exp(-pow((dist - (0.68 + 0.06 * uSpread)) * 6.5, 2.0));
-          float shardPat1 = pow(max(0.0, sin(ang * 7.0 - rot * 0.8) * cos(ang * 4.0 + rot * 0.5)), 6.0);
-          float shardPat2 = pow(max(0.0, cos(ang * 11.0 + rot * 0.6) * sin(ang * 3.0 - rot * 0.4)), 8.0);
-          vec3 shardSpec = 0.5 + 0.5 * cos(ang * 3.0 + rot + vec3(0.0, 2.094, 4.188));
-          vec3 shards = mix(vec3(0.95, 0.98, 1.0), shardSpec, 0.68)
-            * (shardRing1 * shardPat1 * 0.75 + shardRing2 * shardPat2 * 0.55)
-            * (0.65 + 0.50 * uLow + 0.45 * uGlint);
-
-          vec3 total = gpuCaustic * 0.75 + beamCol + vec3(0.95, 0.98, 1.0) * coreBloom + shards;
-
-          // 外緣平滑歸零避免邊界切痕
-          float edgeMask = smoothstep(0.99, 0.74, dist);
-          total *= edgeMask;
-
-          float alpha = clamp(max(total.r, max(total.g, total.b)), 0.0, 1.0);
-          gl_FragColor = vec4(clamp(total, 0.0, 1.4), alpha);
-        }
-      `,
-    });
-  }
-
-  // ---------------------------------------------------------------------------
-  // 5. 雙層光影接收材質：
-  //    A) 全畫面 GPU 動態鑽石光網＋飄移捕光光斑（hue-gem-scatter，呼應鑽石光影燈牆面）
-  //    B) CD 下方水平面連動彩虹折射光影（hue-gem-caustics）
-  // ---------------------------------------------------------------------------
   function buildWallCausticMaterial(THREE) {
     return new THREE.ShaderMaterial({
       transparent: true,
@@ -7747,54 +5478,6 @@ const HUE_MAJESTY_AUDIO = {
 
       `,
     });
-  }
-
-  function buildFloorReceiverMaterial(THREE, causticsTex) {
-    const mat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.NormalBlending,
-      uniforms: {
-        uMap: { value: causticsTex },
-        uOpacity: { value: 0 },
-      },
-      vertexShader: /* glsl */ `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform sampler2D uMap;
-        uniform float uOpacity;
-        varying vec2 vUv;
-        void main() {
-          vec2 p = (vUv - 0.5) * 2.0;
-          float fade = smoothstep(1.0, 0.60, length(p));
-          vec4 tex = texture2D(uMap, vUv);
-          // 無光束處嚴格 alpha = 0（徹底杜絕地板黑灰圈！），僅呈現純淨明亮的彩虹光束
-          float peak = max(tex.r, max(tex.g, tex.b));
-          float beamMask = smoothstep(0.10, 0.42, peak);
-          vec3 normCol = tex.rgb / max(peak, 1e-4);
-          vec3 vivid = mix(vec3(1.0), normCol, 0.64);
-          vivid = mix(vivid, vec3(1.0), smoothstep(0.68, 1.12, peak) * 0.52);
-          float alpha = clamp(beamMask * 0.74, 0.0, 0.76) * fade * uOpacity;
-          gl_FragColor = vec4(vivid, alpha);
-        }
-      `,
-    });
-    mat.map = causticsTex;
-    let opacityBacking = 0;
-    Object.defineProperty(mat, 'opacity', {
-      get() { return opacityBacking; },
-      set(v) {
-        opacityBacking = v;
-        mat.uniforms.uOpacity.value = v;
-      },
-      configurable: true,
-    });
-    return mat;
   }
 
   // 03.mp3 5 ms analysis: [seconds, low impact, high transient].
@@ -8420,12 +6103,12 @@ const HUE_MAJESTY_AUDIO = {
   // 使用現有輸出目標，視角交叉淡化時也不需要增加貼圖。
   window.__renderHueCrownBehind=function(renderer,scene,camera,target,drawAlbum) {
     if (!rig || rig.scene!==scene || !rig.gem.visible || !rig.gem.userData.closeUp) return false;
-    const {gem,scatterMesh,receiver}=rig;
-    const clear=renderer.autoClear, floor=receiver.visible, wall=scatterMesh.visible;
+    const {gem,scatterMesh}=rig;
+    const clear=renderer.autoClear, wall=scatterMesh.visible;
     const hidden=rig.hidden;
     try {
       for(const obj of scene.children) {
-        if(obj.visible && obj!==gem && obj!==scatterMesh && obj!==receiver) {
+        if(obj.visible && obj!==gem && obj!==scatterMesh) {
           obj.visible=false;
           hidden.push(obj);
         }
@@ -8434,7 +6117,7 @@ const HUE_MAJESTY_AUDIO = {
       renderer.render(scene,camera);
       for(const obj of hidden) obj.visible=true;
       hidden.length=0;
-      gem.visible=scatterMesh.visible=receiver.visible=false;
+      gem.visible=scatterMesh.visible=false;
       renderer.autoClear=false;
       renderer.clearDepth();
       drawAlbum(target);
@@ -8445,7 +6128,6 @@ const HUE_MAJESTY_AUDIO = {
       hidden.length=0;
       gem.visible=true;
       scatterMesh.visible=wall;
-      receiver.visible=floor;
     }
   };
 
@@ -8457,22 +6139,6 @@ const HUE_MAJESTY_AUDIO = {
 
   function ensureRig(THREE, scene, mobile) {
     if (rig && rig.scene === scene) return rig;
-
-    const rtSize = mobile ? 256 : 512;
-    const rtOpts = {
-      minFilter: THREE.LinearFilter,
-      magFilter: THREE.LinearFilter,
-      format: THREE.RGBAFormat,
-      type: THREE.UnsignedByteType,
-      depthBuffer: true,
-      stencilBuffer: false,
-    };
-
-    const normalRT = new THREE.WebGLRenderTarget(rtSize, rtSize, rtOpts);
-    const causticsRT = new THREE.WebGLRenderTarget(rtSize, rtSize, {
-      ...rtOpts,
-      depthBuffer: false,
-    });
 
     const pear = buildCrystalCrownGem(THREE);
     const diamondMat = buildCrystalDiamondMaterial(THREE, pear.planes, mobile);
@@ -8497,20 +6163,6 @@ const HUE_MAJESTY_AUDIO = {
     scene.add(gem);
     const fracture = buildCrownFracture(THREE, pear, mobile);
     gem.add(fracture.group);
-
-    // 獨立 Pass 1 法線渲染場景
-    const normalScene = new THREE.Scene();
-    const normalMat = buildNormalPassMaterial(THREE);
-    const normalProxy = new THREE.Mesh(pear.geometry, normalMat);
-    normalScene.add(normalProxy);
-    const normalCam = new THREE.OrthographicCamera(-2.3, 2.3, 2.3, -2.3, 0.1, 16);
-
-    // 獨立 Pass 2 全螢幕焦散與彩虹光束計算場景
-    const causticsScene = new THREE.Scene();
-    const causticsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    const causticsPassMat = buildCausticsPassMaterial(THREE, normalRT.texture);
-    const causticsQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), causticsPassMat);
-    causticsScene.add(causticsQuad);
 
     // 光影層 A：全畫面 GPU 動態交織鑽石光網＋飄移捕光光斑牆面
     const scatterMat = buildWallCausticMaterial(THREE);
@@ -8586,17 +6238,6 @@ const HUE_MAJESTY_AUDIO = {
     };
     scene.add(scatterMesh);
 
-    // 光影層 B：CD 下方水平面連動放射彩虹光影
-    const receiverMat = buildFloorReceiverMaterial(THREE, causticsRT.texture);
-    const receiver = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), receiverMat);
-    receiver.name = 'hue-gem-caustics';
-    receiver.rotation.x = -Math.PI / 2;
-    receiver.renderOrder = 1;
-    receiver.visible = false;
-    receiver.userData.causticsRT = causticsRT;
-    receiver.userData.rtSize = rtSize;
-    scene.add(receiver);
-
     rig = {
       hidden: [],
       scene,
@@ -8609,78 +6250,16 @@ const HUE_MAJESTY_AUDIO = {
       stringMat,
       scatterMesh,
       scatterMat,
-      receiver,
-      receiverMat,
-      normalRT,
-      causticsRT,
-      normalScene,
-      normalProxy,
-      normalCam,
-      causticsScene,
-      causticsCam,
-      causticsPassMat,
       pearCenterY: pear.centerY,
-      rtSize,
       lightDir: new THREE.Vector3(0.45, 0.78, 0.42).normalize(),
       forward: new THREE.Vector3(),
       right: new THREE.Vector3(),
       up: new THREE.Vector3(),
-      clearColor: new THREE.Color(),
-      lastRenderMs: -1,
       crownSpin: 0,
     };
     return rig;
   }
 
-  function renderCausticsGPU(renderer, r, s, gemAngle) {
-    if (!renderer || !r) return;
-
-    r.normalProxy.position.set(0, -r.pearCenterY, 0);
-    r.normalProxy.rotation.copy(r.gemMesh.rotation);
-    r.normalProxy.scale.set(1, 1, 1);
-
-    r.normalCam.position.copy(r.lightDir).multiplyScalar(6.0);
-    r.normalCam.lookAt(0, 0, 0);
-    r.normalCam.updateMatrixWorld();
-
-    const prevTarget = renderer.getRenderTarget();
-    const prevAutoClear = renderer.autoClear;
-    renderer.getClearColor(r.clearColor);
-    const prevClearAlpha = renderer.getClearAlpha();
-
-    try {
-      renderer.autoClear = true;
-
-      // Pass 1：渲染世界空間法線與深度至 normalRT
-      renderer.setRenderTarget(r.normalRT);
-      renderer.setClearColor(0x000000, 0);
-      if(!renderer.autoClearColor||!renderer.autoClearDepth)renderer.clear(true,true,false);
-      renderer.render(r.normalScene, r.normalCam);
-
-      // Pass 2：執行 GPU dFdx/dFdy 焦散與同源細長彩虹光束計算至 causticsRT
-      const u = r.causticsPassMat.uniforms;
-      u.uLightDir.value.copy(r.lightDir);
-      u.uSpread.value = s.spread;
-      u.uWarmth.value = s.warmth;
-      u.uLow.value = s.low;
-      u.uGlint.value = s.glint;
-      u.uGemAngle.value = gemAngle;
-      u.uTime.value = s.time;
-
-      renderer.setRenderTarget(r.causticsRT);
-      renderer.setClearColor(0x000000, 0);
-      if(!renderer.autoClearColor)renderer.clear(true,false,false);
-      renderer.render(r.causticsScene, r.causticsCam);
-
-      // A rendered framebuffer is already GPU-resident. Never upload its size descriptor as an image.
-    } finally {
-      renderer.setRenderTarget(prevTarget);
-      renderer.setClearColor(r.clearColor, prevClearAlpha);
-      renderer.autoClear = prevAutoClear;
-    }
-  }
-
-  // ---------------------------------------------------------------------------
   // 7. 2D 畫布清透淺冷銀白背景（上方柔和光幕，底部 y >= 0.89 柔順歸白）
   // ---------------------------------------------------------------------------
   window.__drawHueMajesty = function (ctx, width, height, time, liveBass, reduced) {
@@ -8720,22 +6299,15 @@ const HUE_MAJESTY_AUDIO = {
   };
 
   // ---------------------------------------------------------------------------
-  // 8. 3D 場景同步入口（右上懸吊隨風慢擺 + 全畫面彩虹散射 + CD 下方連動光影）
+  // 8. 3D 場景同步入口（右上懸吊隨風慢擺 + 全畫面彩虹散射）
   // ---------------------------------------------------------------------------
   window.__syncHueMajestyScene = function (THREE, scene, camera, floor, envMap, active, opacity, mobile, renderer, playbackTime) {
-    if (renderer) lastRenderer = renderer;
     if (!active || opacity <= 0.002) {
       window.__hueCrownState=null;
       if (rig) {
-        if(rig.scatterMesh.visible){
-          rig.normalRT.dispose();
-          rig.causticsRT.dispose();
-          rig.lastRenderMs=-Infinity;
-        }
         rig.gem.visible = false;
         rig.fracture.group.visible = false;
         rig.scatterMesh.visible = false;
-        rig.receiver.visible = false;
       }
       return;
     }
@@ -8743,7 +6315,6 @@ const HUE_MAJESTY_AUDIO = {
     const r = ensureRig(THREE, scene, mobile);
     const flightTime = Number.isFinite(playbackTime) ? playbackTime : latest.time;
     const s = Math.abs(latest.time-flightTime)>.15 ? cueState(flightTime,0,latest.reduced) : latest;
-    const now = performance.now();
     // 3:22 碎開後維持同一個展示空間，碎片沿著心石的軌道回到各自的切面。
     const constraintAmt = smooth((s.time - 200.5) / 2.5) * (1 - smooth((s.time - 240.5) / 2.2));
     const finaleAmt = smooth((s.time - 242.0) / 2.2) * (1 - smooth((s.time - 266.0) / 5.0));
@@ -8827,7 +6398,7 @@ const HUE_MAJESTY_AUDIO = {
     const breathe = 1 + .024*s.pulse + (s.reduced ? 0 : .14*finaleAmt+.08*peak-.06*constraintAmt);
     const phone=window.__hueCinemaFX.portraitFrame();
     const heroScale = (mobile ? 0.054 : 0.066)*(1+.35*phone.solo) * homeDepth * viewSlope * breathe;
-    const maxWidth = mobile ? (finalShot ? 0.49 : 0.40+.177*phone.solo) : (finalShot ? 0.60 : 0.49);
+    const maxWidth = mobile ? (finalShot ? 0.49 : 0.414+.163*phone.solo) : (finalShot ? 0.60 : 0.49);
     const bodyRadius = r.gemMesh.geometry.boundingSphere.radius * heroScale;
     const safeDepth = Math.max(camera.near + bodyRadius * 1.4,
       bodyRadius / (viewSlope * camera.aspect * maxWidth));
@@ -8925,6 +6496,7 @@ const HUE_MAJESTY_AUDIO = {
     wu.uWarmth.value = clamp(s.warmth * (1 - 0.85 * constraintAmt) + 0.38 * finaleAmt);
     wu.uLow.value = s.low;
     wu.uPulse.value = s.pulse;
+    if(window.__hueResponse)window.__hueResponse.cue(3,flightTime,Math.max(s.pulse,pick),fractured,peak);
     wu.uWaveEnergy.value = s.waveEnergy;
     wu.uWavePos.value = s.wavePos;
     wu.uPluck.value = clamp(.78*pick+.22*passage+.26*solo*s.pulse*(s.reduced ? 0 : 1));
@@ -8934,28 +6506,9 @@ const HUE_MAJESTY_AUDIO = {
     wu.uOpacity.value=opacity*fade*(1-.49*quiet);
     wu.uGlint.value=clamp(wu.uGlint.value+accent(flightTime,2)*.23*(s.reduced? .12:1));
 
-    // 光影層 B：CD 下方地板連動放射彩虹光影（同步緩慢漂移與音波呼吸！）
-    const floorSize = camDist * (mobile ? 0.85 : 0.96) * (0.90 + 0.12 * s.spread + 0.08 * s.pulse);
-    r.receiver.position.set(driftX * camDist * 0.25, floor + 0.18, 0)
-      .addScaledVector(r.right, (nx - homeX) * camDist * .12);
-    r.receiver.position.y = floor + .18;
-    r.receiver.scale.set(floorSize, floorSize, 1);
-    r.receiver.rotation.set(-Math.PI / 2, 0, heading + spinY * 0.48);
-    r.receiverMat.opacity = clamp((0.36 + 0.56 * s.low + 0.14 * s.glint) * opacity);
-
-    r.receiverMat.opacity*=fade*(1-.86*quiet)*wu.uBreath.value.x;
     r.gem.visible = true;
     r.gemMesh.visible = fractured < .999;
     r.scatterMesh.visible = true;
-    r.receiver.visible = true;
-
-    // 執行 GPU 多通道焦散與彩虹光束計算
-    const minInterval = mobile ? 32 : 16;
-    if (lastRenderer && (now - r.lastRenderMs >= minInterval || now < r.lastRenderMs)) {
-      r.lastRenderMs = now;
-      renderCausticsGPU(lastRenderer, r, s, spinY);
-
-    }
   };
 })();
 
@@ -11435,6 +8988,12 @@ ${optics04}
   // 4. 2D 畫布極簡清澈日光背景（底部 y >= 0.89 柔順歸白）
   // ---------------------------------------------------------------------------
   window.__drawHueFishtank = function (ctx, width, height, time, liveBass, reduced) {
+    // The progress ripple must not wait for the aquarium shader to compile.
+    if(window.__hueResponse){
+      let at=-1;
+      for(const contact of impacts04)if(contact<=time)at=contact;
+      window.__hueResponse.cue(4,time,at<0?0:phrase(time,at,at+.075,at+.11,at+.56),liveBass,at);
+    }
     latest = cueState(time, liveBass, reduced);
     const s = latest;
 
@@ -14179,6 +11738,7 @@ const HUE_CONQUEST_AUDIO = {
     const seconds = Number.isFinite(playbackTime) ? playbackTime : s.time;
     const performanceCues = r.performance;
     readPerformance(seconds,s.reduced,performanceCues);
+    if(window.__hueResponse)window.__hueResponse.cue(5,seconds,performanceCues.heart,performanceCues.guitar,seconds-sliceImpact);
 
     camera.getWorldDirection(r.forward);
     const camDist = Math.max(12, camera.position.length());
@@ -14355,7 +11915,7 @@ const HUE_CONQUEST_AUDIO = {
     const aim=r.portraitAim.set(0,pivotHeight,0).multiplyScalar(stageSize).applyQuaternion(r.stage.quaternion);
     r.stage.position.copy(camera.position).addScaledVector(r.forward,stageDepth)
       .addScaledVector(r.right,halfHeight*camera.aspect*(mobile ? finalePan-.39*Math.sin(3*orbitAngle)*opening : lerp(.21,.085,orbitReturn)+desktopPan))
-      .addScaledVector(r.up,halfHeight*(.082*phone.caption+ (mobile ? lerp(.185,.235,steady)-.075*opening+portraitLift+finaleLift : -.055*(1-steady)-.055*opening+portraitLift+finaleLift)))
+      .addScaledVector(r.up,halfHeight*(.106*phone.caption+ (mobile ? lerp(.185,.235,steady)-.075*opening+portraitLift+finaleLift : -.055*(1-steady)-.055*opening+portraitLift+finaleLift)))
       .sub(aim);
     r.stage.userData.elevation = elevation;
     r.stage.userData.azimuth = orbitAngle;
@@ -15124,6 +12684,7 @@ function makeCast(T,r,buffer,mobile,rigBytes){
       }
       foot.y=height;
     });
+      if(window.__hueResponse)window.__hueResponse.cue(6,t,Math.max(feet[0].last,feet[1].last),clamp((marks[0].y+marks[1].y+10)/24),u.hit.value);
     for(const w of waves){
       if(reset||w.start==null){w.start=null;w.w=0;continue;}
       w.z=t-w.start;
@@ -15247,7 +12808,7 @@ function updateCast(T,r,s,camera,depth,half,dt,opacity,mobile){
   const fade=go(0,7)*(1-go(380,387.9)),solo=document.body.classList.contains('hue-prism-only')?1:0;
   const portrait=camera.aspect<.94;
   r.blend=r.blend==null?solo:r.blend+(solo-r.blend)*(1-Math.exp(-dt*4.5));
-  // Keep the silhouette clear of the CD spindle and the printed lyric area.
+  // Anchor the stage to the optical centre. Only the choreography moves laterally.
   const music=document.body.classList.contains('music-mode')?1:0;
   const disc=music && window.__mobileMusicView!=='pet'?1:0;
   const ease=1-Math.exp(-dt*4.5);
@@ -15257,10 +12818,10 @@ function updateCast(T,r,s,camera,depth,half,dt,opacity,mobile){
   root.position.copy(camera.position).addScaledVector(r.forward,depth*.88);
   root.quaternion.copy(camera.quaternion);
   const phone=window.__hueCinemaFX.portraitFrame();
-  root.translateY(half*.88*(.053+.052*phone.solo+.159*phone.caption+(1-r.blend)*(portrait? .39-.89*r.music:.14)));
-  root.translateX(half*.88*(1-r.blend)*(portrait?0:camera.aspect*(.54-1.34*r.disc)));
+  const albumLift=portrait ? .39-.13*r.music : .24+.073*r.disc;
+  root.translateY(half*.88*(.053+.052*phone.solo+.184*phone.caption+(1-r.blend)*albumLift));
   const close=span(52,66,76,83)+span(271,279,294,301);
-  const scale=Math.min(.072+.002*close,camera.aspect*(.127-.009*span(132,140,147,154)))*(1-(1-r.blend)*(portrait? .43+.20*r.music:.26+.26*r.disc));
+  const scale=Math.min(.072+.002*close,camera.aspect*(.127-.009*span(132,140,147,154)))*(1-(1-r.blend)*(portrait? .39+.16*r.music:.245+.16*r.disc));
   const closeUp=span(82,93,97,106)+span(156,169,172,181)+span(232,241,244,252);
   const lateral=span(79,91,95,103)-span(157,167,173,182)+span(229,239,245,256);
   root.translateY(half*.88*r.blend*.032*gentle*(1-go(361,377)));
@@ -17142,6 +14703,7 @@ const HUE_HERO_AUDIO = {
   }
 
   function updateGround(state, seconds, speed, reduced) {
+    let contact=-1,weight=0;
     for(let i=0;i<4;i++) {
       const paw=state.landings[i];
       const cycle=Math.floor(legCycle(i,seconds,speed));
@@ -17169,8 +14731,10 @@ const HUE_HERO_AUDIO = {
         const travel=(.22+.036*g+freeStride(at,reduced))*(Math.min(1,elapsed/stance(g)) +
           Math.max(0,elapsed-stance(g))*2.45);
         print.set(-reach(i,g)+travel,paw.z,age / duration,power);
+        if(at>contact){contact=at;weight=power;}
       }
     }
+    if(window.__hueResponse)window.__hueResponse.cue(7,seconds,contact,weight,seconds-176.97);
   }
 
   // Each bevelled tile stays in the same instance slot through fitting and release.
@@ -18662,7 +16226,7 @@ const HUE_HERO_AUDIO = {
       -.052*ramp(seconds,192,205)-.39*ramp(seconds,206,221);
     const phone=window.__hueCinemaFX.portraitFrame();
     const scale = (1+.092*phone.solo)*zoom*approach*Math.min(halfH * (1.02 + .12 * state.center), halfW * (state.mobile ? .9 + .29 * state.center : .82));
-    const placement = (state.mobile ? .34 : .40) * (1 - state.center) + .12 * state.center+.132*phone.caption;
+    const placement = (state.mobile ? .39 : .40) * (1 - state.center) + .12 * state.center+.165*phone.caption;
     camera.getWorldDirection(state.forward);
     // Keep a shallow view across the plane even when the rig is raised behind the CD.
     state.root.quaternion.copy(camera.quaternion);
@@ -19519,15 +17083,15 @@ const HUE_PLAYDEAD_AUDIO = {
       const orbit=gentle*(.055*Math.sin(.084*t)*queue+.076*doubt-.066*fight)*(1-focus);
       const framing=(1-.125*stand-.123*gentle*go(266.72,269.30)-.23*survey-.093*alarm+.048*pressure-.314*frameIn-.536*rigReveal-.318*mirror-.10*span(55,63,70,75)-.092*floatUp+.153*run*gentle+.064*gentle*span(260.89,263.27,264.13,266.14)+(narrow?-.023:.105)*exam)*Math.min(.151+.029*close+.033*focus+.013*(fight+doubt),camera.aspect*(.245-.037*focus));
       const phone=window.__hueCinemaFX.portraitFrame();
-      const factor=(1+.048*phone.solo-.06*phone.caption)*framing*(1-off*(narrow? .48:.31));
-      const horizontal=narrow?0:camera.aspect*(music&&window.__mobileMusicView!=='pet'?-.75:.59);
-      const vertical=narrow?(music?-.42:.38):.12;
+      const factor=(1+.048*phone.solo-.06*phone.caption)*framing*(1-off*(narrow? .365:.26));
+      const horizontal=narrow?0:camera.aspect*(music&&window.__mobileMusicView!=='pet'?-.36:.42);
+      const vertical=narrow?(music ? .24+.095*exam:.38):.12;
       if(first){draw.fx=horizontal;draw.fy=vertical;first=false;}
       draw.fx+=(horizontal-draw.fx)*ease;draw.fy+=(vertical-draw.fy)*ease;
       root.position.copy(camera.position).addScaledVector(r.forward,depth*.82);
       root.quaternion.copy(camera.quaternion);
       root.translateX(half*.82*(off*draw.fx+soloMix*(orbit+(narrow?1.36:1.23)*exam*factor-3.18*factor*rigReveal-.65*travelX*factor*run+.044*gentle*span(253,256,259,262))));
-      root.translateY(half*.82*(.082+.044*phone.solo+.164*phone.caption-.108*frameIn-.437*rigReveal+.309*mirror+.075*run+off*draw.fy-4.13*factor+focus*(narrow? .142:.32)*(1-go(265.15,267.35))+.048*span(253,258,261,264)+.135*exam*soloMix-.08*alarm));
+      root.translateY(half*.82*(.082+.044*phone.solo+.19*phone.caption-.108*frameIn-.437*rigReveal+.309*mirror+.075*run+off*draw.fy-4.13*factor+focus*(narrow? .142:.32)*(1-go(265.15,267.35))+.048*span(253,258,261,264)+.135*exam*soloMix-.08*alarm));
       root.rotateX(-.143*run*gentle*soloMix);
       root.scale.setScalar(half*.82*factor);
       root.visible=true;clock.value=t;aspect.value=camera.aspect;
@@ -20376,6 +17940,7 @@ const HUE_PLAYDEAD_AUDIO = {
       r.ecgTex.needsUpdate = true;
     }
     r.wasAudible = audible;
+    if(window.__hueResponse)window.__hueResponse.cue(8,s.time,audible ? 1-smooth((s.time-261.44)/1.01) : 0,audible ? lastPulse08(s.time) : 0,reviveSpike);
 
     const wu = r.wallMat.uniforms;
     wu.uPrismOffsetY.value = 0;
@@ -21453,7 +19018,7 @@ const HUE_DEVOUR_AUDIO = {
     }
   }
 
-  function swallowLyrics(wall,camera,mobile){
+  function swallowLyrics(wall,camera,mobile,holes){
     const body=document.body.classList, audio=window.audioPlayer;
     if(!audio || document.hidden || latest.reduced || !body.contains('hue-prism-active') ||
        body.contains('hue-visual-only') || body.contains('rgb-lightbox-open') ||
@@ -21483,10 +19048,9 @@ const HUE_DEVOUR_AUDIO = {
     if(c.cursor && c.t===t && !changed && !c.flight && !c.tails)return;
     const departed=changed && c.line.nextElementSibling===line;
     const rest=c.t<tail && t>=tail;
-    let holes;
     if(!jump && !audio.seeking && !audio.paused && (departed||rest) && !c.line.hasAttribute('data-devoured') &&
        getComputedStyle(scroll).visibility!=='hidden' && parseFloat(getComputedStyle(scroll).opacity)>.12){
-      holes=horizons(wall,camera,latest.time);
+      if(!holes)holes=horizons(wall,camera,latest.time);
       takeLine(c,c.line,t,holes,tail===261.34 && rest);
     }
     syncInkHistory(c,scroll,line,inRest);
@@ -21519,10 +19083,14 @@ const HUE_DEVOUR_AUDIO = {
       const u=this.material.uniforms;
       u.uAfterA.value.set(0,0,0,0);u.uAfterB.value.set(0,0,0,0);
       u.uInkA.value.set(0,0,0,0);u.uInkB.value.set(0,0,0,0);
-      swallowLyrics(this,camera,camera.aspect<1);
+      const trace=window.__hueResponse;
+      const holes=this.userData.measureFocus || (trace && trace.railVisible()) ? horizons(this,camera,latest.time) : null;
+      if(trace && holes)trace.cue(9,latest.time,holes[0].x/innerWidth,holes[1].x/innerWidth,holes[0].r/innerHeight);
+      swallowLyrics(this,camera,camera.aspect<1,holes);
       if(this.userData.measureFocus){
-        const h=horizons(this,camera,latest.time)[0];
-        this.userData.measureFocus.set(h.x/innerWidth,1-h.y/innerHeight,h.r/innerHeight);
+        const [h,other]=holes;
+        this.userData.measureFocus.uHole.value.set(h.x/innerWidth,1-h.y/innerHeight,h.r/innerHeight);
+        this.userData.measureFocus.uTwin.value.set(other.x/innerWidth,1-other.y/innerHeight,other.r/innerHeight);
       }
     };
     scene.add(wallMesh);

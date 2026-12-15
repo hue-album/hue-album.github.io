@@ -3649,7 +3649,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
 
     # 4.95 Round 1 + Round 2 3D/GPU/CPU/Geometry/Audio 深度優化
     mobile_early_init = """const __isMobileDevice = (window.innerWidth < 768) || ('ontouchstart' in window && Math.min(window.screen.width, window.screen.height) < 900);
-      const __isSmartTV = /[?&#]tv\\b/i.test(location.search + location.hash) || /SMART-TV|SmartTV|Tizen|Web0S|WebOS|BRAVIA|AppleTV|Android TV|GoogleTV|HbbTV|NetCast|Viera|CrKey|Maple/i.test(navigator.userAgent) || typeof window.tizen !== 'undefined' || typeof window.webapis !== 'undefined';
+      const __isSmartTV = !!window.__isHueSmartTV;
       const __isLowPowerGPU = __isMobileDevice || __isSmartTV;
       window.__isHueMobileDevice = __isMobileDevice;
       window.__isHueSmartTV = __isSmartTV;
@@ -5089,11 +5089,74 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         updateActiveLyricHighlight(true);
       };
       window.setMusicMode = setMusicMode;""", 1)
+    # Reuse the existing analyser, material shaders and lyric clock.
+    for anchor, extra in (
+        ("installCdDiffractionShader(cdMirrorMat, 0.35, false);",
+         "window.__hueReflectors=[acrylicMat,acrylicSideMat,petMat,trayMat,cdMirrorMat,cdTrackMat];if(window.__hueResponse)window.__hueResponse.install();"),
+        ("smoothedBass += (rawBass - smoothedBass) * 0.22;",
+         "if(window.__hueResponse)window.__hueResponse.tick(now,smoothedBass,usingRealAudio?freqBins:null);"),
+        ("if (idx === activeLyricIdx && !forceScroll) return;",
+         "if(window.__hueResponse)window.__hueResponse.leave(lyricsScroll,activeLyricIdx,idx,forceScroll);")
+    ):
+        if html.count(anchor) != 1:
+            raise RuntimeError("Missing or ambiguous album response hook: " + anchor)
+        html = html.replace(anchor, anchor + "\n        " + extra, 1)
     # Noncritical player modules are deferred and content-addressed.
-    guide_js = "\n".join(
-        Path(TOOLS_DIR, name).read_text(encoding="utf-8")
-        for name in ("onboarding.js", "player_volume.js", "tv_mode.js", "cinema_fx.js", "fx_prepare.js", "caustic_backdrop.js", "iris_audio_events.js", "iris_crystal.js", "iris_backdrop.js", "majesty_backdrop.js", "fishtank_backdrop.js", "conquest_audio_events.js", "conquest_backdrop.js", "weight_backdrop.js", "hero_dog_audio_events.js", "hero_backdrop.js", "hero_glass_dog.js", "playdead_backdrop.js", "devour_backdrop.js")
-    )
+    modules = ("onboarding.js", "player_volume.js", "tv_mode.js", "album_response.js", "cinema_fx.js", "fx_prepare.js", "caustic_backdrop.js", "iris_audio_events.js", "iris_crystal.js", "iris_backdrop.js", "majesty_backdrop.js", "fishtank_backdrop.js", "conquest_audio_events.js", "conquest_backdrop.js", "weight_backdrop.js", "hero_dog_audio_events.js", "hero_backdrop.js", "hero_glass_dog.js", "playdead_backdrop.js", "devour_backdrop.js")
+    def bundle(names):
+        return "\n".join(Path(TOOLS_DIR, name).read_text(encoding="utf-8") for name in names)
+    split = modules.index("fx_prepare.js")
+    fx_js = bundle(modules[split:])
+    fx_name = "play-fx-" + hashlib.sha256(fx_js.encode("utf-8")).hexdigest()[:12] + ".js"
+    fx_path = Path(assets_dir, fx_name)
+    fx_path.write_text(fx_js, encoding="utf-8", newline="\n")
+    for old_fx in fx_path.parent.glob("play-fx-*.js"):
+        if old_fx.name != fx_name:
+            old_fx.unlink()
+    fx_url = os.path.relpath(fx_path, os.path.dirname(out_html)).replace(os.sep, "/")
+    loader = r"""
+(function(){
+  var pending;
+  window.__hueLoadFx=function(){
+    if(window.__hueLyricsOnly)return Promise.resolve(false);
+    if(!pending)pending=new Promise(function(done){
+      var tag=document.createElement('script');
+      tag.src=FX_URL;
+      tag.onload=function(){done(!!window.__hueBackdropDraw);};
+      tag.onerror=function(){pending=null;done(false);};
+      document.head.appendChild(tag);
+    });
+    return pending;
+  };
+  if(window.__hueGLCanvas && !window.__hueLite)window.__hueLoadFx();
+  // Sample delivered frames only while continuous rendering is expected.
+  var last=0, since=0, frames=0, slow=0, grace=0;
+  function reset(){last=since=frames=slow=0;grace=performance.now()+2000;}
+  ['visibilitychange','hue:trackchange','seeking','seeked','playing','pause'].forEach(function(ev){
+    document.addEventListener(ev,reset,true);
+  });
+  reset();
+  window.__hueSampleFrame=function(t,moving){
+    if(window.__hueLite||window.__hueForceFull)return;
+    var audio=window.audioPlayer;
+    if(!moving||document.hidden||!audio||audio.paused||audio.seeking||audio.readyState<3||t<grace||
+       t-last>250||!last){since=last=t;frames=slow=0;return;}
+    last=t;
+    frames++;
+    if(t-since<1000)return;
+    slow=frames*1000<24*(t-since)?slow+t-since:0;
+    since=t;frames=0;
+    if(slow<5000)return;
+    window.__hueLite=true;
+    document.documentElement.classList.add('hue-lite');
+    if(document.body.classList.contains('hue-prism-only')&&window.setMobileMusicView)window.setMobileMusicView('cd');
+    if(window.__hueScreensaver)window.__hueScreensaver.setFxOff(true);
+    if(window.__syncHueMobileDpr)window.__syncHueMobileDpr();
+    if(window.__wakeHue3D)window.__wakeHue3D(450);
+  };
+})();
+""".replace("FX_URL",json.dumps(fx_url))
+    guide_js = loader + bundle(modules[:split])
     guide_name = "play-ui-" + hashlib.sha256(guide_js.encode("utf-8")).hexdigest()[:12] + ".js"
     os.makedirs(assets_dir, exist_ok=True)
     # 建置時自動清理舊版 play-ui-*.js，僅保留最新一份，避免倉庫與部署累積歷史垃圾檔
@@ -5193,6 +5256,115 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
 
     assert "cdn.tailwindcss.com" not in html, "輸出 index.html 不應殘留 Tailwind CDN"
     assert '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js' not in html, "輸出 index.html 不應保留同步阻塞 Three.js script 標籤"
+
+    # Decide once before either the UI bundle or deferred Three.js boots.
+    quality = r"""<script>
+(function(){
+  var n=navigator, ua=n.userAgent||'', query=location.search;
+  var tv=/[?&#]tv\b/i.test(query+location.hash) ||
+    /SMART[- ]?TV|Tizen|Web0S|WebOS|BRAVIA|AppleTV|Android TV|GoogleTV|HbbTV|NetCast|Viera|CrKey|Maple|AFT[A-Z0-9]+|MiTV|VIDAA|DTV|TV Safari|\bTV\b/i.test(ua) ||
+    typeof window.tizen!=='undefined'||typeof window.webapis!=='undefined';
+  var cores=Number(n.hardwareConcurrency)||0, ram=Number(n.deviceMemory)||0;
+  var handheld=/Android|iPhone|iPod|iPad|Mobile/i.test(ua) ||
+    (n.maxTouchPoints>0 && Math.min(screen.width,screen.height)<900);
+  var oldOS=/Android [4-9]\.|(?:iPhone )?OS (?:[89]|1[0-3])_/i.test(ua);
+  var weak=(ram>0&&ram<=2)||(cores>0&&cores<=2)||
+    (handheld&&((cores>0&&cores<=4)||oldOS));
+  var forced=/(?:^|[?&])lite=([01])(?:&|$)/.exec(query);
+  window.__isHueSmartTV=tv;
+  window.__hueLite=forced?forced[1]==='1':tv||weak;
+  window.__hueForceFull=!!forced&&forced[1]==='0';
+  window.__hueUseLyrics=function(){
+    window.__hueLyricsOnly=window.__isHueSmartTV=window.__hueLite=true;
+    document.documentElement.classList.add('hue-lyrics-only','hue-lite');
+    if(window.__hueScreensaver)window.__hueScreensaver.setFxOff(true);
+    if(window.__enableHueTV)window.__enableHueTV();
+  };
+  if((tv&&window.__hueLite)||/[?&]lyrics=1(?:&|$)/.test(query)||!window.WebGLRenderingContext)window.__hueUseLyrics();
+  if(window.__hueLite)document.documentElement.classList.add('hue-lite');
+})();
+</script>"""
+    marker = '<meta name="viewport"'
+    i = html.index('>', html.index(marker))+1
+    html = html[:i] + "\n" + quality + html[i:]
+    # Keep the transport, lyric clock and hand controls alive while the GPU sleeps.
+    for old, new in (
+        ("          renderSceneWithOpticalFilters();\n          return;", "          if (!window.__hueLite || !__isSmartTV) renderSceneWithOpticalFilters();\n          return;"),
+        ("cdSpinAngle += cdAngularVelocity;", "if (window.__hueLite) cdAngularVelocity = 0;\n          else cdSpinAngle += cdAngularVelocity;"),
+        ("cdAngularVelocity = v;", "cdAngularVelocity = window.__hueLite ? 0 : v;"),
+        ("if (_cdShowRatio > 0.01 && !document.body", "if (!window.__hueLite && _cdShowRatio > 0.01 && !document.body"),
+        ("if (state.autoRotate && !isDragging)", "if (!window.__hueLite && state.autoRotate && !isDragging)"),
+        ("(!!state.autoRotate && (typeof audioPlayer", "(!window.__hueLite && !!state.autoRotate && (typeof audioPlayer"),
+        ("(__inMusicMode && !!window.__hueIsMusicPlaying) ||", "((!window.__hueLite && __inMusicMode || document.body.classList.contains('hue-prism-layer')) && !!window.__hueIsMusicPlaying) ||"),
+        ("          __cdShowcaseActive ||", "          (!window.__hueLite && __cdShowcaseActive) ||"),
+        ("if (window.set3dCdSpinVelocity &&", "if (!window.__hueLite && window.set3dCdSpinVelocity &&"),
+        ("} else if (playing) {\n          const spd = ch.swaySpeed", "} else if (playing && !window.__hueLite) {\n          const spd = ch.swaySpeed"),
+        ("        const curTrack = ALBUM_TRACKS[currentTrackIdx] || ALBUM_TRACKS[0];\n        let rawBass", """        const still = window.__hueLite && !document.body.classList.contains('hue-prism-layer');
+        const curTrack = ALBUM_TRACKS[currentTrackIdx] || ALBUM_TRACKS[0];
+        let rawBass"""),
+        ("            ensureWebAudioAnalyser();", "            if (!still) ensureWebAudioAnalyser();"),
+        ("          // Sample real Web Audio", """          if (still && now > (window.__hueWakeUntil || 0)) return;
+          // Sample real Web Audio"""),
+        ("window.__huePrewarm3DBackdrop = function (trk) {", """window.__huePrewarm3DBackdrop = function (trk) {
+        if (window.__hueLite && (!window.__hueScreensaver || window.__hueScreensaver.isFxOff())) return false;"""),
+    ):
+        if html.count(old)!=1:
+            raise RuntimeError("Lightweight mode anchor mismatch: "+old)
+        html=html.replace(old,new,1)
+
+    # Keep the audio player independent of the 3D boot barrier.
+    for count, old, new in (
+        (1, 'function startThreeCoreInit() {', """function startThreeCoreInit() {
+if(!window.__hueLyricsOnly && !window.__hueGLCanvas){
+  // Reuse this canvas so probing never allocates a second GL context.
+  const canvas=document.createElement('canvas');
+  const low=window.__hueLite||window.__isHueSmartTV||window.innerWidth<768||
+    ('ontouchstart' in window && Math.min(screen.width,screen.height)<900);
+  const config={alpha:true,antialias:!low,powerPreference:window.__hueLite?'low-power':'high-performance'};
+  let gl=null;
+  try{gl=canvas.getContext('webgl2',config)||canvas.getContext('webgl',config)||canvas.getContext('experimental-webgl',config);}catch(e){}
+  if(!gl)window.__hueUseLyrics();
+  else window.__hueGLCanvas=canvas;
+}
+if(window.__hueLyricsOnly){resolveThreeReady();return;}
+if(!window.__hueLite && window.__hueLoadFx)window.__hueLoadFx();"""),
+        (2, "threeReadyResolved && window.hueViewer", "threeReadyResolved && (window.hueViewer || window.__hueLyricsOnly)"),
+        (2, "window.__initHue3DEngine();", """try{window.__initHue3DEngine();}catch(error){
+if(!/webgl|context creation/i.test(String(error)))throw error;
+window.__hueUseLyrics();
+}"""),
+        (1, "window.setMobileMusicView = function (viewMode) {","window.setMobileMusicView = function (viewMode) { if(window.__hueLyricsOnly)return;"),
+        (1, "const __isLowPowerGPU = __isMobileDevice || __isSmartTV;", "const __isLowPowerGPU = __isMobileDevice || __isSmartTV || window.__hueLite;"),
+        (1, "new THREE.WebGLRenderer({ antialias:", "new THREE.WebGLRenderer({ canvas:window.__hueGLCanvas, antialias:"),
+        (1, "powerPreference: 'high-performance'", "powerPreference: window.__hueLite?'low-power':'high-performance'"),
+        (1, "__isSmartTV ? 0.5 : (__isMobileDevice ? 1.0 : 2)", "__isSmartTV ? 0.5 : ((__isMobileDevice||window.__hueLite) ? 1.0 : 2)"),
+        (1, "const cap = window.__isHueSmartTV ? 0.5 :", """const cap = window.__isHueSmartTV ? 0.5 : window.__hueLite ?
+(document.body.classList.contains("music-mode") && window.__mobileMusicView==="pet" ? 1.5 : 1) :"""),
+        (1, "performance.now() + (ms || 1800)", "performance.now() + (window.__hueLite && !document.body.classList.contains('hue-prism-layer') ? Math.min(ms || 500,500) : (ms || 1800))"),
+        (1, "const isImmediate = (sheetIdx === 0);", "const isImmediate = !window.__hueLite && (sheetIdx === 0);"),
+        (1, "if (__lyricBatchTimer === null)", "if (!window.__hueLite && __lyricBatchTimer === null)"),
+        (1, 'if (typeof window.__accelerateLyricBatchLoad === "function")', 'if (!window.__hueLite && typeof window.__accelerateLyricBatchLoad === "function")'),
+        (1, 'window.__prioritizeLyricSheetForTrack(trackIdx);', 'if(!window.__hueLite || window.__mobileMusicView==="pet")window.__prioritizeLyricSheetForTrack(trackIdx);'),
+        (1, 'window.__mobileMusicView = nextView;', """window.__mobileMusicView = nextView;
+if(window.__hueLite){
+ if(nextView==='pet' && window.__prioritizeLyricSheetForTrack)window.__prioritizeLyricSheetForTrack(window.__hueCurrentTrackIdx||0);
+ window.__syncHueMobileDpr();
+}"""),
+        (1, 'function applyPresetMode(mode, instant = false) {', """function applyPresetMode(mode, instant = false) {
+        if(window.__hueLite && mode!=='assembled' && window.__accelerateLyricBatchLoad)window.__accelerateLyricBatchLoad();"""),
+        (1, "let __musicRafId = null;", """let __musicRafId = null, musicTimer=false;
+      function scheduleMusicUI(){
+        musicTimer=window.__hueLite && !document.body.classList.contains('hue-prism-layer');
+        __musicRafId=musicTimer?setTimeout(function(){tickMusicPlayer(performance.now());},84):requestAnimationFrame(tickMusicPlayer);
+      }"""),
+        (2, "__musicRafId = requestAnimationFrame(tickMusicPlayer);","scheduleMusicUI();"),
+        (1, "cancelAnimationFrame(__musicRafId);","if(musicTimer)clearTimeout(__musicRafId);else cancelAnimationFrame(__musicRafId);"),
+        (1, "window.__huePrevFp = __fp;", """window.__huePrevFp = __fp;
+        if(window.__hueSampleFrame && !window.__hueLite)window.__hueSampleFrame(now,__isDirty && (__inMusicMode || state.autoRotate || document.body.classList.contains('hue-prism-layer')));"""),
+    ):
+        if html.count(old)!=count:
+            raise RuntimeError("Playback tier anchor mismatch: "+old)
+        html=html.replace(old,new)
 
     assert html.count(PLAY_VERSION_SLOT) == 1, "缺少入場版號欄位"
     release_version = play_release_version(html, assets_dir)

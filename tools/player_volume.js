@@ -323,15 +323,15 @@
       display:grid;place-items:center;border-radius:50%;color:#475569;
       transition:opacity .17s ease,transform .3s cubic-bezier(.2,1.65,.42,1);
     }
-    #musicModeBottomBar {--edge:0%;--inner:25%}
-    @media(min-width:768px){#musicModeBottomBar {--edge:6%;--inner:28%}}
+    #musicModeBottomBar {--edge:0%;--hue-control-step:clamp(52px,14.5vw,62px)}
+    @media(min-width:768px){#musicModeBottomBar {--edge:6%;--hue-control-step:62px}}
     .hue-view-orb {z-index:11}
-    .hue-view-orb.orb-left {left:calc(var(--inner) - 11px)}
-    .hue-view-orb.orb-right {right:calc(var(--inner) - 11px)}
+    .hue-view-orb.orb-left {left:calc(50% - var(--hue-control-step) - 22px)}
+    .hue-view-orb.orb-right {right:calc(50% - var(--hue-control-step) - 22px)}
     .aux-caption {left:var(--edge)}
     .aux-fx {right:var(--edge)}
     .hue-view-orb.aux-toggle {color:#778598;transition:color .25s,transform .2s}
-    .hue-view-orb.aux-toggle svg {width:20px;height:20px;top:12px;left:12px}
+    .hue-view-orb.aux-toggle svg {width:20px;height:20px;top:12px;left:12px;stroke-width:1.5}
     .hue-view-orb.aux-toggle[aria-pressed=true] {color:var(--hue-track-accent,#e40012)}
     .hue-view-orb .orb-glow {opacity:0;transition:opacity .25s}
     .hue-view-orb[aria-pressed=true] .orb-glow {opacity:.25}
@@ -363,7 +363,7 @@
       position:absolute;left:9px;top:9px;width:26px;height:26px;border-radius:50%;pointer-events:none;
       background:radial-gradient(ellipse at 50% 85%,var(--hue-track-accent,#e40012),transparent 84%);
     }
-    .hue-view-orb svg {position:absolute;left:14px;top:14px;width:16px;height:16px;pointer-events:none;stroke-width:1.65}
+    .hue-view-orb svg {position:absolute;left:14px;top:14px;width:16px;height:16px;pointer-events:none;stroke-width:1.875}
     .hue-view-orb:active {transform:scale(.9);transition:transform .075s ease-out}
     .hue-view-orb:focus-visible {outline:2px solid #475569;outline-offset:-5px}
     @media(hover:hover){.hue-view-orb:hover:not(:active) {color:#0f172a;transform:scale(1.07)}}
@@ -389,7 +389,9 @@
     }
     #musicModeBottomBar #playerTimeCurrent {grid-column:1;text-align:left}
     #musicModeBottomBar #playerTimeTotal {grid-column:2;text-align:right}
-    #musicModeBottomBar .hue-transport {display:flex;align-items:center;justify-content:space-between;width:100%;gap:0}
+    #musicModeBottomBar .hue-transport {display:grid;align-items:center;justify-items:center;width:100%;gap:0;grid-template-columns:1fr 44px calc(2 * var(--hue-control-step) - 44px) 44px 1fr}
+    #musicModeBottomBar .hue-transport #hueVolumeControl {justify-self:start;width:44px}
+    #musicModeBottomBar .hue-transport #btnPlayerRepeat {justify-self:end}
     #musicModeBottomBar .hue-transport button {
       display:flex;align-items:center;justify-content:center;margin:0;padding:0;width:44px;height:44px;
     }
@@ -400,7 +402,7 @@
       color:var(--hue-track-accent,#e40012)!important;
     }
     #musicModeBottomBar .hue-transport button:not(#btnPlayerPlayPause):not([aria-pressed=true]) {color:#475569}
-    #musicModeBottomBar .hue-transport button svg {stroke-linecap:round;stroke-linejoin:round;stroke-width:1.5}
+    #musicModeBottomBar .hue-transport button svg {stroke-linecap:round;stroke-linejoin:round;stroke-width:1.6667}
     #musicModeBottomBar #btnPlayerPrev svg,#musicModeBottomBar #btnPlayerNext svg {width:25px;height:25px}
     #musicModeBottomBar #btnPlayerPlayPause {
       position:relative;transition:transform .32s cubic-bezier(.22,1.65,.42,1);
@@ -437,7 +439,7 @@
       html body #musicModeBottomBar {width:calc(100vw - 48px)!important}
     }
     @media(max-height:600px) {
-      html body {--hue-bar-height:124px;--hue-aux-offset:22px;--hue-rail-y:57px;--hue-play-size:44px;--hue-player-bottom: max(6px,env(safe-area-inset-bottom))}
+      html body {--hue-bar-height:132px;--hue-aux-offset:22px;--hue-rail-y:57px;--hue-play-size:44px;--hue-player-bottom: max(6px,env(safe-area-inset-bottom))}
       #musicModeBottomBar .spotify-progress-wrap {row-gap:5px}
     }
     @media(max-height:480px) and (max-width:767px) {
@@ -462,7 +464,7 @@
     }
     #btnPlayerVolume[aria-expanded=true] {color:#0f172a}
     .hue-progress-button {color:#475569}
-    .hue-progress-button svg {width:18px;height:18px;stroke-width:1.5;transition:transform .16s ease}
+    .hue-progress-button svg {width:18px;height:18px;stroke-width:1.6667;transition:transform .16s ease}
     .hue-progress-button:active svg {transform:scale(.91)}
     .hue-progress-glass {opacity:0;transition:opacity .18s ease,height .28s cubic-bezier(.22,1,.36,1)}
     @media (hover:hover) and (pointer:fine) {

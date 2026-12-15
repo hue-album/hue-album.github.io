@@ -871,6 +871,7 @@ const HUE_MORE_BANDS = [
     const flash = prismFlashAt(seconds, reduced);
     const solo = seconds >= soloStart && seconds < soloEnd ? readSoloLight(seconds, reduced) : null;
     const voice = voiceLightAt(seconds, reduced);
+    if(window.__hueResponse)window.__hueResponse.cue(1,seconds,solo ? solo.attack : riff ? riff.level : pulse,solo ? solo.travel : .5,solo ? 1 : 0);
     const power = clamp((.06 + opening * .18 + level * .085 + bass * .115 + body * .14 +
       pulse * .65 + returnLight * .29 + returnAccent * .25 + finale * .125 + reentry * .28) *
       intro * (1 - eclipse * .56) * (1 - coda * .98) + (riff ? eclipse * riff.level * .17 : 0));
@@ -2500,7 +2501,7 @@ const HUE_MORE_BANDS = [
     const halfW = halfH * camera.aspect;
     const phone=window.__hueCinemaFX.portraitFrame();
     const centerX = portrait ? mix(.18, -.26+.09*phone.solo, r.blend) : mix(.31, -.025, r.blend);
-    const centerY = portrait ? mix(.22, -.02+.11*phone.solo+.116*phone.caption, r.blend) : mix(.07, -.24, r.blend);
+    const centerY = portrait ? mix(.22, -.02+.11*phone.solo+.145*phone.caption, r.blend) : mix(.07, -.24, r.blend);
     const scale = Math.min(halfW * (portrait ? .56+.138*phone.solo : .48), halfH * mix(.41, .58, r.blend));
     r.root.position.set(centerX * halfW, centerY * halfH, -depth).applyQuaternion(camera.quaternion).add(camera.position);
     r.root.quaternion.copy(camera.quaternion);

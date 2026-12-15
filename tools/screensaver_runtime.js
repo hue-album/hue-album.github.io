@@ -41,16 +41,18 @@ function setHidden(v){if(hidden===v)return;hidden=v;if(v)nodes().forEach(n=>{n.c
 function restoreCamera(){const v=window.hueViewer;if(base&&v&&body.classList.contains('music-mode')){v.targetSpherical.radius=base.radius;v.targetSpherical.theta=base.theta;v.targetSpherical.phi=base.phi;window.__musicCamShiftTarget=base.x;window.__musicCamShiftYTarget=base.y;}base=null;pose=null;lastTick=null;}
 function stop(r){if(active)body.classList.remove('hue-screensaver');active=false;if(r)restoreCamera();}
 const fxKey='hue.backgroundOff';
-let fxOff=false;
-try{fxOff=localStorage.getItem(fxKey)==='1';}catch(e){}
+let fxRequest=0;
+let fxOff=!!window.__hueLite;
+try{fxOff=fxOff||localStorage.getItem(fxKey)==='1';}catch(e){}
 function setFxOff(disabled){
-  fxOff=!!disabled;
-  try{if(fxOff)localStorage.setItem(fxKey,'1');else localStorage.removeItem(fxKey);}catch(e){}
+  fxOff=!!disabled||!!window.__hueLyricsOnly;
+  if(!window.__hueLite)try{if(fxOff)localStorage.setItem(fxKey,'1');else localStorage.removeItem(fxKey);}catch(e){}
   if(fxOff){clearTimeout(warmTimer);activity(false);}
 }
 function canPrism(){return !fxOff&&available()&&audio&&!audio.paused&&!audio.ended;}
 function playbackIdle(){return hidden&&canPrism();}
 function stopPrism(manual=false){
+  if(manual||fxOff)fxRequest++;
   prismSince=null;prismTrack=null;
   // Switching off the backdrop must not navigate away, even on idle/resize.
   if(!fxOff){
@@ -209,17 +211,27 @@ function tick(now,bass){
   window.__musicCamShiftTarget=pose.x;window.__musicCamShiftYTarget=pose.y;
 }
 function beginPrism(manual){
+  if(window.__hueLite && !prismActive && window.__wakeHue3D)window.__wakeHue3D(1200);
   clearTimeout(prismFadeTimer);
   if(!prismActive)prism.style.setProperty('--hue-fade-in',(manual?1000:PFADE)+'ms');
   if(prismTrack)warmedTracks.add(prismTrack);
   prismActive=true;
   body.classList.add('hue-prism-layer','hue-prism-active');
 }
+
 function startPrism(opts){
   attachAudio();
   if(!audio||body.classList.contains('gate-locked'))return;
   const keepUI=!!(opts&&opts.keepUI);
   if(fxOff)return;
+  if(!window.__hueBackdropDraw && window.__hueLoadFx){
+    const ticket=++fxRequest;
+    window.__hueLoadFx().then(function(ok){
+      if(ticket!==fxRequest || fxOff)return;
+      if(ok)startPrism(opts);else setFxOff(true);
+    });
+    return;
+  }
   if(!(window.__hueCurrentTrack&&window.__hueCurrentTrack.num)&&window.loadTrack)window.loadTrack(0,!keepUI);
   const tr=window.__hueCurrentTrack&&window.__hueCurrentTrack.num;
   if(!(window.__hueBackdropDraw&&window.__hueBackdropDraw(tr)))return;
