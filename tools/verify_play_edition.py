@@ -1156,13 +1156,17 @@ def main():
         pump_frames(cdp, 25)
 
         # 左鍵水平＋上下拖曳 (theta & phi) + 右鍵平移 (pan) 驗證
+        # Slow software rendering can outlast the UI idle timer. Move into the
+        # empty canvas (the album centre handles disc and hinge drags) first so the drag is not consumed as a wake-up gesture.
+        cdp.call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": 140, "y": 450})
+        assert not cdp.eval_js("window.__hueScreensaver.getState().controlsHidden")
         cam_before = cdp.eval_js("(() => ({ theta: Number(window.hueViewer.camSpherical.theta), phi: Number(window.hueViewer.camSpherical.phi), tx: Number(window.hueViewer.targetSpherical.target.x), ty: Number(window.hueViewer.targetSpherical.target.y) }))()")
-        cdp.call("Input.dispatchMouseEvent", {"type": "mousePressed", "x": 720, "y": 450, "button": "left", "clickCount": 1})
+        cdp.call("Input.dispatchMouseEvent", {"type": "mousePressed", "x": 140, "y": 450, "button": "left", "clickCount": 1})
         for step_i in range(1, 11):
-            cdp.call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": 720 + step_i * 22, "y": 450 - step_i * 14, "button": "left"})
+            cdp.call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": 140 + step_i * 22, "y": 450 - step_i * 14, "button": "left", "buttons": 1})
             time.sleep(0.02)
-        cdp.call("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": 940, "y": 310, "button": "left", "clickCount": 1})
-        pump_frames(cdp, 25)
+        cdp.call("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": 360, "y": 310, "button": "left", "clickCount": 1})
+        pump_frames(cdp, 8)
         drag_st = cdp.eval_js(
             """
             (() => {
@@ -1188,7 +1192,7 @@ def main():
             cdp.call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": 720 + step_i * 18, "y": 450 + step_i * 12, "button": "right", "buttons": 2})
             time.sleep(0.02)
         cdp.call("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": 864, "y": 546, "button": "right", "buttons": 0, "clickCount": 1})
-        pump_frames(cdp, 15)
+        pump_frames(cdp, 5)
         pan_after = cdp.eval_js("(() => [Number(window.hueViewer.targetSpherical.target.x), Number(window.hueViewer.targetSpherical.target.y), Number(window.hueViewer.targetSpherical.target.z)])()")
         pan_dist = sum((pan_after[i] - pan_before[i]) ** 2 for i in range(3)) ** 0.5
         print(f"[DESKTOP_RIGHT_PAN] before={pan_before} after={pan_after} dist={pan_dist:.2f}", flush=True)
@@ -1202,8 +1206,13 @@ def main():
             time.sleep(20.5)
             ar_resumed = cdp.eval_js("window.__hueAutoRotateCtrl.getState()")
             theta_res0 = float(cdp.eval_js("window.hueViewer.camSpherical.theta"))
-            pump_frames(cdp, 25)
-            theta_res1 = float(cdp.eval_js("window.hueViewer.camSpherical.theta"))
+            # A requestAnimationFrame callback need not advance camera physics.
+            # Observe real motion in bounded batches, keeping the user active.
+            for _ in range(8):
+                pump_frames(cdp, 8)
+                theta_res1 = float(cdp.eval_js("window.hueViewer.camSpherical.theta"))
+                if theta_res1 - theta_res0 > 0.05:
+                    break
             print('[DESKTOP_AUTO_RESUME]', ar_resumed, 'delta', theta_res1 - theta_res0, flush=True)
             assert ar_resumed["enabled"] is True and ar_resumed["timerActive"] is False and (theta_res1 - theta_res0) > 0.05
 
