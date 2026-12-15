@@ -428,17 +428,22 @@ def measure_true_sleep(cdp, wait_sec=0.55):
 def assert_cd_spinning(cdp, label):
     """Observe actual CD motion without waking or manually pumping the renderer."""
     expr = "({angle:window.hueViewer.getCDSpinAngle(), rotation:window.hueViewer.cdDiscGroup.rotation.z, frame:window.hueViewer.renderer.info.render.frame, paused:window.audioPlayer.paused})"
+    assert cdp.eval_js("window.__hueForceFull === true && window.__hueLite === false"), label
     before = cdp.eval_js(expr)
     deadline = time.monotonic() + 10
     after = before
     while time.monotonic() < deadline:
         time.sleep(0.05)
         after = cdp.eval_js(expr)
-        if after['frame'] - before['frame'] >= 3:
+        # Render passes can advance frame counters before a physical update.
+        if (after['frame'] - before['frame'] >= 3
+                and abs(after['angle'] - before['angle']) > 0.02
+                and abs(after['rotation'] - before['rotation']) > 0.02):
             break
     angle_delta = after['angle'] - before['angle']
     rotation_delta = after['rotation'] - before['rotation']
     print(f'[CD_SPIN_{label}] angleDelta={angle_delta:.6f} rotationDelta={rotation_delta:.6f} frames={after["frame"]-before["frame"]}', flush=True)
+    assert after['frame'] - before['frame'] >= 3, (label, before, after)
     assert not after['paused'], f'{label}: expected real audio playback'
     assert abs(angle_delta) > 0.02 and abs(rotation_delta) > 0.02, f'{label}: CD stopped while audio played: {before} -> {after}'
 
@@ -604,7 +609,8 @@ def main():
         user_data_dir = resources.enter_context(test_profile(prefix="hue_verify_cdp_"))
         httpd, http_thread, http_port, http_stats, http_lock = resources.enter_context(test_http_server(start_local_http_server, site_dir))
         base_url = f"http://127.0.0.1:{http_port}"
-        html_url = f"{base_url}/index.html"
+        # Full-motion assertions must not depend on the runner's cores or GPU speed.
+        html_url = f"{base_url}/index.html?lite=0"
         print(f"[HTTP_SERVER] Serving {site_dir} at {base_url} | Browser={browser_bin}", flush=True)
 
         # 靜態產物強制驗證
@@ -1198,6 +1204,7 @@ def main():
             theta_res0 = float(cdp.eval_js("window.hueViewer.camSpherical.theta"))
             pump_frames(cdp, 25)
             theta_res1 = float(cdp.eval_js("window.hueViewer.camSpherical.theta"))
+            print('[DESKTOP_AUTO_RESUME]', ar_resumed, 'delta', theta_res1 - theta_res0, flush=True)
             assert ar_resumed["enabled"] is True and ar_resumed["timerActive"] is False and (theta_res1 - theta_res0) > 0.05
 
         # 進入音樂播放頁
@@ -1484,6 +1491,36 @@ def main():
                 for pt in [(4, 4), (w - 4, 4), (4, h - 4), (w - 4, h - 4)]:
                     px = rgb_im.getpixel(pt)
                     assert all(c >= 254 for c in px), f"{shot_name} 四角點 {pt} 非純白: {px}"
+
+        # Last navigation: test automatic low-power detection without any URL override.
+        cdp.call("Emulation.setHardwareConcurrencyOverride", {"hardwareConcurrency": 2})
+        cdp.call("Page.navigate", {"url": f"{base_url}/index.html"})
+        cdp.call("Page.bringToFront")
+        wait_gate_interactive(cdp)
+        # Lyrics are deferred until requested on low-power hardware.
+        for _ in range(100):
+            if cdp.eval_js("!!window.hueViewer && !!window.audioPlayer && !!window.__hueScreensaver && !document.getElementById('rgbMemoryActions').classList.contains('hidden')"):
+                break
+            time.sleep(.2)
+        else:
+            raise TimeoutError('Lite 3D player did not become ready')
+        assert cdp.eval_js("navigator.hardwareConcurrency === 2 && !location.search && window.__hueLite === true && !window.__hueForceFull")
+        cdp.eval_js("document.getElementById('btnPlayGateAction').click()")
+        wait_gate_hidden(cdp)
+        expr = '''({time:audioPlayer.currentTime, paused:audioPlayer.paused, fxOff:window.__hueScreensaver.isFxOff(),
+            angle:hueViewer.getCDSpinAngle(), rotation:hueViewer.cdDiscGroup.rotation.z,
+            theta:hueViewer.camSpherical.theta})'''
+        for _ in range(100):
+            if cdp.eval_js("!audioPlayer.paused && audioPlayer.currentTime > 1"):
+                break
+            time.sleep(.1)
+        before = cdp.eval_js(expr)
+        time.sleep(1.2)
+        after = cdp.eval_js(expr)
+        print('[AUTO_LITE_PLAYBACK]', before, after, flush=True)
+        assert before['fxOff'] and after['fxOff'] and not before['paused'] and not after['paused']
+        assert after['time'] > before['time'] + .5
+        assert all(abs(after[k] - before[k]) < .001 for k in ('angle', 'rotation', 'theta'))
 
         # 網路與 JS 錯誤總稽核
         events = cdp.drain_events()

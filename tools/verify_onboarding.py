@@ -63,7 +63,7 @@ def run(resources):
         if record is not None:
             c.eval_js(f'localStorage.setItem("hue_guides_v2",{json.dumps(json.dumps(record))})')
         c.call('Emulation.setDeviceMetricsOverride',{'width':390 if mobile else 1440,'height':844 if mobile else 900,'deviceScaleFactor':2 if mobile else 1,'mobile':mobile})
-        c.call('Page.navigate',{'url':f'http://127.0.0.1:{port}/index.html'})
+        c.call('Page.navigate',{'url':f'http://127.0.0.1:{port}/index.html?lite=0'})
         c.call('Page.bringToFront')
         v.wait_gate_interactive(c)
         v.wait_ready(c)

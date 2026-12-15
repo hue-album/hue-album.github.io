@@ -513,7 +513,7 @@ def measure_sleep_window(cdp, wait_sec=0.6):
 
 
 def run_profile(cdp, base_url, html_rel, http_stats, http_lock, profile_name, width, height, dpr, mobile):
-    html_url = f"{base_url}/{html_rel.lstrip('/')}"
+    html_url = f"{base_url}/{html_rel.lstrip('/')}?lite=0"
     cdp.call(
         "Emulation.setDeviceMetricsOverride",
         {"width": width, "height": height, "deviceScaleFactor": dpr, "mobile": mobile},

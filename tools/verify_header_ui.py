@@ -347,7 +347,7 @@ def run(resources):
             c.call('Emulation.setTouchEmulationEnabled', {'enabled': mob})
             if mob:
                 c.call('Emulation.setUserAgentOverride', {'userAgent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 Version/26.1 Mobile/15E148 Safari/604.1'})
-            c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html'})
+            c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html?lite=0'})
             c.call('Page.bringToFront')
             v.wait_gate_interactive(c)
             v.wait_ready(c)
@@ -665,7 +665,7 @@ def run(resources):
             results.append({'profile': label, 'fullscreenSupported': supported, 'samples': samples, 'viewAudioChecks': audio_checks, 'lyricSeekChecks': lyric_checks})
             print('[HEADER_PROFILE_PASSED]', label, flush=True)
         c.call('Page.addScriptToEvaluateOnNewDocument', {'source': "Object.defineProperty(document,'fullscreenEnabled',{configurable:true,value:false});"})
-        c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html'})
+        c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html?lite=0'})
         v.wait_gate_interactive(c)
         v.wait_ready(c)
         assert c.eval_js("document.getElementById('btnHueFullscreen').hidden")

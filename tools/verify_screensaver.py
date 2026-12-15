@@ -398,7 +398,7 @@ def run(resources):
                                               ('narrow', 320, 740, True)]:
             c.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': height,
                    'deviceScaleFactor': 2 if mobile else 1, 'mobile': mobile})
-            c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html'})
+            c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html?lite=0'})
             v.wait_gate_interactive(c)
             v.wait_ready(c)
             v.type_gate_chars(c, 'RGB')
@@ -555,7 +555,7 @@ def run(resources):
             ]:
                 c.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': height, 'deviceScaleFactor': 1, 'mobile': mobile})
                 c.call('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': 'reduce' if reduced else 'no-preference'}]})
-                c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html'})
+                c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html?lite=0'})
                 c.call('Page.bringToFront')
                 v.wait_gate_interactive(c)
                 v.wait_ready(c)
@@ -690,7 +690,7 @@ def run(resources):
             ]:
                 c.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': height, 'deviceScaleFactor': 1, 'mobile': mobile})
                 c.call('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': 'reduce' if reduced else 'no-preference'}]})
-                c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html'})
+                c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html?lite=0'})
                 c.call('Page.bringToFront')
                 v.wait_gate_interactive(c)
                 v.wait_ready(c)
@@ -799,7 +799,7 @@ def run(resources):
             for mobile, width, height in [(False, 1440, 900), (True, 390, 844)]:
                 c.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': height, 'deviceScaleFactor': 1, 'mobile': mobile})
                 c.call('Emulation.setTouchEmulationEnabled', {'enabled': mobile})
-                c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html'})
+                c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html?lite=0'})
                 c.call('Page.bringToFront')
                 v.wait_gate_interactive(c)
                 v.wait_ready(c)
@@ -984,7 +984,7 @@ def run(resources):
 
             for label, width, height, mobile in [('desktop', 1440, 900, False), ('mobile', 390, 844, True)]:
                 c.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': height, 'deviceScaleFactor': 1, 'mobile': mobile})
-                c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html'})
+                c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html?lite=0'})
                 c.call('Page.bringToFront')
                 v.wait_gate_interactive(c)
                 v.wait_ready(c)
@@ -1074,7 +1074,7 @@ def run(resources):
                 width, height = (390, 844) if mobile else (1440, 900)
                 c.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': height, 'deviceScaleFactor': 1, 'mobile': mobile})
                 c.call('Emulation.setTouchEmulationEnabled', {'enabled': mobile})
-                c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html'})
+                c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html?lite=0'})
                 c.call('Page.bringToFront')
                 v.wait_gate_interactive(c)
                 v.wait_ready(c)
@@ -1154,7 +1154,7 @@ def run(resources):
                 continue
             c.call('Emulation.setDeviceMetricsOverride', {'width': 390 if mobile else 1440, 'height': 844 if mobile else 900, 'deviceScaleFactor': 2 if mobile else 1, 'mobile': mobile})
             c.call('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': 'reduce' if reduced else 'no-preference'}]})
-            c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html'})
+            c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/index.html?lite=0'})
             c.call('Page.bringToFront')
             v.wait_gate_interactive(c)
             v.wait_ready(c)
