@@ -969,7 +969,14 @@ def run(resources):
                     assert lyrics == 'visible', (view, lyrics)
                     if opacity == expected:
                         assert any(.05 < sample < .95 for sample in samples), (view, samples)
-                        assert samples.count(expected) == 0, (view, samples)
+                        # Full album opacity is also drawn during steady-state rack focus.
+                        # At zero opacity the compositor bypasses the album entirely.
+                        direction = 1 if expected else -1
+                        assert all(0 <= x <= 1 for x in samples), (view, samples)
+                        assert all((b - a) * direction >= -1e-6 for a, b in zip(samples, samples[1:])), (view, samples)
+                        assert abs(samples[-1] - expected) < .1, (view, samples)
+                        if not expected:
+                            assert 0 not in samples, (view, samples)
                         assert c.eval_js("getComputedStyle(document.getElementById('playerLyricsWatermark')).filter") == f'opacity({expected})'
                         break
                     assert time.monotonic() < deadline, (view, opacity, samples)
@@ -1001,7 +1008,10 @@ def run(resources):
                                 const uniforms = currentScene.children[0] && currentScene.children[0].material
                                     && currentScene.children[0].material.uniforms;
                                 if (currentScene !== scene && uniforms && uniforms.uAlbum && uniforms.uBackdrop) {
-                                    if (renderer.getRenderTarget() !== null || uniforms.uAlbum.value.format !== THREE.RGBAFormat)
+                                    const album = uniforms.uAlbum.value;
+                                    // Native opaque rendering bypasses the album target outside a focus cue.
+                                    const native = uniforms.uOpacity.value === 1 && uniforms.uRack.value === 0 && uniforms.uGlass.value === 0;
+                                    if (renderer.getRenderTarget() !== null || (album ? album.format !== THREE.RGBAFormat : !native))
                                         throw new Error('invalid foreground composite');
                                     window.__foregroundSamples.push(uniforms.uOpacity.value);
                                 }
@@ -1045,7 +1055,8 @@ def run(resources):
                 check_foreground_transition('prism', 0)
                 check_foreground_transition('cd', 1)
                 assert state()['prismActive'], (label, 'cd')
-                assert not [e for e in c.events if e.get('method') == 'Runtime.exceptionThrown']
+                errors = [e for e in c.events if e.get('method') == 'Runtime.exceptionThrown']
+                assert not errors, (label, errors)
                 print('[PLAYDEAD_AUDIO_PASSED]', label, flush=True)
             return
         if args.prism_interaction_only:

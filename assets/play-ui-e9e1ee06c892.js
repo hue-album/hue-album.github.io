@@ -5,7 +5,7 @@
     if(window.__hueLyricsOnly)return Promise.resolve(false);
     if(!pending)pending=new Promise(function(done){
       var tag=document.createElement('script');
-      tag.src="assets/play-fx-18326b227988.js";
+      tag.src="assets/play-fx-4066f08debd0.js";
       tag.onload=function(){done(!!window.__hueBackdropDraw);};
       tag.onerror=function(){pending=null;done(false);};
       document.head.appendChild(tag);
@@ -2006,9 +2006,9 @@
     [[27,41,56,61],[62.8,65.48,87,90.8],[176.5,179.17,201,204.6],[201.8,203,235,240.8],[239.5,242.54,267,271.5]],
     [[52,54,56,58.6],[87,90,94,98],[101,104,107,110],[145,149,152,156],[184,187,191,195],[216,220,226,229],[231,233,238,242],[248,251,254,257],[257,260,264,269],[283,285,292,298]],
     [[51,53,54,57],[65,67,69,71],[119,121,122,124],[124,126,128,131],[178,181,184,188],[211,213,217.9,221.8],[217.7,218.31,220.3,223.6],[228,231,233,236]],
-    [[26,29,32,36],[67,70,77,81],[86,89,93,97],[101,104,105,109],[134,137,142,148],[164,168,172,176],[176,179,185,191],[271,274,278,283],[285,289,293,298],[350,353,357,361]],
+    [[26,29,32,36],[67,70,77,81],[86,89,93,97],[101,104,105,109],[134,137,142,148],[164,168,172,176],[176,179,185,191],[191,194,199,204],[211,223,235,246],[300,307,318,327],[271,274,278,283],[285,289,293,298],[350,353,357,361]],
     [[19,20,23,26],[28,30,32,35],[46,49,52,55],[57,60,62,65],[100,103,107,111],[158,161,164,168],[170,172,175,179],[186,188.64,192,197],[198,200,204,209]],
-    [[59,61,64,68],[86,89,91,95],[103,106,109,112],[132,135,140,145],[221,224,227,231],[238,241,245,250],[257,261,264,265],[265,266.5,268,269.9]],
+    [[29,33,40,46],[46,49,54,58],[86,89,91,95],[111,113,115,119],[119,123,130,135],[178,181,185,190],[198,201,204,208],[208,213,220,223],[223,225,231,236],[238,241,245,250],[263,265,267.55,268.5]],
     [[39,41,42,45],[73,76.34,79,83],[150,153.52,156,160],[218,222.53,226,231],[241,243,247,249],[251,253,255,257],[258,261.34,263,266]]
   ];
   function easeFocus(x){
@@ -2026,7 +2026,7 @@
   }
   // Only move a named model or a selected set of its meshes, never the whole sky.
   var stageNames=['','hue-more-prism-stage','hue-iris-crystal','hue-cut-gem',
-    'hue-fishtank-wall','hue-conquest-orbit','hue-weight-cast','hue-glass-dog','hue-playdead-marionette'];
+    'hue-fishtank-wall','hue-conquest-orbit','hue-weight-cast','hue-glass-dog','hue-playdead-pulse'];
   function depthWindow(t,a,b,c,d){
     return easeFocus((t-a)/(b-a))*easeFocus((d-t)/(d-c));
   }
@@ -2058,7 +2058,7 @@
     varying vec2 vUv;
     uniform sampler2D uAlbum,uBackdrop,uSubject;
     uniform float uPulse,uRack,uFront,uSongId,uMoment,uClose,uRatio,uGlass;
-    uniform vec3 uHole,uTwin;
+    uniform vec3 uHole,uTwin; uniform vec4 uWaterLens;
     uniform vec2 uSoft;
     uniform vec4 uDisc,uPage;
     uniform vec3 uLook;
@@ -2136,7 +2136,25 @@
           uv-=drop*lip*.63*uGlass/aspect;
           ring=.54*lip*smoothstep(.016,.024,dist);
         }
+        // Re-map the single album image before compositing, avoiding doubled type.
+        float lensMask=0.;
+        vec2 dispersion=vec2(0.);
+        if(uSongId==6. && uFront>.001 && uWaterLens.z>.001){
+          vec2 ray=(vUv-uWaterLens.xy)*aspect/uWaterLens.z;
+          float r2=dot(ray,ray);
+          if(r2<.98){
+            float paper=zone(uPage);
+            lensMask=(1.-smoothstep(.58,.98,r2))*uWaterLens.w;
+            vec2 bend=ray*uWaterLens.z/aspect*(.232+.14*r2)*lensMask*uFront*(1.-.38*paper);
+            uv-=bend;
+            dispersion=bend*(.017+.047*r2)*(1.-.83*paper);
+          }
+        }
         vec4 f=texture2D(uAlbum,uv);
+        if(lensMask>.001 && f.a>.02){
+          vec4 red=texture2D(uAlbum,uv-dispersion),blue=texture2D(uAlbum,uv+dispersion);
+          f.rb=mix(f.rb,vec2(red.r,blue.b),min(red.a,blue.a)*f.a);
+        }
         if(uRack>0.){
           // Keep page type sharp and soften peripheral glass first.
           float paper=zone(uPage);
@@ -2160,7 +2178,7 @@
           float approach=smoothstep(.04,.84,uFront);
           g.rgb=mix(g.rgb,vec3(g.a),.33*(1.-approach));
           g.rgb+=max(vec3(0.),g.rgb-.6*g.a)*uPulse*.16*approach;
-          if(uSongId==7.||uSongId==4.||uSongId==3.){
+          if(uSongId==7.||uSongId==4.||uSongId==3.||uSongId==8.){
             vec2 bend=vec2(g.r-g.b,g.g-.41*g.a)*.065/aspect;
             vec4 image=texture2D(uAlbum,uv+bend);
             float amount=uGlass*g.a*image.a*.36;
@@ -2174,6 +2192,7 @@
             vec3 accent=mix(vec3(.96,.985,1.),vec3(.24,.31,.43),smoothstep(.34,.81,light));
             g.rgb=mix(g.rgb,accent*g.a,.32*cover);
           }
+          if(uSongId==6.)g*=1.-lensMask*f.a*(.62+.14*zone(uPage));
           vec4 behind=g+b*(1.-g.a);
           vec4 front=f+b*(1.-f.a);
           b=mix(f+behind*(1.-f.a),g+front*(1.-g.a),uFront);
@@ -2220,7 +2239,7 @@
       album.texture.encoding=backdrop.texture.encoding=renderer.outputEncoding;
       var material=new THREE.ShaderMaterial({
         uniforms:{
-          uSongId:{value:0},uMoment:{value:0},uGlass:{value:0},uRatio:{value:1},uClose:{value:0},uHole:{value:new THREE.Vector3()},uTwin:{value:new THREE.Vector3()},
+          uSongId:{value:0},uMoment:{value:0},uGlass:{value:0},uRatio:{value:1},uClose:{value:0},uWaterLens:{value:new THREE.Vector4()},uHole:{value:new THREE.Vector3()},uTwin:{value:new THREE.Vector3()},
           uRack:{value:0},uFront:{value:0},uSubject:{value:null},uSoft:{value:new THREE.Vector2()},
           uPulse:{value:0},uAlbum:{value:null},uBackdrop:{value:backdrop.texture},uOpacity:{value:1},uFade:{value:1},uMusic:{value:0},uFloorY:{value:.3},
           uDisc:{value:new THREE.Vector4()},uPage:{value:new THREE.Vector4()},
@@ -2253,7 +2272,8 @@
     pass.rack=pass.active && pass.track===track ? pass.rack+(target-pass.rack)*k : target;
     pass.track=track;
     var rack=pass.rack>.002?pass.rack:0;
-    pass.cross=pass.active && pass.trackId===track ? pass.cross+((book?0:1)-pass.cross)*k : (book?0:1);
+    var reach=book ? (Number(track)===6 ? .63:Number(track)===8 ? .53:0):1;
+    pass.cross=pass.active && pass.trackId===track ? pass.cross+(reach-pass.cross)*k : reach;
     pass.trackId=track;
     var flight=rack*pass.cross;
     var id=Number(track);
@@ -2356,6 +2376,18 @@
         for(var p of rest)p.visible=false;
         hero.visible=true;
         drawPass(pass.subject,false);
+        // Project the animated sphere after parallax and portrait framing.
+        if(id===6){
+          var model=hero.getObjectByName('weight-lens');
+          u.uWaterLens.value.set(0,0,0,0);
+          if(model&&model.visible){
+            var lensU=model.material.uniforms,center=lensU.center.value;
+            var pos=pass.point.set(center.x,center.y+.22-1.2*lensU.uPrismOffsetY.value,0)
+              .applyMatrix4(hero.matrixWorld).project(camera);
+            u.uWaterLens.value.set(.5+.5*pos.x,.5+.5*pos.y,lensU.radius.value,
+              (1-lensU.veil.value)*(1-.55*lensU.wind.value));
+          }
+        }
         hero.visible=false;
         u.uSubject.value=pass.subject.texture;
       }else{
