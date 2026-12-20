@@ -521,14 +521,92 @@ function registerAt(t){
     ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);
     return latest.cue;
   };
+  // The coast is a separate, late-loaded scene. Do not fetch its art on
+  // startup, in Lite mode, or for a listener who never enables 06's effects.
+  const coastBase='assets/weight-end/';
+  let coast=null,loadingCoast=false,retryAt=0;
+  function wakeCoast(){
+    if(window.__wakeHue3D)window.__wakeHue3D(1600);
+  }
+  function releaseCoast(){
+    if(!coast)return;
+    const old=coast;
+    coast=null;
+    if(old.wall.parent)old.wall.parent.remove(old.wall);
+    old.dispose();
+  }
+  function coastFailed(){
+    releaseCoast();
+    retryAt=performance.now()+15000;
+    console.warn('06 海岸場景載入失敗，保留原場景');
+  }
+  function syncCoast(T,scene,active,opacity,mobile,t){
+    if(!active||opacity<.002||window.__hueLite||t<318){
+      releaseCoast();
+      return 0;
+    }
+    const viewer=window.hueViewer;
+    if(!viewer||!viewer.renderer||loadingCoast||performance.now()<retryAt)return 0;
+    if(!window.__createHueWeightCoast){
+      loadingCoast=true;
+      const tag=document.createElement('script');
+      tag.src=coastBase+'coast.js?v=6f3724c52dff';
+      tag.onload=tag.onerror=function(){
+        loadingCoast=false;
+        tag.remove();
+        if(window.__createHueWeightCoast)wakeCoast();
+        else coastFailed();
+      };
+      document.head.appendChild(tag);
+      return 0;
+    }
+    if(coast&&coast.wall.parent!==scene)releaseCoast();
+    if(!coast){
+      const shot=coast=window.__createHueWeightCoast(T,viewer.renderer,coastBase,mobile,wakeCoast);
+      shot.wall.visible=false;
+      scene.add(shot.wall);
+      shot.ready.then(function(){
+        if(coast!==shot)return;
+        shot.readyAt=performance.now();
+        wakeCoast();
+      },function(){if(coast===shot)coastFailed();});
+    }
+    coast.time=t;
+    if(!coast.readyAt||t<=324.5){
+      coast.wall.visible=false;
+      coast.captionMode(false,0);
+      return 0;
+    }
+    // The musical dissolve ends at 5:27. A direct seek also gets a short
+    // reveal, keeping the original scene visible until the art is ready.
+    const now=performance.now();
+    const blend=smooth((t-324.5)/2.5)*smooth((now-coast.readyAt)/680);
+    const goal=document.body.classList.contains('hue-prism-only')?1:(mobile ? .38 : .29);
+    coast.focus=!coast.thenAt||now-coast.thenAt>800?goal:
+      goal+(coast.focus-goal)*Math.exp((coast.thenAt-now)/248);
+    coast.thenAt=now;
+    const ok=coast.update(t,innerWidth/innerHeight,opacity*blend,coast.focus,coastReduced.matches);
+    coast.wall.visible=ok&&blend>.001;
+    coast.captionMode(ok&&blend>.4,t);
+    return ok?blend:0;
+  }
+  const coastReduced=window.matchMedia('(prefers-reduced-motion: reduce)');
   window.__syncHueWeightScene=function(T,scene,camera,floor,active,opacity,mobile){
+    const audio=window.audioPlayer;
+    const current=window.__hueCurrentTrack;
+    const t=audio&&audio.readyState>=1&&current&&current.num==='06'?
+      audio.currentTime:(coast?coast.time:latest.time);
+    if(active||coast)opacity*=1-syncCoast(T,scene,active,opacity,mobile,t);
     if(!active||opacity<.002){
       if(rig){rig.wall.visible=rig.root.visible=false;rig.last=-5;}
+      if(active&&coast&&coast.wall.visible&&window.__hueResponse){
+        const u=coast.wall.material.uniforms;
+        window.__hueResponse.cue(6,t,t>=365.83?365.83:t>=352.97?352.97:327.9,
+          clamp(1-.32*u.pulse.value),latest.waveEnergy);
+      }
       return;
     }
     const r=build(T,scene,mobile),u=r.u;
-    const audio=window.audioPlayer;
-    const t=audio && window.__hueCurrentTrack && window.__hueCurrentTrack.num==='06'?audio.currentTime:latest.time;
     const s=cueState(t,latest.low,latest.reduced);
     const go=(a,b)=>smooth((t-a)/(b-a)),span=(a,b,c,d)=>go(a,b)*(1-go(c,d));
     const dt=t-r.last,skip=dt<0||dt>.32;

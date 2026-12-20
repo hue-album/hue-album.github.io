@@ -5,7 +5,7 @@
     if(window.__hueLyricsOnly)return Promise.resolve(false);
     if(!pending)pending=new Promise(function(done){
       var tag=document.createElement('script');
-      tag.src="assets/play-fx-4066f08debd0.js";
+      tag.src="assets/play-fx-826b6de4e04d.js";
       tag.onload=function(){done(!!window.__hueBackdropDraw);};
       tag.onerror=function(){pending=null;done(false);};
       document.head.appendChild(tag);
