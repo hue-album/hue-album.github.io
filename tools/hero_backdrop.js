@@ -313,9 +313,9 @@ const HUE_HERO_AUDIO = {
     observedAudio = audio;
   }
 
-  window.__hueFXFactories['07']=function(T,scene,mobile,renderer){
-    ensureRig(T,scene);
-    return window.__prepareDog(T,scene);
+  window.__hueFXFactories['07']=function(T,scene,mobile,renderer,prelink,view){
+    const hero=ensureRig(T,scene);
+    return window.__prepareDog(T,scene,prelink,view,hero.wallMesh);
   };
 
   function ensureRig(THREE, scene) {

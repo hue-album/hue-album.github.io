@@ -468,7 +468,15 @@
     }
   }
 
-  function calibrateStance(THREE, state, dog, clip) {
+
+  function railRunning(){
+    return !document.hidden && window.__hueCurrentTrack && window.__hueCurrentTrack.num==='06';
+  }
+  function nextRailSlice(){
+    // Yield to rendering between chunks even on platforms without idle events.
+    return new Promise(done=>setTimeout(done,18));
+  }
+  async function calibrateStance(THREE, state, dog, clip) {
     const samples = 96;
     state.neckTrace=new Float32Array(samples*3*3);
     state.bones={};
@@ -500,7 +508,11 @@
         state.anchor.addScaledVector(state.foot,weights.getComponent(j));
       }
     };
+    let since=performance.now();
     for(let mode=0;mode<3;mode++) for(let step=0;step<samples;step++) {
+      if(step%6===0 && railRunning() && performance.now()-since>=2.7){
+        await nextRailSlice();since=performance.now();
+      }
       state.mixer.setTime(clip.duration*step/samples);
       torso(state,step/samples,mode);
       dog.updateMatrixWorld(true);
@@ -2014,7 +2026,20 @@
     return loaderPromise;
   }
 
-  window.__prepareDog=function(T,scene){if(!rig)rig=createRig(T,scene);return rig.loaded;};
+  window.__prepareDog=function(T,scene,prelink,view,wall){
+    if(!rig)rig=createRig(T,scene);
+    if(!railRunning()||!prelink||!view||!wall)return rig.loaded;
+    const r=rig;
+    return r.loaded.then(()=>{
+      if(!r.body||!r.dog||r.scene!==scene||!window.__hueCurrentTrack)return;
+      if(!railRunning() && window.__hueCurrentTrack.num!=='07')return;
+      const mask=Object.create(r.body);
+      mask.material=r.maskMaterial;
+      const probe=view.clone(false);
+      probe.layers.set(maskLayer);
+      prelink(scene,probe,[mask,r.scenery,wall,r.body],r.mask);
+    });
+  };
   function createRig(THREE, scene) {
     const root = new THREE.Group();
     root.name = 'hue-glass-dog';
@@ -2078,7 +2103,8 @@
           #include <encodings_fragment>
         }`
     });
-    state.loaded=loadModel(THREE).then(gltf => {
+    state.loaded=loadModel(THREE).then(async gltf => {
+      if(railRunning())await nextRailSlice();
       gltf.scene.updateMatrixWorld(true);
       let hasBody = false;
       gltf.scene.traverse(mesh => {
@@ -2097,6 +2123,7 @@
           mesh.renderOrder = -1.05;
         }
       });
+      if(railRunning())await nextRailSlice();
       const clip = THREE.AnimationClip.findByName(gltf.animations, 'Run');
       if (!hasBody || !clip) throw new Error('The dog rig or Run clip is missing');
       const dog = new THREE.Group();
@@ -2107,8 +2134,12 @@
       state.mixer.clipAction(clip).play();
       state.paws = pawNames.map(name => gltf.scene.getObjectByName(name));
       if (state.paws.some(paw => !paw)) throw new Error('The dog paw bones are missing');
+      if(railRunning())await nextRailSlice();
       makeTether(THREE,state);
-      calibrateStance(THREE, state, dog, clip);
+      if(railRunning())await nextRailSlice();
+      await calibrateStance(THREE, state, dog, clip);
+      // The active renderer checks state.dog. Publish only after the last yield.
+      if(railRunning())await nextRailSlice();
       state.dog = dog;
       state.face=dog.getObjectByName('Head');
       state.ears=['Ear_L','Ear_R'].map(n=>dog.getObjectByName(n));

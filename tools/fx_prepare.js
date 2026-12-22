@@ -41,6 +41,47 @@
     }
     slot.cold=false;
     function warn(e){console.warn('Backdrop preparation',track,e);}
+    const fromTrain=track==='07' && window.__hueCurrentTrack &&
+      window.__hueCurrentTrack.num==='06' && !window.__hueLite;
+    const work=[];
+    let pumping=false;
+    function send(world,view,meshes,target){
+      const prior=renderer.getRenderTarget();
+      try{
+        if(target)renderer.setRenderTarget(target);
+        renderer.compile(world,view,meshes);
+      }finally{if(target)renderer.setRenderTarget(prior);}
+    }
+    function pump(){
+      pumping=false;
+      const gl=renderer.getContext(),now=window.__hueCurrentTrack;
+      if(slot.cold||gl.isContextLost()||!now||!['06','07'].includes(now.num)||document.hidden||
+         (window.__hueScreensaver&&window.__hueScreensaver.isFxOff())){
+        work.length=0;
+        return;
+      }
+      // If the listener skips just as preloading begins, submit the
+      // remaining work inside the existing crossfade rather than abandon it.
+      if(now.num==='07'){
+        try{
+          for(const a of work)send(a.world,a.view,[a.mesh],a.target);
+          if(work.length)gl.flush();
+        }catch(problem){warn(problem);}
+        work.length=0;return;
+      }
+      // Submit one program, then hand control back to the window. r128
+      // can force the driver to finish *all* pending programs when it
+      // reads uniforms / shader logs even if one link reports complete.
+      // Leave all reads to the first real draw of that program.
+      try{
+        if(work.length){
+          const a=work.shift();
+          send(a.world,a.view,[a.mesh],a.target);
+          gl.flush();
+        }
+      }catch(problem){warn(problem);}
+      if(work.length){pumping=true;setTimeout(pump,96);}
+    }
     function prelink(world,view,roots,target){
       // Stock CDN r128 has no selective asynchronous compile path.
       if(slot.cold||renderer.compile.length!==3||renderer.getContext().isContextLost())return;
@@ -51,11 +92,10 @@
         seen.add(m);slot.materials.add(m);meshes.push(obj);
       });
       if(!meshes.length)return;
-      const prior=renderer.getRenderTarget();
-      try{
-        if(target)renderer.setRenderTarget(target);
-        renderer.compile(world,view,meshes);
-      }finally{if(target)renderer.setRenderTarget(prior);}
+      if(!fromTrain){send(world,view,meshes,target);return;}
+      for(const mesh of meshes)work.push({world,view,mesh,target});
+      if(window.__hueCurrentTrack && window.__hueCurrentTrack.num==='07')pump();
+      else if(!pumping){pumping=true;setTimeout(pump,37);}
     }
     try{
       const ready=factories[track](T,scene,mobile,renderer,prelink,camera);
