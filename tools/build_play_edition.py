@@ -3350,6 +3350,9 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         html = f.read()
     orig_size = len(html.encode("utf-8"))
     html = sync_majesty_lyrics(html)
+    # Hold the instrumental intro until 08's first timed line, including on rewind.
+    html = html.replace("track.num === '05' && (sec || 0) < times[0]",
+                        "(track.num === '05' || track.num === '08') && (sec || 0) < times[0]", 1)
 
     # 1. 更新標題與 viewport-fit=cover
     title_old = "<title>hue 精裝專輯 — 3D 結構打樣互動模型</title>"
@@ -3538,6 +3541,43 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         1,
     )
 
+    # Home 08: extract the disc along the upper-right diagonal in the rear view.
+    # Keep the disc in front of the sleeve, independent of its spin animation.
+    for old, new in (
+        ("THREE.MathUtils.lerp(-155 * explodeHRatio, 150, K),\n          THREE.MathUtils.lerp(0, 85, K) + 120 * S,",
+         "THREE.MathUtils.lerp(-155 * explodeHRatio, 150, K) - 44 * S,\n          THREE.MathUtils.lerp(0, 85, K) + 41 * S,"),
+        ("THREE.MathUtils.lerp(0, -0.56, S)", "THREE.MathUtils.lerp(0, -0.085, S)"),
+        (" - 18 * S - 16 * O", " - 23 * S - 16 * O"),
+    ):
+        assert html.count(old) == 1, old
+        html = html.replace(old, new, 1)
+    spin = html.index("cdSpinAngle -= 0.012 * _cdShowRatio;")
+    bob = html.index("          if (cdDiscGroup) {", spin)
+    end_bob = html.index("          }", bob)
+    assert "_baseCdY" in html[bob:end_bob]
+    html = html[:spin] + "cdSpinAngle -= 0.55 * dt * _cdShowRatio;\n" + html[end_bob + len("          }\n"):]
+    # The home showcase advances by elapsed time. Avoid adding the player's
+    # per-frame velocity on top, while preserving the music view and manual jog.
+    velocity = "window.set3dCdSpinVelocity(targetSpin);"
+    assert html.count(velocity) == 1
+    html = html.replace(velocity, """const halfDisc = window.hueViewer && window.hueViewer.state.cdShowcase > 0 &&
+              !document.body.classList.contains('music-mode');
+            window.set3dCdSpinVelocity(halfDisc ? 0 : targetSpin);""", 1)
+    resize = "      function handleResize() {"
+    assert html.count(resize) == 1
+    html = html.replace(resize, """      let halfDiscPhase = 0;
+      function frameHalfDisc(w,h) {
+        halfDiscPhase = 0;
+        const narrow = w < h;
+        const gap = Math.min(.38, 250 / h);
+        const radius = Math.max(385, 264 / (1-gap), 310*h/w);
+        targetSpherical.radius = Math.min(880, radius);
+        targetSpherical.theta = Math.PI - (narrow ? .18 : .28);
+        targetSpherical.phi = narrow ? 1.36 : 1.28;
+        targetSpherical.target.set(-17, h <= 480 ? -26 : -43, -21);
+      }
+""" + resize, 1)
+
     # 4.8 新增第 8、9 個 3D 視圖 (back_cd / fan_orbit) 配合 9 首歌
     knolling_end_old = "if (window.innerWidth >= 768) { toggle3DLabels(true); } else { toggle3DLabels(false); }\n\n\n\n\n\n\n\n        }"
     assert html.count(knolling_end_old) == 1
@@ -3554,10 +3594,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
           } else {
             isTweeningKinematics = true;
           }
-          targetSpherical.radius = 365;
-          targetSpherical.theta = Math.PI - 0.30;
-          targetSpherical.phi = 1.15;
-          targetSpherical.target.set(0, 32, 0);
+          frameHalfDisc(innerWidth, innerHeight);
           selectComponent('cdDisc');
         } else if (mode === 'fan_orbit') {
           state.petOrientation = 'horizontal';
@@ -3597,6 +3634,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     projection = "        camera.aspect = w / h;\n"
     assert html.count(projection) == 1
     html = html.replace(projection, projection + (
+        "        if (targetKinematics.cdShowcase === 100 && !document.body.classList.contains('music-mode')) frameHalfDisc(w,h);\n"
         "        camera.zoom = !document.body.classList.contains('music-mode') && (w <= 430 || (w < 768 && h <= 680))"
         " ? (w <= 360 || h <= 680 ? 0.86 : 0.9) : 1;\n"
         # Reserve the RGB hint and transport rows on short landscape covers.
@@ -4868,11 +4906,13 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         ),
         (
             "targetSpherical.theta += 0.006;",
-            "if (typeof audioPlayer === 'undefined' || !audioPlayer.paused) targetSpherical.theta += 0.0025;",
-        ),
-        (
-            '"opticTint": [0.86, 1.26, 1.14], "dichroicRim": [0.25, 0.75, 0.62], "pitchOffset": -40.0',
-            '"opticTint": [0.0, 1.34, 1.18], "dichroicRim": [0.0, 0.78, 0.64], "pitchOffset": 85.0',
+            """if (typeof audioPlayer === 'undefined' || !audioPlayer.paused) {
+            if (targetKinematics.cdShowcase === 100) {
+              const prior = halfDiscPhase;
+              halfDiscPhase += dt * .38;
+              targetSpherical.theta += .10 * (Math.sin(halfDiscPhase) - Math.sin(prior));
+            } else targetSpherical.theta += 0.0025;
+          }""",
         ),
         (
             "if (ch.opticTint) _targetSpectrumVec.set(ch.opticTint[0], ch.opticTint[1], ch.opticTint[2]);",
@@ -4881,10 +4921,6 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         (
             "analyserNode = audioCtx.createAnalyser();",
             "analyserNode = window.__hueAudioAnalyser = audioCtx.createAnalyser();",
-        ),
-        (
-            "cdTint1 = mix(cdTint1, cdOpticPeak > 1e-4 ? (cdOpticWeighted / cdOpticPeak) : cdTint1, uMusicOpticMix);",
-            "if (uTrackSpectrumTint.r < 0.05) cdTint1.r *= 0.12;",
         ),
         (
             "window.hueViewer = {\n        // Direction 3 Physics & Interaction APIs\n        cdDiscGroup,",

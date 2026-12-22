@@ -5,7 +5,7 @@
     if(window.__hueLyricsOnly)return Promise.resolve(false);
     if(!pending)pending=new Promise(function(done){
       var tag=document.createElement('script');
-      tag.src="assets/play-fx-c0b69f070442.js";
+      tag.src="assets/play-fx-b5a7e631fe4e.js";
       tag.onload=function(){done(!!window.__hueBackdropDraw);};
       tag.onerror=function(){pending=null;done(false);};
       document.head.appendChild(tag);
@@ -481,13 +481,15 @@
     }
     #musicModeBottomBar::before {
       content:"";position:absolute;pointer-events:none;z-index:-1;
-      top:-22px;bottom:calc(0px - var(--hue-player-bottom));left:-24px;right:-24px;
+      top:-22px;bottom:calc(0px - var(--hue-player-bottom));left:calc(50% - 50vw);right:calc(50% - 50vw);
       background:linear-gradient(transparent,rgba(255,255,255,.76) 53%,rgba(255,255,255,.94));
       opacity:.14;transition:opacity .5s ease;
-      -webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);
-      mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);
     }
-    body.hue-prism-active #musicModeBottomBar::before {opacity:.93}
+    body.hue-prism-active #musicModeBottomBar::before {
+      top:-64px;
+      opacity:.93;
+      background:linear-gradient(transparent,rgba(248,251,253,.16) 36%,rgba(248,251,253,.52) 72%,rgba(248,251,253,.78));
+    }
     #musicModeBottomBar #playerProgressFill::before {
       content:"";position:absolute;top:0;bottom:0;left:0;right:0;border-radius:inherit;
       background:var(--hue-track-accent);opacity:.18;pointer-events:none;transition:background-color .45s;
@@ -1802,7 +1804,8 @@
   var lastTrackNum = (window.__hueCurrentTrack && window.__hueCurrentTrack.num) || '';
   var visualTrack = lastTrackNum;
   var pendingTrack = '';
-  var mix = 1, lastFadeFrame = 0, fadeStart = 0, fadeFrom = 1, fading = false;
+  // Track changes must never restart the album visibility transition.
+  var mix = 1, lastFadeFrame = 0, dissolveStart = 0, dissolveFrom = 1, fading = false;
   var canvas = document.getElementById('huePrismVisual');
   function triggerDissolve(trackNum) {
     if (!trackNum || trackNum === lastTrackNum) return;
@@ -1819,8 +1822,8 @@
     }
     // A new request replaces the pending destination, never the outgoing frame.
     if (!pendingTrack || trackNum===visualTrack) {
-      lastFadeFrame=fadeStart=performance.now();
-      fadeFrom=mix;
+      lastFadeFrame=dissolveStart=performance.now();
+      dissolveFrom=mix;
     }
     pendingTrack=trackNum===visualTrack ? '' : trackNum;
     fading=true;
@@ -1830,18 +1833,18 @@
     if (!fading) {visualTrack=num;return 1;}
     var now=performance.now();
     // Loading a shader must not consume the transition in one frame.
-    fadeStart+=Math.max(0,now-lastFadeFrame-65);
+    dissolveStart+=Math.max(0,now-lastFadeFrame-65);
     lastFadeFrame=now;
     if (window.__wakeHue3D) window.__wakeHue3D(200);
     var duration=isReduced()?180:(pendingTrack?460:740);
-    var x=Math.min(1,Math.max(0,(now-fadeStart)/duration));
-    mix=fadeFrom+((pendingTrack?0:1)-fadeFrom)*x*x*(3-2*x);
+    var x=Math.min(1,Math.max(0,(now-dissolveStart)/duration));
+    mix=dissolveFrom+((pendingTrack?0:1)-dissolveFrom)*x*x*(3-2*x);
     if (x===1) {
       if (pendingTrack) {
         visualTrack=pendingTrack;
         pendingTrack='';
-        fadeFrom=0;
-        fadeStart=now;
+        dissolveFrom=0;
+        dissolveStart=now;
       } else fading=false;
     }
     if(canvas) {
@@ -1867,6 +1870,7 @@
   var curPy = 0;
   var centerBlend = 0;
   var foregroundProgress = 0;
+  var fadeGoal = 0, fadeStart = 0, fadeFrom = 0;
   var prismComposite = null;
   var lastRafMs = 0;
   var visualFrame = null;
@@ -1939,10 +1943,20 @@
     var ck = 1 - Math.exp(-dt / 0.24);
     centerBlend += (targetCenter - centerBlend) * ck;
     if (Math.abs(targetCenter - centerBlend) < 0.001) centerBlend = targetCenter;
-    var fadeStep = dt / (isReduced() ? 0.18 : 1);
-    foregroundProgress = targetCenter
-      ? Math.min(1, foregroundProgress + fadeStep)
-      : Math.max(0, foregroundProgress - fadeStep);
+    // Camera damping uses bounded dt. Exposure instead follows elapsed time,
+    // including a missed frame during first shader compilation. Preserve one
+    // intermediate exposure and a near-end frame on a very slow renderer.
+    if (targetCenter !== fadeGoal) {
+      fadeGoal = targetCenter;
+      fadeFrom = foregroundProgress;
+      fadeStart = nowMs - 16;
+    }
+    var elapsed = Math.max(0, nowMs - fadeStart) / (isReduced() ? 180 : 1000);
+    var distance = Math.abs(fadeGoal - foregroundProgress);
+    var remaining = Math.max(0, Math.abs(fadeGoal - fadeFrom) - elapsed);
+    if (distance > .65) remaining = Math.max(remaining, distance - .50);
+    else if (distance > .18) remaining = Math.max(remaining, .14);
+    foregroundProgress = fadeGoal ? 1 - remaining : remaining;
     if (foregroundProgress !== prevForeground) {
       document.body.style.setProperty('--hue-prism-foreground', prismForegroundOpacity());
     }
@@ -2073,8 +2087,8 @@
       return 1.-smoothstep(.55,1.85,length(d*d)*.78);
     }
     void main(){
-      float shield=max(zone(uDisc),zone(uPage));
-      vec2 s=uStep*(.62+.5*shield)*uOpacity;
+      // Keep the focus pull uniform as the album moves across the frame.
+      vec2 s=uStep*.62*uOpacity;
       vec4 b=texture2D(uBackdrop,vUv)*.2;
       vec2 a=s*vec2(.42,.91), c=s*vec2(.91,-.42);
       b+=.1*(texture2D(uBackdrop,vUv+a)+texture2D(uBackdrop,vUv-a)
@@ -2085,7 +2099,7 @@
       float y=dot(b.rgb,vec3(.2126,.7152,.0722));
       b.rgb=mix(b.rgb,vec3(y),uOpacity*(1.-uLook.y));
       // Premultiplied white also softens the separate 2D sky beneath WebGL.
-      float strength=mix(uLook.x+.13,uLook.x*.55,shield);
+      float strength=uLook.x+.13;
       // White floor behind the music views, clear above the lower third of the album.
       float floorY=uFloorY;
       float whiteFloor=1.-smoothstep(floorY*.48,floorY+.24,vUv.y);

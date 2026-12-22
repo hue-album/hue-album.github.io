@@ -988,7 +988,7 @@ def main():
         cdp.eval_js("window.loadTrack(7, true);")
         time.sleep(0.55)
         pump_frames(cdp, 50)
-        v08_st = cdp.eval_js("(() => ({ badge: document.getElementById('playerTrackBadge')?.textContent?.trim(), activeView: document.querySelector('#floatingDock .mode-btn.active')?.getAttribute('data-mode'), cdShowcase: Number((window.hueViewer.state.cdShowcase || 0).toFixed(1)), cdY: Number(window.hueViewer.cdDiscGroup.position.y.toFixed(1)), cdRotX: Number(window.hueViewer.cdDiscGroup.rotation.x.toFixed(3)), radius: Number(window.hueViewer.targetSpherical.radius.toFixed(1)), camShift: window.__musicCamShiftTarget || 0 }))()")
+        v08_st = cdp.eval_js("(() => ({ badge: document.getElementById('playerTrackBadge')?.textContent?.trim(), activeView: document.querySelector('#floatingDock .mode-btn.active')?.getAttribute('data-mode'), cdShowcase: Number((window.hueViewer.state.cdShowcase || 0).toFixed(1)), cdX: Number(window.hueViewer.cdDiscGroup.position.x.toFixed(1)), cdY: Number(window.hueViewer.cdDiscGroup.position.y.toFixed(1)), cdRotX: Number(window.hueViewer.cdDiscGroup.rotation.x.toFixed(3)), radius: Number(window.hueViewer.targetSpherical.radius.toFixed(1)), camShift: window.__musicCamShiftTarget || 0 }))()")
         save_shot(cdp, out_dir, "play_desktop_view08_back_cd.png")
 
         cdp.eval_js("window.loadTrack(8, true);")
@@ -1003,7 +1003,7 @@ def main():
         v01_loop = cdp.eval_js("(() => ({ badge: document.getElementById('playerTrackBadge')?.textContent?.trim(), activeView: document.querySelector('#floatingDock .mode-btn.active')?.getAttribute('data-mode'), cdShowcase: Number((window.hueViewer.state.cdShowcase || 0).toFixed(2)), opticStage: Number((window.hueViewer.state.opticStage || 0).toFixed(2)), cdRotX: Number(window.hueViewer.cdDiscGroup.rotation.x.toFixed(3)) }))()")
         assert init_view == "assembled" and home_next["activeView"] == "pullout" and home_paused is True
         assert v04_st["activeView"] == "exploded" and v04_st["explode"] >= 90 and v04_st["lyricsFan"] <= 1.0 and v04_st["radius"] == 520
-        assert v08_st["activeView"] == "back_cd" and v08_st["cdShowcase"] >= 95 and v08_st["cdY"] >= 100 and v08_st["cdRotX"] <= -0.45
+        assert v08_st["activeView"] == "back_cd" and v08_st["cdShowcase"] >= 95 and -45 <= v08_st["cdX"] <= -41 and 39 <= v08_st["cdY"] <= 42 and -0.09 <= v08_st["cdRotX"] <= -0.08
         assert v09_st["activeView"] == "fan_orbit" and v09_st["opticStage"] >= 95 and v09_st["radius"] == 620
         assert v01_loop["activeView"] == "assembled" and v01_loop["cdShowcase"] <= 1.0 and v01_loop["opticStage"] <= 1.0
 

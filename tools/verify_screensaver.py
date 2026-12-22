@@ -1020,7 +1020,8 @@ def run(resources):
                         }
                         return sync.apply(this, args);
                     };
-                    __huePlayControls.seekToTime(27);
+                    // Stay in the ECG verse for mute/restore checks. The trace yields to the cube at 30.7s.
+                    __huePlayControls.seekToTime(10);
                 })()''')
                 check_foreground_transition('prism', 0)
                 deadline = time.monotonic() + 8

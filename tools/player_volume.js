@@ -237,13 +237,15 @@
     }
     #musicModeBottomBar::before {
       content:"";position:absolute;pointer-events:none;z-index:-1;
-      top:-22px;bottom:calc(0px - var(--hue-player-bottom));left:-24px;right:-24px;
+      top:-22px;bottom:calc(0px - var(--hue-player-bottom));left:calc(50% - 50vw);right:calc(50% - 50vw);
       background:linear-gradient(transparent,rgba(255,255,255,.76) 53%,rgba(255,255,255,.94));
       opacity:.14;transition:opacity .5s ease;
-      -webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);
-      mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);
     }
-    body.hue-prism-active #musicModeBottomBar::before {opacity:.93}
+    body.hue-prism-active #musicModeBottomBar::before {
+      top:-64px;
+      opacity:.93;
+      background:linear-gradient(transparent,rgba(248,251,253,.16) 36%,rgba(248,251,253,.52) 72%,rgba(248,251,253,.78));
+    }
     #musicModeBottomBar #playerProgressFill::before {
       content:"";position:absolute;top:0;bottom:0;left:0;right:0;border-radius:inherit;
       background:var(--hue-track-accent);opacity:.18;pointer-events:none;transition:background-color .45s;
