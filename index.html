@@ -1125,7 +1125,7 @@ html body #btnPlayerToggleTracks:focus-visible {
 }
 #dotRepeatActive { visibility: hidden; }
 </style>
-<script defer src="assets/play-ui-a136532ca6f5.js"></script>
+<script defer src="assets/play-ui-66cc22f8cc6c.js" onerror="this.onerror=null;var retry=document.createElement(&quot;script&quot;);retry.src=this.src;setTimeout(function(){document.head.appendChild(retry)},700)"></script>
 </head>
 <body class="gate-locked h-[100dvh] w-screen overflow-hidden flex flex-col bg-white text-slate-100 select-none">
 
@@ -1193,7 +1193,7 @@ html body #btnPlayerToggleTracks:focus-visible {
         </button>
       </div>
     </div>
-    <small id="hueGateVersion">v476333bc</small>
+    <small id="hueGateVersion">v826ada90</small>
   </div>
   <script id="hueGatePrepaint">
     (function () {
@@ -1565,7 +1565,7 @@ html body #btnPlayerToggleTracks:focus-visible {
       window.__hueWakeUntil = performance.now() + 2600;
       let __animateRafId = null;
       function __scheduleAnimate() {
-        if (__animateRafId !== null) return;
+        if (__animateRafId !== null || window.__hueGLPaused || window.__hueLyricsOnly) return;
         __animateRafId = requestAnimationFrame(animate);
       }
       window.__sleepHue3D = function() {
@@ -11836,6 +11836,7 @@ if (uMusicOpticMix > 0.001) {
       window.audioPlayer = audioEl;
 
       let __loadedAudioUrl = '';
+      let retryToken=-1, retryCount=0;
       let __pendingAudioUrl = '';
       let __nextPreloadTimer = null;
       let __nextPreloadArmed = false;
@@ -12257,6 +12258,17 @@ if (uMusicOpticMix > 0.001) {
 
       audioEl.addEventListener('error', function () {
         if (audioEl._loadToken !== audioLoadToken) return;
+        if (retryToken!==audioLoadToken) {retryToken=audioLoadToken;retryCount=0;}
+        if (audioEl.error && audioEl.error.code===2 && isPlaying && __pendingAudioUrl && retryCount<2) {
+          const token=audioLoadToken;
+          const resume=audioEl.currentTime||currentTimeSec;
+          setTimeout(function(){
+            if(token!==audioLoadToken||!isPlaying||!audioEl.error)return;
+            if(!pendingSeek&&resume>0)pendingSeek={token:token,seconds:resume,ratio:null};
+            __ensureCurrentAudioLoaded(true);
+          },650*++retryCount);
+          return;
+        }
         audioErrored = true;
         usingRealAudio = false;
         if (isPlaying) setPlayingState(false);
@@ -12716,7 +12728,7 @@ const STORAGE_KEY = "hue_play_unlocked_v1";
 const THREE_CDN_URL = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js";
 const THREE_BOOT_URL = (typeof window.__HUE_THREE_SRC__ === "string" && window.__HUE_THREE_SRC__)
 ? window.__HUE_THREE_SRC__
-: "vendor/three-r128-batch.min.js?v=93e799b3ab6d";
+: "vendor/three-r128-batch.min.js?v=9dbe7d20376e";
 // 輕量純 JS SHA-256（確保本機與 HTTPS 行為一致）
 function sha256Hex(str) {
 const utf8 = unescape(encodeURIComponent(str));
@@ -13481,7 +13493,40 @@ if(!window.__hueLyricsOnly && !window.__hueGLCanvas){
   let gl=null;
   try{gl=canvas.getContext('webgl2',config)||canvas.getContext('webgl',config)||canvas.getContext('experimental-webgl',config);}catch(e){}
   if(!gl)window.__hueUseLyrics();
-  else window.__hueGLCanvas=canvas;
+  else {
+    window.__hueGLCanvas=canvas;
+    let timer,losses=0,last=0;
+    function fallback(){
+      clearTimeout(timer);
+      window.__hueGLPaused=true;
+      if(window.__sleepHue3D)window.__sleepHue3D();
+      canvas.style.visibility='hidden';
+      window.__hueUseLyrics();
+      document.body.classList.remove('hue-prism-only','hue-prism-active','hue-prism-layer');
+      if(window.__hueStatus)window.__hueStatus('3D 畫面無法恢復，已切換至歌詞模式');
+    }
+    canvas.addEventListener('webglcontextlost',function(e){
+      e.preventDefault();
+      if(window.__hueLyricsOnly)return;
+      const now=performance.now();
+      losses=now-last<60000?losses+1:1;last=now;
+      window.__hueGLPaused=true;
+      if(window.__sleepHue3D)window.__sleepHue3D();
+      clearTimeout(timer);
+      if(losses>=3){fallback();return;}
+      timer=setTimeout(fallback,8500);
+    });
+    canvas.addEventListener('webglcontextrestored',function(){
+      clearTimeout(timer);
+      // Let three.js restore its internal caches before drawing.
+      setTimeout(function(){
+        if(window.__hueLyricsOnly||gl.isContextLost())return;
+        window.__hueGLPaused=false;
+        document.dispatchEvent(new Event('hue:glready'));
+        if(window.__wakeHue3D)window.__wakeHue3D(2400);
+      },0);
+    });
+  }
 }
 if(window.__hueLyricsOnly){resolveThreeReady();return;}
 if(!window.__hueLite && window.__hueLoadFx)window.__hueLoadFx();
@@ -13522,13 +13567,13 @@ if (!window.__HUE_THREE_SRC__ && sc.getAttribute("src") === THREE_BOOT_URL) {
 const fallback = document.createElement("script");
 fallback.async = true;
 fallback.onload = sc.onload;
-fallback.onerror = function () { threeScriptLoading = false; window.__hue3DInitStage = "three_script_error"; };
+fallback.onerror = function () { threeScriptLoading = false; window.__hue3DInitStage = "three_script_error"; window.__hueUseLyrics(); resolveThreeReady(); };
 fallback.src = THREE_CDN_URL;
 document.head.appendChild(fallback);
 return;
 }
 threeScriptLoading = false;
-window.__hue3DInitStage = "three_script_error";
+window.__hue3DInitStage = "three_script_error"; window.__hueUseLyrics(); resolveThreeReady();
 };
 document.head.appendChild(sc);
 } else {
@@ -14034,7 +14079,7 @@ function prewarmTrack(track,mobile){
 let nextQueued=false;
 function prepareSuccessor(e){
   if(e.target!==audio||nextQueued||!canPrism()||audio.seeking||audio.readyState<3||
-     !Number.isFinite(audio.duration)||audio.duration-audio.currentTime>(window.__hueCurrentTrack.num==='03'?55:25)||
+     !Number.isFinite(audio.duration)||audio.duration-audio.currentTime>(window.__hueCurrentTrack.num==='03'?90:25)||
      audio.duration-audio.currentTime<3||performance.now()-lastActivity<1600)return;
   const net=navigator.connection;
   if(net&&(net.saveData||/2g/.test(net.effectiveType)))return;

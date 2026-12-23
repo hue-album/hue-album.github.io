@@ -327,18 +327,7 @@ const irisNotes = {
     }`;
 
   let rig=null, frame=null;
-  function build(T,scene,canvas,low) {
-    const sky=new T.CanvasTexture(canvas);
-    sky.minFilter=T.LinearFilter;
-    sky.generateMipmaps=false;
-    const stage=new T.Scene(), camera=new T.OrthographicCamera(-1,1,1,-1,.1,50);
-    camera.position.z=12;
-    const target=new T.WebGLRenderTarget(1,1,{depthBuffer:false,stencilBuffer:false});
-    const geometry=[], petals=[], drifting=[], foliage=[], branches=[];
-    const flower=new T.Group(), head=new T.Group();
-    stage.add(flower);
-    flower.add(head);
-    const unit=new T.Vector2();
+  function createPanels(T,geometry,low,sky,unit){
     function panel(kind,seed,parent) {
       const k=kind*3+seed;
       if(!geometry[k]) geometry[k]=surface(T,kind,seed,low);
@@ -352,11 +341,37 @@ const irisNotes = {
       parent.add(mesh);
       return mesh;
     }
+    return panel;
+  }
+  function bloom(panel,flower,head,petals,foliage){
     for(let k=0;k<3;k++)for(let i=0;i<3;i++){
       const p=panel(k,i,head);
       p.rotation.y=tau*i/3+(k===1?pi/3:0);
       petals.push(p);
     }
+    for(let i=0;i<4;i++) foliage.push(panel(i?4:3,0,flower));
+  }
+  window.__hueRouteIris=function(T,low,sky,unit,flower){
+    const panel=createPanels(T,[],low,sky,unit);
+    const head=new T.Group(),petals=[],foliage=[];
+    flower.add(head);
+    bloom(panel,flower,head,petals,foliage);
+    return {head,petals,foliage,panel};
+  };
+  function build(T,scene,canvas,low) {
+    const sky=new T.CanvasTexture(canvas);
+    sky.minFilter=T.LinearFilter;
+    sky.generateMipmaps=false;
+    const stage=new T.Scene(), camera=new T.OrthographicCamera(-1,1,1,-1,.1,50);
+    camera.position.z=12;
+    const target=new T.WebGLRenderTarget(1,1,{depthBuffer:false,stencilBuffer:false});
+    const geometry=[], petals=[], drifting=[], foliage=[], branches=[];
+    const flower=new T.Group(), head=new T.Group();
+    stage.add(flower);
+    flower.add(head);
+    const unit=new T.Vector2();
+    const panel=createPanels(T,geometry,low,sky,unit);
+    bloom(panel,flower,head,petals,foliage);
     for(let i=2;i<(low?9:15);i++){
       const p=panel(0,i%3,stage);
       // Free petals balance around the blade, not the hinge at the stem.
@@ -364,7 +379,7 @@ const irisNotes = {
       p.userData.center=p.geometry.boundingBox.getCenter(new T.Vector3());
       drifting.push(p);
     }
-    for(let i=0;i<4;i++) foliage.push(panel(i?4:3,0,flower));
+
     // One rising vine with tapered thorns. It grows by exposing successive
     // cross sections, so a seek never leaves floating tips behind.
     function path(q) {

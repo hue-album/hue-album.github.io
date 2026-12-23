@@ -936,7 +936,7 @@ const HUE_PLAYDEAD_AUDIO = {
       for(let i=0;i<6*divisions;i++)edge([0,0,0],[0,0,0],0,0);
       const coords=new Float32Array((divisions+1)*3);
       const bands=atob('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');
-      function spin(t,aspect,drive,beat,note,hold,strike,go,span,hide,rewind,choir,last,fall,songTime,answer,stomp,poise){
+      function spin(t,aspect,drive,beat,note,hold,strike,go,span,hide,rewind,choir,last,fall,songTime,answer,poise){
         const solo=span(207.15,209.03,222.1,223.8);
         const final=t>=223.8,second=t>=179.45&&!final;
         const start=final?223.8:second?179.45:89.49;
@@ -1039,7 +1039,7 @@ const HUE_PLAYDEAD_AUDIO = {
             const side=cy*xx+.43*echo;
             const reach=Math.max(.54,.64*aspect);
             coords[3*k]=lerp(lerp(side,half*x,close),(c*x-sn*y)*reach,expand);
-            coords[3*k+1]=lerp((cx*yy-sx*z+.15*echo)*(1-close)*(1-.44*drive*stomp),(sn*x+c*y+1)*reach,expand);
+            coords[3*k+1]=lerp((cx*yy-sx*z+.15*echo)*(1-close),(sn*x+c*y+1)*reach,expand);
             coords[3*k+2]=(sx*yy+cx*z+spread*(f*.134-.045+choir*.13*voice*(1-.7*last))*(1-settle))*(1-close);
             if(k)line(k*3-3,k*3,(k-1)/count,v,threads?1+solo*(level*.58+1.12*level*bell((v-travel)*11)-.28):alpha);
           }
@@ -1188,7 +1188,7 @@ const HUE_PLAYDEAD_AUDIO = {
         revive+=span(returns[i]-.06,returns[i]+.16,returns[i]+.4,returns[i]+1.7);
       }
       // Two repetitions per phrase. The choir answers twice as often.
-      let answer=0,stomp=0,poise=0,gleam08=0,hide=0,rewind=0,relay=0;
+      let answer=0,poise=0,gleam08=0,hide=0,rewind=0,relay=0;
       for(let i=0;i<beats.length;i++){
         const a=beats[i],b=lines[i],c=returns[i];
         if(t<a||t>c+3.36)continue;
@@ -1214,7 +1214,6 @@ const HUE_PLAYDEAD_AUDIO = {
         relay+=span(a,a+.1,a+.26,a+.76)+span(b,b+.08,b+.17,b+.71)+span(c,c+.1,c+.31,c+.77);
       }
       for(const hit of [101.73,190.33,234.66]){
-        stomp+=span(hit,hit+.15,hit+.23,hit+.56)-.29*span(hit+.23,hit+.59,hit+.67,hit+1.04);
         poise+=span(hit+1.49,hit+1.94,hit+2.19,hit+(hit>230?2.33:3.78));
       }
       const thinning=go(253.3,255.1),loss=go(257.04,260.64);
@@ -1384,7 +1383,7 @@ const HUE_PLAYDEAD_AUDIO = {
       const lift08=.26*go(149.52,150.13)+.74*go(150.13,155.71);
       const figure=Math.max(triangle,map08,rotor?1:0);
       const room=roomBase*(.69+.31*form-.39*span(75.33,78.5,118,120.4)-.44*span(135.15,138.75,185,192))*(.96+.04*bass)*(1-.4*choir);
-      selectShape(rotor?'spin':triangle?'triangle':map08?'map':'',t,camera.aspect,motion,beat,note,hold,strike,go,span,hide,rewind,choir,last,fall,songTime,answer,stomp,poise);
+      selectShape(rotor?'spin':triangle?'triangle':map08?'map':'',t,camera.aspect,motion,beat,note,hold,strike,go,span,hide,rewind,choir,last,fall,songTime,answer,poise);
       const yaw08=motion*(triangle*(.48*(1-go(75.33,79))-.6*go(83.71,87))
         +map08*(.09*Math.sin(clock*.38)*(1-lift08)+lift08*(.66+(t-155.71)*.115))
         +figure*.045*(contour-.5));

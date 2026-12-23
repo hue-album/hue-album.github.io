@@ -660,7 +660,7 @@ const HUE_CONQUEST_AUDIO = {
     if (!modelGeometry.has(id)) {
       const suffix = id.endsWith('-skeleton') ? '.glb?fit=spine-v7' : '.glb';
       const modelURL = new URL('assets/conquest-' + id + suffix, document.baseURI).href;
-      const request = fetch(modelURL).then(response => {
+      const request = window.__hueFxAsset(modelURL).then(response => {
         if (!response.ok) throw new Error('Conquest sculpture HTTP ' + response.status);
         return response.arrayBuffer();
       }).then(buffer => {
@@ -708,6 +708,8 @@ const HUE_CONQUEST_AUDIO = {
     }
     return modelGeometry.get(id);
   }
+
+  window.__hueRouteGeometry=loadSculpture;
 
   function cutSculpture(THREE, geometry, cut) {
     const [nx,ny,nz,level] = cut.plane;

@@ -1999,7 +1999,7 @@ void main(){
     async function model(name,kind){
       const path='assets/tank04/'+name;
       const image=new Image();image.src=path+'.webp';
-      const pair=await Promise.all([fetch(path+'.bin').then(r=>{
+      const pair=await Promise.all([window.__hueFxAsset(path+'.bin').then(r=>{
         if(!r.ok)throw Error('04 '+r.status);
         return r.arrayBuffer();
       }),image.decode()]);
@@ -2498,6 +2498,27 @@ ${optics04}
     g.addColorStop(1, '#d5e0ec');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, width, height * 0.88);
+
+    // Keep the water moving during a cold parallel shader link. The
+    // full-resolution scene takes over as soon as WebGL is ready.
+    if(rig && (rig.checking04 || performance.now()-rig.ready04<650)){
+      const t=reduced?0:time;
+      ctx.save();
+      ctx.globalAlpha=rig.checking04?1:Math.max(0,1-(performance.now()-rig.ready04)/650);
+      ctx.scale(width,height);
+      const water=ctx.createLinearGradient(0,0,0,.83);
+      water.addColorStop(0,'#d5edf4');water.addColorStop(.52,'#95bdd3');water.addColorStop(1,'#edf5fb');
+      ctx.fillStyle=water;ctx.fillRect(0,0,1,.85);
+      for(let i=0;i<9;i++){
+        const x=i*.14+.05*Math.sin(i*7+t*.33);
+        const ray=ctx.createLinearGradient(x,0,x+.16,.045);
+        ray.addColorStop(0,'rgba(255,255,255,0)');
+        ray.addColorStop(.48,'rgba(255,255,255,.29)');
+        ray.addColorStop(1,'rgba(255,255,255,0)');
+        ctx.fillStyle=ray;ctx.fillRect(0,0,1,.83);
+      }
+      ctx.restore();
+    }
 
     // 下段在 CD 專輯以下提早平滑羽化回純白 #ffffff
     const floorFade = ctx.createLinearGradient(0, height * 0.52, 0, height * 0.72);

@@ -734,11 +734,13 @@ const HUE_MORE_BANDS = [
       if (!a.end || !b.end) continue;
       const start = project(...a.exit);
       const end = project(...a.end);
-      const color = spectrum[i][1];
+      const f=1.68*(1-2*(i-.5)/(rays.length-1));
+      const color=[-1.8,.1,2].map(v=>Math.round(255*(.17+.83*(.52+.46*Math.cos(2.9*f+v))))).join(',');
+      const alpha=.5*power*(Math.exp(-1.55*f*f)+.16*Math.exp(-.28*f*f));
       const glow = ctx.createLinearGradient(...start, ...end);
       glow.addColorStop(0, `rgba(${color},0)`);
-      glow.addColorStop(.17, `rgba(${color},${power * .63})`);
-      glow.addColorStop(.58, `rgba(${color},${power * .79})`);
+      glow.addColorStop(.17, `rgba(${color},${alpha * .63})`);
+      glow.addColorStop(.58, `rgba(${color},${alpha * .79})`);
       glow.addColorStop(1, `rgba(${color},0)`);
       polygon(ctx, [start, end, project(...b.end), project(...b.exit)], glow);
     }
@@ -985,12 +987,12 @@ const HUE_MORE_BANDS = [
       if (state.flash) {
         const {flash} = state;
         drawWhiteBeam(ctx, project(...flash.source), project(...flash.path[0]), unit, flash.gain);
-        for (let i = 1; i < flash.path.length; i++) {
-          const gain = reflectionStrength(flash, i - 1);
-          const start = project(...flash.path[i - 1]), end = project(...flash.path[i]);
-          line(ctx, start, end, `rgba(255,255,255,${gain * .43})`, unit * .045);
-          line(ctx, start, end, `rgba(255,255,255,${gain})`, unit * .016);
-        }
+        eachReflection(flash, (a, b, gain, i, lane) => {
+          const start = project(...a), end = project(...b);
+          const width = lane ? .014 : .020;
+          line(ctx, start, end, `rgba(255,255,255,${gain * .43})`, unit * width * 2.4);
+          line(ctx, start, end, `rgba(255,255,255,${gain})`, unit * width);
+        });
       }
     }
 
@@ -1190,7 +1192,19 @@ const HUE_MORE_BANDS = [
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
     }
   `;
+  // One optical profile for both the prism and its later cameo.
+  window.__huePrismBand=`
+    vec4 hueBand(float f,float x){
+      vec3 color=.52+.46*cos(2.9*f+vec3(-1.8,.1,2.));
+
+      float strength=exp(-f*f*1.55)+.16*exp(-f*f*.28);
+      strength*=.86+.14*cos(f*16.)+.09*cos(35.*f);
+      color=mix(color,vec3(1.),.17);
+      color+=.68*exp(-abs(x-.11)*18.);
+      return vec4(color,strength);
+    }`;
   const beamFragment = `
+    ${window.__huePrismBand}
     uniform float resolve;
     uniform float opacity;
     uniform float power;
@@ -1199,16 +1213,20 @@ const HUE_MORE_BANDS = [
     varying vec3 color;
     varying vec2 beamUv;
     void main() {
-      float across = beamUv.y * 2. - 1.;
+      // Recover the transverse coordinate after perspective interpolation
+      // from a shared point. Otherwise every wedge repeats its own colour.
+      float across = (beamUv.y * 2. - 1.) / (color.g>.98 && color.b>.98 ? 1. : max(.001,beamUv.x));
       float edge = abs(across);
       float white = step(.98, color.g) * step(.98, color.b);
       float core = mix(1. - smoothstep(.68, 1., edge),
         exp(-edge * edge * 12.) * (1. - smoothstep(.71, 1., edge)), white);
       float ends = mix(smoothstep(0., .035, beamUv.x) * (1. - smoothstep(.57, 1., beamUv.x)),
         smoothstep(0., .62, beamUv.x), white);
-      float bright = power * (.52 + .16 * strike);
-      float through = mix(.48 + .52 * cloudLight, .28 + .72 * cloudLight, white);
-      vec3 light = mix(color,vec3(1.),resolve);
+      vec4 band=hueBand(-1.68*across,beamUv.x*2.);
+      core=mix(band.a*(1.-smoothstep(.83,1.,edge)),core,white);
+      float bright = .5 * sqrt(power) * (.77 + .24 * strike);
+      float through = mix(.83 + .17 * cloudLight, .28 + .72 * cloudLight, white);
+      vec3 light = mix(vec3(1.),band.rgb,smoothstep(.03,.25,beamUv.x*2.)*(1.-white));
       float fade = mix(bright, .29 + power * .44, white);
       gl_FragColor = vec4(light, core * ends * opacity * through * fade * (1. - resolve));
     }
@@ -1359,29 +1377,50 @@ const HUE_MORE_BANDS = [
   const soloRowColors = [[.08,.52,.98], [.53,.25,.94]];
   const openingCurtainHits = [39.25, 40.52, 40.85, 42.10];
   const bridgeOpeningHits = [102.05];
-  const prismReflectionCount = 4;
+  const prismReflectionCount = 8;
+  // Split the return hit at one point on the glass, not at the camera.
+  const burstOffsets = [0, -.31, .36, -.57, .63];
   // Times are media time except the three caption cues, which use the player's lyric lead.
   const lyricLead = .15;
   const reflectionCues = [
+    [2.66, .56, .18, .40, .72, .032, .86, 0],
+    [6.99, .81, -.24, .40, .72, .032, .86, 0],
+    [12.25, .47, .11, .40, .72, .032, .86, 0],
+    [17.37, .63, -.18, .55, .64, .038, .86, 0],
+    [21.04, .71, .12, .40, .72, .032, .86, 0],
     [26.12, .49, -.15, .36, .68, .033, .83, 0],
+    [39.25, .57, -.25, .40, .72, .032, .86, 0],
     [40.52, .84, .23, .36, .77, .034, .86, 1],
+    [42.10, .72, -.19, .40, .72, .032, .86, 0],
     [43.16 - lyricLead, .52, .13, .59, .84, .055, .82, 1],
+    [47.83, .77, .09, .53, .72, .030, .86, 1],
+    [76.26, .53, -.12, .57, .75, .040, .87, 0],
     [102.05, .61, .14, .43, .91, .041, .88, 0],
+    [119.20, .71, .17, .58, .72, .039, .86, 1],
+    [121.01, .65, -.21, .40, .72, .032, .86, 0],
+    [128.61, .45, .23, .40, .72, .032, .86, 0],
     [133.39, .79, -.12, .39, .87, .038, .89, 1],
+    [155.15, .51, -.18, .48, .72, .031, .88, 1],
+    [156.58, .82, .15, .54, .79, .037, .88, 0],
     [170.42, .46, .12, .38, .78, .039, .87, 0],
     [175.67 - lyricLead, .43, -.20, .24, .86, .028, .80, 0],
     [178.19 - lyricLead, .76, .06, .34, 1, .039, .88, 1],
     [181.25 - lyricLead, .94, .29, .53, .94, .046, .93, 0],
+    [183.04, .66, -.08, .40, .72, .032, .86, 0],
     [183.80, .66, -.08, .42, 1, .034, .85, 1],
     [185.49, .54, .13, .49, .89, .035, .87, 0],
+    [196.57, .72, -.08, .60, .78, .041, .89, 1],
     [201.67, .70, -.11, .56, .84, .043, .85, 1]
   ].map(([at, height, tilt, length, strength, delay, falloff, side]) => {
     const entry = [-prismHalfWidth + faceSlope * height, height, .13];
     const incoming = normalize([1, tilt, .05]);
-    return {at, source: move(entry, incoming, -8), path: prismReflectionPath(entry, incoming),
-      length, strength, delay, falloff, side};
+    const burst = at === vocalReturnHits[0];
+    const paths = (burst ? burstOffsets : [0]).map((offset, lane) =>
+      prismReflectionPath(entry, normalize([1, tilt + offset, .05 - lane * .045])));
+    return {at, source: move(entry, incoming, -8), paths, length, strength, delay, falloff, side,
+      sustain: burst ? 1.42 : at === 183.04 ? .76 : length * 1.45 + .22};
   });
-  const sceneLightForms = [7, 7, 1, ...Array(prismReflectionCount).fill(3)];
+  const sceneLightForms = [7, 7, 1, ...Array(prismReflectionCount * burstOffsets.length).fill(3)];
   const facetGlintTimes = [4.14, 17.37, 43.40, 76.26, 119.20, 133.39, 156.58, 170.42, 174.31, 183.80, 196.57];
   const bundleTint = [.23,.51,.79];
   const bundleLanes = 4;
@@ -1540,17 +1579,30 @@ const HUE_MORE_BANDS = [
   }
 
   function prismFlashAt(time, reduced) {
-    const cue = reflectionCues.find(({at, length}) => time >= at && time < at + length);
+    const cue = reflectionCues.find(({at, sustain, length}) => time >= at && time < at + (reduced ? length : sustain));
     if (!cue) return null;
     const age = time - cue.at;
     const gain = soften(age / .034) * (1 - soften((age - .034) / (cue.length - .034)));
-    return {source: cue.source, path: cue.path, age, side: cue.side, progress: clamp(age / cue.length),
-      delay: reduced ? 0 : cue.delay, falloff: cue.falloff, gain: gain * cue.strength * (reduced ? .25 : 1)};
+    return {source: cue.source, path: cue.paths[0], paths: cue.paths, reduced, age, side: cue.side, progress: clamp(age / cue.length),
+      delay: reduced ? 0 : cue.delay, falloff: cue.falloff, length: reduced ? cue.length : cue.sustain, strength: cue.strength, gain: gain * cue.strength * (reduced ? .25 : 1)};
   }
 
-  function reflectionStrength(flash, bounce) {
-    const age = flash.age - bounce * flash.delay;
-    return flash.gain * Math.pow(flash.falloff, bounce) * soften(age / .026);
+  function eachReflection(flash, draw) {
+    const burst = flash.paths.length > 1;
+    const lanes = flash.reduced ? 1 : flash.paths.length;
+    for (let lane = 0; lane < lanes; lane++) {
+      const path = flash.paths[lane];
+      for (let i = 0; i + 1 < path.length; i++) {
+        const onset = flash.reduced ? 0 : burst ? lane * .043 + i * .021 : i * flash.delay;
+        const age = flash.age - onset;
+        if (age <= 0) continue;
+        const hold = burst ? .31 : .16;
+        const fade = 1 - soften((age - hold) / (flash.length - onset - hold));
+        const gain = flash.reduced ? flash.gain * Math.pow(flash.falloff, i) :
+          flash.strength * soften(age / .029) * fade * Math.pow(flash.falloff, i);
+        if (gain > .001) draw(path[i], path[i + 1], gain, i, lane, age);
+      }
+    }
   }
 
   function voiceLightAt(time, reduced) {
@@ -2149,7 +2201,7 @@ const HUE_MORE_BANDS = [
       }
     }
     const bridgeStrike = accentAt(bridgeOpeningHits, seconds, 0, .10, .64) * bridgeCurtain;
-    if (!(flash && flash.gain > .005) && curtain < .01 && bridgeStrike < .01) return;
+    if (!flash && curtain < .01 && bridgeStrike < .01) return;
     const top = bridgeCurtain > .01 ? .59 : .71;
     const tilt = bridgeCurtain > .01 ? .14 : -.15;
     const entry = flash ? flash.path[0] : [-prismHalfWidth + faceSlope * top, top, .13];
@@ -2161,14 +2213,14 @@ const HUE_MORE_BANDS = [
     writePath(concert, concert.sceneVertex + 12, from, out, concert.source.z, aspect,
       flash ? .020 : .024, strength, whiteBeam);
     if (flash) {
-      for (let i = 1; i < flash.path.length; i++) {
-        const start = projectPrismPoint(rig, camera, flash.path[i - 1], concert.entry);
-        const end = projectPrismPoint(rig, camera, flash.path[i], concert.exit);
-        const gain = reflectionStrength(flash, i - 1);
-        const travel = reduced ? .5 : soften((flash.age - (i - 1) * flash.delay) / .10);
-        writePath(concert, concert.sceneVertex + (i + 2) * 6, start, end, concert.source.z,
-          aspect, .017 - (i - 1) * .002, gain * 1.76, whiteBeam, travel);
-      }
+      eachReflection(flash, (a, b, gain, i, lane, age) => {
+        const start = projectPrismPoint(rig, camera, a, concert.entry);
+        const end = projectPrismPoint(rig, camera, b, concert.exit);
+        const travel = reduced ? .5 : soften(age / .13);
+        const width = (lane ? .018 : .024) - i * .0008;
+        writePath(concert, concert.sceneVertex + (3 + lane * prismReflectionCount + i) * 6,
+          start, end, concert.source.z, aspect, width, gain * (lane ? 1.35 : 1.76), whiteBeam, travel);
+      });
     }
   }
 
@@ -2361,20 +2413,8 @@ const HUE_MORE_BANDS = [
     concert.tint.needsUpdate = true;
   }
 
-  function makePrismRig(THREE, scene, canvas) {
-    const root = new THREE.Group();
-    root.name = 'hue-more-prism-stage';
-    root.visible = false;
-    const stage = new THREE.Group();
-    const prism = new THREE.Group();
-    root.add(stage);
-    stage.add(prism);
-    stage.rotation.x = .40;
-    scene.add(root);
-
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.minFilter = THREE.LinearFilter;
-    texture.generateMipmaps = false;
+  // 01 and 07 use the same bevelled glass and internal optical path.
+  function prismGlass(THREE,texture){
     const shape = new THREE.Shape();
     shape.moveTo(-prismHalfWidth, 0);
     shape.lineTo(prismHalfWidth, 0);
@@ -2400,6 +2440,25 @@ const HUE_MORE_BANDS = [
         entry: {value: new THREE.Vector3()}, exitPoint: {value: new THREE.Vector3()}, opacity, energy: power,
         strike: edgeLight, cloudLight, glintSweep, facetFlash, facetPath}
     }));
+    return {solid, opacity, power, strike, edgeLight, cloudLight, glintSweep, facetFlash, facetPath};
+  }
+  window.__huePrismGlass=prismGlass;
+
+  function makePrismRig(THREE, scene, canvas) {
+    const root = new THREE.Group();
+    root.name = 'hue-more-prism-stage';
+    root.visible = false;
+    const stage = new THREE.Group();
+    const prism = new THREE.Group();
+    root.add(stage);
+    stage.add(prism);
+    stage.rotation.x = .40;
+    scene.add(root);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.minFilter = THREE.LinearFilter;
+    texture.generateMipmaps = false;
+    const {solid, opacity, power, strike, edgeLight, cloudLight, glintSweep, facetFlash, facetPath}=prismGlass(THREE,texture);
     solid.name = 'hue-more-prism-glass';
     solid.renderOrder = -3;
     prism.add(solid);
@@ -2429,7 +2488,8 @@ const HUE_MORE_BANDS = [
       const opposite = corner === 2 || corner >= 4 ? 1 : 0;
       const color = strip > 0 ? colors[strip - 1 + opposite] : null;
       const across = color ? (strip - 1 + opposite) / (colors.length - 1) : opposite;
-      uv.setXY(i, corner === 1 || corner === 2 || corner === 4 ? 1 : 0, across);
+      const tip=corner===1||corner===2||corner===4;
+      uv.setXY(i,tip?1:0,color&&!tip ? .5:across);
       beamColors.setXYZ(i, color ? color.x : 1, color ? color.y : 1, color ? color.z : 1);
     }
     const beam = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
@@ -2543,7 +2603,17 @@ const HUE_MORE_BANDS = [
         return {exit: launch, end: [exit.x + dx * turnCos - dy * turnSin,
           Math.max(.032, exit.y + dx * turnSin + dy * turnCos), point[2]]};
       };
-      const aimed = rays.map(ray => aim(ray.end));
+      // Fan from the same facet as the white feed. Spread about the
+      // refracted direction in air, without projecting a second floor band.
+      const spreadAngle=.245+.052*Math.sin(state.seconds*2.)*(state.reduced?0:1)+.091*spreadPulse;
+      const aimed = rays.map((ray,i)=>{
+        if(!axis||!ray.end)return aim(ray.end);
+        const side=1-2*i/(rays.length-1);
+        const rayAngle=Math.atan2(ray.end[1]-exit.y,ray.end[0]-exit.x);
+        const angle=.24*rayAngle+.17+side*spreadAngle;
+        const reach=4.7+.62*spreadPulse;
+        return aim([exit.x+reach*Math.cos(angle),exit.y+reach*Math.sin(angle),exit.z+.31*(ray.end[2]-exit.z)*(1-gather)]);
+      });
       const empty = {exit: entry, end: entry};
       for (let i = 1; i < aimed.length; i++) {
         const a = aimed[i - 1];

@@ -148,6 +148,22 @@ const HUE_MAJESTY_AUDIO = {
   // ---------------------------------------------------------------------------
   const MAX_PLANES = 48;
 
+  window.__hueRouteCrown=function(T,mobile){
+    const gem=buildCrystalCrownGem(T),mat=buildCrystalDiamondMaterial(T,gem.planes,mobile);
+    const mesh=new T.Mesh(gem.geometry,mat),rot=new T.Matrix4(),u=mat.uniforms;
+    // No wall projector on the road. Keep the original facet coordinates intact.
+    for(const key of ['uSocket','uEmit','uGains'])u[key]={value:Array.from({length:5},()=>new T.Vector4())};
+    u.uRayMix={value:new T.Vector4(0,0,0,0)};u.uAspect={value:1};
+    gem.geometry.computeBoundingSphere();
+    const b=gem.geometry.boundingSphere;
+    mesh.scale.setScalar(.208/b.radius);
+    mesh.position.copy(b.center).multiplyScalar(-mesh.scale.x);
+    mesh.onBeforeRender=()=>{
+      u.uGemRot.value.setFromMatrix4(rot.extractRotation(mesh.matrixWorld));
+      u.uGemInvRot.value.copy(u.uGemRot.value).transpose();
+    };
+    return mesh;
+  };
   window.__hueCrownGeometry = THREE => buildCrystalCrownGem(THREE).geometry;
   function buildCrystalCrownGem(THREE) {
     const positions = [], cuts = [];

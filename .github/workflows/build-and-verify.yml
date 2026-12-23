@@ -45,6 +45,9 @@ jobs:
         working-directory: tools
         run: npm ci --no-audit --no-fund
 
+      - name: Check committed bundles and credits before regenerating them
+        run: python tools/check_release.py --staged
+
       - name: Build Play Edition (index.html + 24 WebP assets)
         run: python tools/build_play_edition.py --stats-out artifacts/ci/build_stats.json
 

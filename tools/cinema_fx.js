@@ -970,6 +970,28 @@
     row.appendChild(namesEl);
     creditsBody.appendChild(row);
   }
+  var models=document.createElement('details');
+  models.id='hueModelCredits';
+  models.style.cssText='margin:18px 0 6px;font-size:12px;line-height:1.75;color:#495367';
+  var label=document.createElement('summary');
+  label.textContent='模型與素材來源 · MODEL CREDITS';
+  label.style.cssText='cursor:pointer;letter-spacing:.08em;padding:10px 0';
+  models.appendChild(label);
+  [
+    ['04  水晶魚群 · Innerscene / Mint · CC0','tank04/sources.txt'],
+    ['05  大衛、沉思者、維納斯 · Scan the World / SMK','conquest-model-credits.txt'],
+    ['05  骨架 · My Segmenter / NIH 3D · CC BY 4.0','conquest-skeleton-license.txt'],
+    ['05  心臟 · K. Browne / H. Schlehlein · CC BY 4.0','conquest-heart-credits.txt'],
+    ['07  大麥町 · vinish.dev · CC BY 4.0','hero-dog/CREDITS.txt'],
+    ['07  手部模型 · WebXR · MIT','hero-dog/webxr-license.txt'],
+    ['Three.js / GLTFLoader · MIT','hero-dog/three-LICENSE.txt']
+  ].forEach(function(item){
+    var a=document.createElement('a');
+    a.textContent=item[0];a.href='assets/'+item[1];a.target='_blank';a.rel='noopener noreferrer';
+    a.style.cssText='display:block;color:inherit;text-decoration:underline;padding:9px 2px';
+    models.appendChild(a);
+  });
+  creditsBody.appendChild(models);
   var rgbBar = document.createElement('div');
   rgbBar.id = 'hueCreditsRgbBar';
   rgbBar.innerHTML = '<i style="background:#e40012"></i><i style="background:#009e49"></i><i style="background:#0047ab"></i>';

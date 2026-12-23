@@ -1,17 +1,41 @@
 
 (function(){
-  var pending;
+  window.__hueStatus=function(message){
+    var el=document.getElementById('hueStatus');
+    if(!el){
+      el=document.createElement('div');el.id='hueStatus';el.setAttribute('role','status');
+      el.style.cssText='position:fixed;top:16%;left:50%;transform:translateX(-50%);background:white;color:#344461;font-size:13px;border-radius:15px;padding:8px 15px;z-index:99999;pointer-events:none';
+      document.body.appendChild(el);
+    }
+    el.textContent=message;clearTimeout(el.timer);
+    el.timer=setTimeout(function(){el.remove();},4500);
+  };
+  var pending,nextAttempt=0;
   window.__hueLoadFx=function(){
     if(window.__hueLyricsOnly)return Promise.resolve(false);
+    if(Date.now()<nextAttempt)return Promise.resolve(false);
     if(!pending)pending=new Promise(function(done){
-      var tag=document.createElement('script');
-      tag.src="assets/play-fx-b5a7e631fe4e.js";
-      tag.onload=function(){done(!!window.__hueBackdropDraw);};
-      tag.onerror=function(){pending=null;done(false);};
-      document.head.appendChild(tag);
+      function load(attempt){
+        var tag=document.createElement('script');
+        tag.src="assets/play-fx-5bdbc6d1281d.js";
+        tag.onload=function(){done(!!window.__hueBackdropDraw);};
+        tag.onerror=function(){
+          tag.remove();
+          if(attempt<2){setTimeout(function(){load(attempt+1);},600*(attempt+1));return;}
+          nextAttempt=Date.now()+15000;pending=null;done(false);
+          window.__hueStatus('特效載入失敗，音樂可繼續播放');
+        };
+        document.head.appendChild(tag);
+      }
+      load(0);
     });
     return pending;
   };
+  window.addEventListener('online',function(){
+    nextAttempt=0;
+    if(!window.__hueLite&&window.__hueGLCanvas)window.__hueLoadFx();
+  });
+
   if(window.__hueGLCanvas && !window.__hueLite)window.__hueLoadFx();
   // Sample delivered frames only while continuous rendering is expected.
   var last=0, since=0, frames=0, slow=0, grace=0;
@@ -2669,6 +2693,28 @@
     row.appendChild(namesEl);
     creditsBody.appendChild(row);
   }
+  var models=document.createElement('details');
+  models.id='hueModelCredits';
+  models.style.cssText='margin:18px 0 6px;font-size:12px;line-height:1.75;color:#495367';
+  var label=document.createElement('summary');
+  label.textContent='模型與素材來源 · MODEL CREDITS';
+  label.style.cssText='cursor:pointer;letter-spacing:.08em;padding:10px 0';
+  models.appendChild(label);
+  [
+    ['04  水晶魚群 · Innerscene / Mint · CC0','tank04/sources.txt'],
+    ['05  大衛、沉思者、維納斯 · Scan the World / SMK','conquest-model-credits.txt'],
+    ['05  骨架 · My Segmenter / NIH 3D · CC BY 4.0','conquest-skeleton-license.txt'],
+    ['05  心臟 · K. Browne / H. Schlehlein · CC BY 4.0','conquest-heart-credits.txt'],
+    ['07  大麥町 · vinish.dev · CC BY 4.0','hero-dog/CREDITS.txt'],
+    ['07  手部模型 · WebXR · MIT','hero-dog/webxr-license.txt'],
+    ['Three.js / GLTFLoader · MIT','hero-dog/three-LICENSE.txt']
+  ].forEach(function(item){
+    var a=document.createElement('a');
+    a.textContent=item[0];a.href='assets/'+item[1];a.target='_blank';a.rel='noopener noreferrer';
+    a.style.cssText='display:block;color:inherit;text-decoration:underline;padding:9px 2px';
+    models.appendChild(a);
+  });
+  creditsBody.appendChild(models);
   var rgbBar = document.createElement('div');
   rgbBar.id = 'hueCreditsRgbBar';
   rgbBar.innerHTML = '<i style="background:#e40012"></i><i style="background:#009e49"></i><i style="background:#0047ab"></i>';

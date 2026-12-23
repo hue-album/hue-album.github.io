@@ -77,3 +77,25 @@ Windows 也可雙擊 `本機預覽.bat` 開啟 `http://127.0.0.1:8080/`。測試
 ## 📄 授權條款 (License)
 
 本專案視覺設計與 3D 結構專利歸屬 **hue 概念專輯** 製作團隊所有。
+
+### 第三方模型與素材
+
+下列素材依各自授權條款使用。連結包含原作者、來源與改作紀錄。
+
+- 04 [小丑魚與大白鯊](assets/tank04/sources.txt) · Innerscene / Mint · CC0
+- 05 [雕像](assets/conquest-model-credits.txt) · Scan the World（大衛、沉思者及改作 GLB 採 CC BY-SA 4.0）、SMK（維納斯 CC0）
+- 05 [骨架](assets/conquest-skeleton-license.txt) · My Segmenter / NIH 3D、[心臟與血管](assets/conquest-heart-credits.txt) · Kristen Browne / Heidi Schlehlein · CC BY 4.0
+- 07 [大麥町](assets/hero-dog/CREDITS.txt) · vinish.dev · CC BY 4.0、[手部](assets/hero-dog/webxr-license.txt) · MIT
+- [Three.js 與 GLTFLoader](assets/hero-dog/three-LICENSE.txt) · MIT
+
+發布前先執行 `python tools/check_release.py` 檢查檔案，再執行 `python tools/check_release.py --staged` 檢查 Git 索引。後者要求新版入口及引用的套件與授權文件均已暫存。
+
+### 05 離線製作腳本
+
+這些腳本供日後重製素材使用，不參與播放器啟動或一般建置。保留原路徑以免破壞先前的工作流程。
+
+| 用途 | tools 目錄中的腳本 |
+| --- | --- |
+| 沉思者骨架對位（Blender） | `bake_thinker_skeleton.py` |
+| 早期火焰與維納斯熱熔實驗 | `bake_conquest_fire.py`、`bake_conquest_face_fluid.py`、`bake_conquest_volume_melt.py` |
+| 熱熔快取簡化及封裝 | `bake_conquest_runoff_proxy.py`、`optimize_conquest_thermal_flow.mjs`、`pack_conquest_thermal.py` |

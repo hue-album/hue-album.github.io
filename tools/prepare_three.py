@@ -55,6 +55,8 @@ else if(!t.hueDeferLink)once();
 let E,A;return this.getUniforms=''')
 patch('this.getUniforms=function(){return void 0===E','this.getUniforms=function(){once();return void 0===E')
 patch('this.getAttributes=function(){return void 0===A','this.getAttributes=function(){once();return void 0===A')
+# Finish deferred links and free both shader handles before deleting a skipped program.
+patch('this.destroy=function(){i.releaseStatesOfProgram(this),a.deleteProgram(x)','this.destroy=function(){if(!done&&!a.isContextLost())once();i.releaseStatesOfProgram(this),a.deleteProgram(x)')
 license_text=license_path.read_text('utf8')
 if 'Permission is hereby granted' not in license_text or '*/' in license_text:
     raise ValueError('Expected the original Three.js license')

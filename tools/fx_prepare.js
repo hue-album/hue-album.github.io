@@ -1,11 +1,54 @@
 (()=>{
   'use strict';
+  // Retry only idempotent reads of local effect assets. No global fetch hook.
+  window.__hueFxAsset=async function(url){
+    for(let attempt=0;;attempt++){
+      try{
+        const r=await fetch(url);
+        if(r.ok||attempt>=2||!(r.status>=500||r.status===408))return r;
+      }catch(err){if(attempt>=2||err.name==='AbortError')throw err;}
+      await new Promise(ok=>setTimeout(ok,550*(attempt+1)));
+    }
+  };
   // Factories only construct hidden objects. Never tick or hide the playing scene.
   const factories=window.__hueFXFactories=Object.create(null);
   // Keep the expensive aquarium resident. For other tracks recycle only
   // private shader programs. Meshes, animation state and textures stay intact.
   const slots=new Map();
   let previous='',current='',sweep;
+  // Only free private resources after the outgoing shot has faded.
+  // Keep CPU data for the next visit; Three will upload it on demand.
+  function evict(slot,id){
+    const seen=new Set(),meshes=[];
+    for(const root of slot.roots){
+      if(root.visible && root.parent)return;
+      root.traverse(o=>{
+        if(o.geometry && o.geometry.isBufferGeometry)meshes.push(o);
+        if(o.material && o.material.isShaderMaterial)slot.materials.add(o.material);
+      });
+    }
+    for(const m of slot.materials){
+      const props=slot.renderer.properties.get(m);
+      if(!props.programs||!props.programs.size)continue;
+      if(Array.from(props.programs.values()).some(p=>p.usedTimes>1))continue;
+      m.dispose();m.needsUpdate=true;
+    }
+    // These scenes own their mesh buffers. Album geometry and cross-song
+    // material uniforms are not owned by this cache.
+    if(['01','03','07','08','09'].includes(id)){
+      for(const o of meshes)if(!seen.has(o.geometry)){
+        seen.add(o.geometry);o.geometry.dispose();
+      }
+    }
+    slot.cold=true;
+    document.dispatchEvent(new CustomEvent('hue:fxcold',{detail:id}));
+  }
+  document.addEventListener('hue:glready',()=>{
+    for(const [id,slot] of slots){
+      slot.cold=true;
+      document.dispatchEvent(new CustomEvent('hue:fxcold',{detail:id}));
+    }
+  });
   document.addEventListener('hue:trackchange',e=>{
     const n=e.detail&&e.detail.num;
     if(!n||n===current)return;
@@ -14,20 +57,9 @@
     sweep=setTimeout(()=>{
       const next=window.__hueAudioPreloadState&&window.__hueAudioPreloadState.nextFX;
       for(const [id,slot] of slots){
-        if(id===current||id===previous||id===next||id==='04')continue;
-        let released=false;
-        for(const m of slot.materials){
-          const props=slot.renderer.properties.get(m);
-          if(!props.programs||!props.programs.size)continue;
-          if(Array.from(props.programs.values()).some(p=>p.usedTimes>1))continue;
-          m.dispose();
-          m.needsUpdate=true;
-          released=true;
-        }
-        if(released){
-          slot.cold=true;
-          document.dispatchEvent(new CustomEvent('hue:fxcold',{detail:id}));
-        }
+        if(slot.cold||id===current||id===next||id==='04'||id==='06')continue;
+        if(id===previous&&!window.__hueLite&&!slot.mobile)continue;
+        if(!slot.renderer.getContext().isContextLost())evict(slot,id);
       }
     },12000);
   });
@@ -36,7 +68,7 @@
     const start=scene.children.length;
     let slot=slots.get(track);
     if(!slot||slot.renderer!==renderer){
-      slot={renderer,materials:new Set(),roots:[],cold:false};
+      slot={renderer,mobile,materials:new Set(),roots:[],cold:false};
       slots.set(track,slot);
     }
     slot.cold=false;
@@ -100,7 +132,9 @@
     try{
       const ready=factories[track](T,scene,mobile,renderer,prelink,camera);
       const roots=slot.roots;
-      roots.push(...scene.children.slice(start));
+      if(track!=='06')for(const obj of scene.children.slice(start)){
+        if(!roots.includes(obj))roots.push(obj);
+      }
       if(ready)ready.then(()=>{
         if(track==='07')prelink(scene,camera,roots);
       }).catch(warn);

@@ -187,9 +187,17 @@ function registerAt(t){
     loadJourney();
     if(window.__weightJourneyPrime)window.__weightJourneyPrime(T,scene,phone,renderer);
   };
+  let preparingWindow=1;
   window.__drawHueWeight=function(ctx,w,h,time,bass,reduced){
     latest=cueState(time,bass,reduced);
     ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);
+    if(preparingWindow>0){
+      ctx.save();ctx.globalAlpha=preparingWindow;
+      const sky=ctx.createLinearGradient(0,0,0,h);
+      sky.addColorStop(0,'#b4c8db');sky.addColorStop(.45,'#fafafa');
+      sky.addColorStop(.5,'#cbdbe5');sky.addColorStop(.84,'#fff');
+      ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);ctx.restore();
+    }
     return latest.cue;
   };
   const markers=[0,5.44,14,28.22,41.44,55.04,69.66,82.75,96.32,103.06,123.17,135.4,143.16,150.42,162.3,177.68,
@@ -200,6 +208,7 @@ function registerAt(t){
     const draw=window.__weightJourneyBridge;
     if(!draw){if(active&&track&&track.num==='06')loadJourney();return;}
     const sample=draw(T,scene,active,opacity,mobile,t);
+    preparingWindow=sample?Math.max(0,preparingWindow-.055):1;
     if(!active||!sample||!window.__hueResponse)return;
     const mark=markers.reduce((x,k)=>t>=k?k:x,0);
     window.__hueResponse.cue(6,t,mark,clamp(1-.32*sample.pulse.value),latest.waveEnergy);

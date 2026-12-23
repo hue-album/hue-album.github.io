@@ -88,7 +88,7 @@ function prewarmTrack(track,mobile){
 let nextQueued=false;
 function prepareSuccessor(e){
   if(e.target!==audio||nextQueued||!canPrism()||audio.seeking||audio.readyState<3||
-     !Number.isFinite(audio.duration)||audio.duration-audio.currentTime>(window.__hueCurrentTrack.num==='03'?55:25)||
+     !Number.isFinite(audio.duration)||audio.duration-audio.currentTime>(window.__hueCurrentTrack.num==='03'?90:25)||
      audio.duration-audio.currentTime<3||performance.now()-lastActivity<1600)return;
   const net=navigator.connection;
   if(net&&(net.saveData||/2g/.test(net.effectiveType)))return;

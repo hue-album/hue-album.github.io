@@ -109,7 +109,7 @@ def check_html(index_path, assets_dir, baseline_path=None):
                 )
 
     # Deferred local UI module must be present, content-addressed and syntactically valid.
-    local_scripts = re.findall(r'<script defer src="([^"]*play-ui-[0-9a-f]{12}\.js)"></script>', html_text)
+    local_scripts = re.findall(r'<script defer src="([^"]*play-ui-[0-9a-f]{12}\.js)"[^>]*></script>', html_text)
     assert len(local_scripts) == 1, local_scripts
     guide_path = os.path.join(os.path.dirname(index_path), local_scripts[0])
     assert os.path.isfile(guide_path), guide_path

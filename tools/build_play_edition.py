@@ -2836,13 +2836,13 @@ def build_play_runtime_js():
               const fallback = document.createElement("script");
               fallback.async = true;
               fallback.onload = sc.onload;
-              fallback.onerror = function () {{ threeScriptLoading = false; window.__hue3DInitStage = "three_script_error"; }};
+              fallback.onerror = function () {{ threeScriptLoading = false; window.__hue3DInitStage = "three_script_error"; window.__hueUseLyrics(); resolveThreeReady(); }};
               fallback.src = THREE_CDN_URL;
               document.head.appendChild(fallback);
               return;
             }}
             threeScriptLoading = false;
-            window.__hue3DInitStage = "three_script_error";
+            window.__hue3DInitStage = "three_script_error"; window.__hueUseLyrics(); resolveThreeReady();
           }};
           document.head.appendChild(sc);
         }} else {{
@@ -3696,7 +3696,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
       window.__hueWakeUntil = performance.now() + 2600;
       let __animateRafId = null;
       function __scheduleAnimate() {
-        if (__animateRafId !== null) return;
+        if (__animateRafId !== null || window.__hueGLPaused || window.__hueLyricsOnly) return;
         __animateRafId = requestAnimationFrame(animate);
       }
       window.__sleepHue3D = function() {
@@ -4398,6 +4398,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
       window.audioPlayer = audioEl;
 
       let __loadedAudioUrl = '';
+      let retryToken=-1, retryCount=0;
       let __pendingAudioUrl = '';
       let __nextPreloadTimer = null;
       let __nextPreloadArmed = false;
@@ -5094,7 +5095,18 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         # While a real track buffers, only its media clock and ended event
         # may advance the track. The demo clock is for tracks without audio.
         ("} else {\n            currentTimeSec += dt;", "} else if (!curTrack.audio) {\n            currentTimeSec += dt;"),
-        ("audioErrored = true;\n        usingRealAudio = false;", """audioErrored = true;
+        ("audioErrored = true;\n        usingRealAudio = false;", """if (retryToken!==audioLoadToken) {retryToken=audioLoadToken;retryCount=0;}
+        if (audioEl.error && audioEl.error.code===2 && isPlaying && __pendingAudioUrl && retryCount<2) {
+          const token=audioLoadToken;
+          const resume=audioEl.currentTime||currentTimeSec;
+          setTimeout(function(){
+            if(token!==audioLoadToken||!isPlaying||!audioEl.error)return;
+            if(!pendingSeek&&resume>0)pendingSeek={token:token,seconds:resume,ratio:null};
+            __ensureCurrentAudioLoaded(true);
+          },650*++retryCount);
+          return;
+        }
+        audioErrored = true;
         usingRealAudio = false;
         if (isPlaying) setPlayingState(false);"""),
         ("function seekToTime(targetSec) {", "let pendingSeek = null;\n      function seekToTime(targetSec, ratio) {"),
@@ -5152,18 +5164,42 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
     fx_url = os.path.relpath(fx_path, os.path.dirname(out_html)).replace(os.sep, "/")
     loader = r"""
 (function(){
-  var pending;
+  window.__hueStatus=function(message){
+    var el=document.getElementById('hueStatus');
+    if(!el){
+      el=document.createElement('div');el.id='hueStatus';el.setAttribute('role','status');
+      el.style.cssText='position:fixed;top:16%;left:50%;transform:translateX(-50%);background:white;color:#344461;font-size:13px;border-radius:15px;padding:8px 15px;z-index:99999;pointer-events:none';
+      document.body.appendChild(el);
+    }
+    el.textContent=message;clearTimeout(el.timer);
+    el.timer=setTimeout(function(){el.remove();},4500);
+  };
+  var pending,nextAttempt=0;
   window.__hueLoadFx=function(){
     if(window.__hueLyricsOnly)return Promise.resolve(false);
+    if(Date.now()<nextAttempt)return Promise.resolve(false);
     if(!pending)pending=new Promise(function(done){
-      var tag=document.createElement('script');
-      tag.src=FX_URL;
-      tag.onload=function(){done(!!window.__hueBackdropDraw);};
-      tag.onerror=function(){pending=null;done(false);};
-      document.head.appendChild(tag);
+      function load(attempt){
+        var tag=document.createElement('script');
+        tag.src=FX_URL;
+        tag.onload=function(){done(!!window.__hueBackdropDraw);};
+        tag.onerror=function(){
+          tag.remove();
+          if(attempt<2){setTimeout(function(){load(attempt+1);},600*(attempt+1));return;}
+          nextAttempt=Date.now()+15000;pending=null;done(false);
+          window.__hueStatus('特效載入失敗，音樂可繼續播放');
+        };
+        document.head.appendChild(tag);
+      }
+      load(0);
     });
     return pending;
   };
+  window.addEventListener('online',function(){
+    nextAttempt=0;
+    if(!window.__hueLite&&window.__hueGLCanvas)window.__hueLoadFx();
+  });
+
   if(window.__hueGLCanvas && !window.__hueLite)window.__hueLoadFx();
   // Sample delivered frames only while continuous rendering is expected.
   var last=0, since=0, frames=0, slow=0, grace=0;
@@ -5225,7 +5261,7 @@ def build_play_edition(src_html=DEFAULT_SRC_HTML, out_html=DEFAULT_OUT_HTML, ass
         '<meta name="apple-mobile-web-app-status-bar-style" content="default">'
         '<meta name="theme-color" content="#ffffff">'
     )
-    html = html.replace("</head>", pwa_head + '\n<style id="hueGuideStyles">' + guide_css + '</style>\n<script defer src="' + guide_url + '"></script>\n</head>', 1)
+    html = html.replace("</head>", pwa_head + '\n<style id="hueGuideStyles">' + guide_css + '</style>\n<script defer src="' + guide_url + '" onerror="this.onerror=null;var retry=document.createElement(&quot;script&quot;);retry.src=this.src;setTimeout(function(){document.head.appendChild(retry)},700)"></script>\n</head>', 1)
 
     # 掃描完整生成頁產出精簡靜態 Tailwind 3.4.17 CSS，並轉換新版空格 rgb() 語法以相容 Chromium 63（2019 Tizen 5.0 電視）
     html = remove_album_shuffle(html)
@@ -5360,7 +5396,40 @@ if(!window.__hueLyricsOnly && !window.__hueGLCanvas){
   let gl=null;
   try{gl=canvas.getContext('webgl2',config)||canvas.getContext('webgl',config)||canvas.getContext('experimental-webgl',config);}catch(e){}
   if(!gl)window.__hueUseLyrics();
-  else window.__hueGLCanvas=canvas;
+  else {
+    window.__hueGLCanvas=canvas;
+    let timer,losses=0,last=0;
+    function fallback(){
+      clearTimeout(timer);
+      window.__hueGLPaused=true;
+      if(window.__sleepHue3D)window.__sleepHue3D();
+      canvas.style.visibility='hidden';
+      window.__hueUseLyrics();
+      document.body.classList.remove('hue-prism-only','hue-prism-active','hue-prism-layer');
+      if(window.__hueStatus)window.__hueStatus('3D 畫面無法恢復，已切換至歌詞模式');
+    }
+    canvas.addEventListener('webglcontextlost',function(e){
+      e.preventDefault();
+      if(window.__hueLyricsOnly)return;
+      const now=performance.now();
+      losses=now-last<60000?losses+1:1;last=now;
+      window.__hueGLPaused=true;
+      if(window.__sleepHue3D)window.__sleepHue3D();
+      clearTimeout(timer);
+      if(losses>=3){fallback();return;}
+      timer=setTimeout(fallback,8500);
+    });
+    canvas.addEventListener('webglcontextrestored',function(){
+      clearTimeout(timer);
+      // Let three.js restore its internal caches before drawing.
+      setTimeout(function(){
+        if(window.__hueLyricsOnly||gl.isContextLost())return;
+        window.__hueGLPaused=false;
+        document.dispatchEvent(new Event('hue:glready'));
+        if(window.__wakeHue3D)window.__wakeHue3D(2400);
+      },0);
+    });
+  }
 }
 if(window.__hueLyricsOnly){resolveThreeReady();return;}
 if(!window.__hueLite && window.__hueLoadFx)window.__hueLoadFx();"""),
