@@ -257,7 +257,8 @@ def run(resources):
                     v.save_shot(c, str(out), label + '_' + cue + '.png')
             response = c.eval_js("""(() => {
                 const canvas = document.createElement('canvas');
-                const ctx = canvas.getContext('2d');
+                // Also exercise the software rasterizer on GPU-equipped desktops.
+                const ctx = canvas.getContext('2d', {willReadFrequently: true});
                 const event = HUE_MORE_BASS_EVENTS.find(([at, strength]) => at > 7600 && at < 8000 && strength >= 80);
                 const at = event[0] / 100 + .20;
                 const draw = (time, reduced = false) => {

@@ -728,12 +728,32 @@ const HUE_MORE_BANDS = [
   }
 
   function drawAirSpectrum(ctx, project, rays, power) {
+    // On narrow CPU canvases preserve about two pixels per wavelength at
+    // the tip. Spread across the projected ray, keeping the launch fixed.
+    const count = rays.length - 1;
+    const centre = rays[rays.length >> 1];
+    const origin = project(...centre.exit);
+    const middle = centre.end && project(...centre.end);
+    const tips = rays.map(ray => ray.end && project(...ray.end));
+    if (middle && tips[0] && tips[count]) {
+      const dx = middle[0] - origin[0], dy = middle[1] - origin[1];
+      const length = Math.max(1, Math.hypot(dx, dy));
+      const nx = -dy / length, ny = dx / length;
+      const span = (tips[count][0] - tips[0][0]) * nx + (tips[count][1] - tips[0][1]) * ny;
+      const increase = Math.sign(span) * Math.max(0, Math.min(count * 2, length * .42) - Math.abs(span));
+      if (increase) tips.forEach((tip, i) => {
+        if (!tip) return;
+        const offset = increase * (i / count - .5);
+        tip[0] += nx * offset;
+        tip[1] += ny * offset;
+      });
+    }
     for (let i = 1; i < rays.length; i++) {
       const a = rays[i - 1];
       const b = rays[i];
       if (!a.end || !b.end) continue;
       const start = project(...a.exit);
-      const end = project(...a.end);
+      const end = tips[i - 1];
       const f=1.68*(1-2*(i-.5)/(rays.length-1));
       // Keep the red and violet edges of the fan legible on the small 2D
       // canvas as well. Use the same wavelength order as the glass mesh.
@@ -744,7 +764,7 @@ const HUE_MORE_BANDS = [
       glow.addColorStop(.17, `rgba(${color},${alpha * .63})`);
       glow.addColorStop(.58, `rgba(${color},${alpha * .79})`);
       glow.addColorStop(1, `rgba(${color},0)`);
-      polygon(ctx, [start, end, project(...b.end), project(...b.exit)], glow);
+      polygon(ctx, [start, end, tips[i], project(...b.exit)], glow);
     }
   }
 
