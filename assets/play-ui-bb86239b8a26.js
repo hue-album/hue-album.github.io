@@ -17,7 +17,7 @@
     if(!pending)pending=new Promise(function(done){
       function load(attempt){
         var tag=document.createElement('script');
-        tag.src="assets/play-fx-5bdbc6d1281d.js";
+        tag.src="assets/play-fx-ec68df2d1a80.js";
         tag.onload=function(){done(!!window.__hueBackdropDraw);};
         tag.onerror=function(){
           tag.remove();

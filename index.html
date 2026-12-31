@@ -1125,7 +1125,7 @@ html body #btnPlayerToggleTracks:focus-visible {
 }
 #dotRepeatActive { visibility: hidden; }
 </style>
-<script defer src="assets/play-ui-66cc22f8cc6c.js" onerror="this.onerror=null;var retry=document.createElement(&quot;script&quot;);retry.src=this.src;setTimeout(function(){document.head.appendChild(retry)},700)"></script>
+<script defer src="assets/play-ui-bb86239b8a26.js" onerror="this.onerror=null;var retry=document.createElement(&quot;script&quot;);retry.src=this.src;setTimeout(function(){document.head.appendChild(retry)},700)"></script>
 </head>
 <body class="gate-locked h-[100dvh] w-screen overflow-hidden flex flex-col bg-white text-slate-100 select-none">
 
@@ -1193,7 +1193,7 @@ html body #btnPlayerToggleTracks:focus-visible {
         </button>
       </div>
     </div>
-    <small id="hueGateVersion">v826ada90</small>
+    <small id="hueGateVersion">v0c028447</small>
   </div>
   <script id="hueGatePrepaint">
     (function () {
@@ -14139,17 +14139,30 @@ function reconcile(){attachAudio();if(!available()){clearTimeout(timer);timer=nu
 function arm(){clearTimeout(timer);timer=null;if(!available()||hidden)return;timer=setTimeout(()=>{timer=null;if(!available()||down)return;if(performance.now()-lastActivity<IDLE-5){arm();return;}setHidden(true);reconcile();},Math.max(0,IDLE-(performance.now()-lastActivity)));}
 function activity(keep=prismActive){lastActivity=performance.now();setHidden(false);if(!keep)stopPrism();stop(!keep);attachAudio();arm();}
 function consume(e){if(e.cancelable)e.preventDefault();e.stopImmediatePropagation();}
+// In album view the canvas itself is interactive. In the player keep the
+// centre clear for uninterrupted visuals, but reveal the controls when a
+// mouse heads for the header or transport. A tap must still only wake.
+function reachesControls(e){
+  const mouse=e.type==='pointermove'?e.pointerType==='mouse':
+    e.type==='mousemove'&&!window.PointerEvent;
+  if(!mouse||!e.isTrusted||window.__isHueSmartTV||window.__isHueMobileDevice||innerWidth<768)return false;
+  if(!body.classList.contains('music-mode')&&!body.classList.contains('hue-prism-only'))return true;
+  return e.clientY<=Math.min(96,innerHeight*.18)||e.clientY>=innerHeight-Math.min(150,innerHeight*.25);
+}
 function input(e){
   const type=e.type,trusted=e.isTrusted,key=e.code||e.key;
   if(type==='keydown'&&e.key==='Escape'&&document.querySelector('.hue-angles.shown'))return;
   if(type==='keydown'&&prismActive&&(e.key==='Escape'||e.key==='Esc')){eatKey=null;activity(false);return;}
-  if(prismActive&&(type==='keydown'||type==='keyup')){if(eatKey===key)eatKey=null;activity();return;}
   if(trusted&&type==='keydown'&&eatKey===key){activity();consume(e);return;}
   if(trusted&&eating&&/^(pointermove|touchmove|mousemove)$/.test(type)){consume(e);return;}
   if(trusted&&type==='click'&&performance.now()<skipClickUntil){consume(e);return;}
   if(trusted&&type==='keyup'&&eatKey===key){eatKey=null;activity();consume(e);return;}
   if(type==='keydown'&&(/^Arrow(Left|Right|Up|Down)$/.test(e.key)||e.code==='KeyE')&&!e.ctrlKey&&!e.metaKey&&!e.altKey){activity();return;}
-  if(prismActive&&/^(pointermove|mousemove|touchmove|wheel|focusin)$/.test(type)){if(type==='wheel')consume(e);return;}
+  if(prismActive&&/^(pointermove|mousemove|touchmove|wheel|focusin)$/.test(type)){
+    if(reachesControls(e))activity(true);
+    if(type==='wheel')consume(e);
+    return;
+  }
   if(/^(pointerup|pointercancel|touchend|touchcancel)$/.test(type)){
     down=false;
     if(eating&&trusted){eating=false;skipClickUntil=performance.now()+500;consume(e);activity();return;}

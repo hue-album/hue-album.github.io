@@ -68,6 +68,42 @@ def run(resources):
         assert not state()['prismActive'] and not state()['controlsHidden'], state()
         assert c.eval_js("document.body.classList.contains('hue-prism-layer')")
 
+    def verify_desktop_wake():
+        # Test both layers of the real input handler. startPrism() hides the
+        # controls immediately, without shortening the natural idle checks.
+        def hide_with_fx():
+            c.eval_js("window.__hueScreensaver.startPrism()")
+            deadline = time.monotonic() + 8
+            while not (state()['controlsHidden'] and state()['prismActive'] and c.eval_js('!audioPlayer.paused')):
+                assert time.monotonic() < deadline, state()
+                time.sleep(.1)
+
+        def assert_awake():
+            s = state()
+            assert s['prismActive'] and not s['controlsHidden'] and not s['active'], s
+            assert c.eval_js("!audioPlayer.paused && !btnPlayerPlayPause.closest('[inert]')"), s
+
+        hide_with_fx()
+        c.call('Input.dispatchMouseEvent', {'type': 'mouseMoved', 'x': 140, 'y': 450})
+        assert_awake()
+        c.eval_js("document.getElementById('btnEnterMusicPlayer').click()")
+        time.sleep(.6)
+        assert c.eval_js("document.body.classList.contains('music-mode')")
+        for y in (866, 44):
+            hide_with_fx()
+            c.call('Input.dispatchMouseEvent', {'type': 'mouseMoved', 'x': 720, 'y': 390})
+            assert state()['controlsHidden'] and state()['prismActive'], state()
+            c.call('Input.dispatchMouseEvent', {'type': 'mouseMoved', 'x': 720, 'y': y})
+            assert_awake()
+        hide_with_fx()
+        for action, repeat in (('keyDown', False), ('keyDown', True), ('keyUp', False)):
+            c.call('Input.dispatchKeyEvent', {'type': action, 'key': ' ', 'code': 'Space',
+                   'autoRepeat': repeat, 'windowsVirtualKeyCode': 32, 'nativeVirtualKeyCode': 32})
+            assert_awake()
+        escape_prism()
+        c.eval_js("document.getElementById('btnBackToAlbumHome').click(); __huePlayControls.setPlayingState(false)")
+        print('[DESKTOP_BACKDROP_CONTROLS_PASSED]', flush=True)
+
     def wait_prism_track(track):
         deadline = time.monotonic() + 8
         while state()['prismTrack'] != track:
@@ -153,8 +189,12 @@ def run(resources):
                     onlySpectrum &&
                     violet > red &&
                     position.array.every(Number.isFinite) &&
-                    position.getX(red) > position.getX(violet) && position.getX(violet) > .5 &&
-                    position.getY(red) > 0 && position.getY(violet) > 0 &&
+                    // Equal-length rays swing with the beat. Compare their elevation
+                    // and common exit point, not the horizontal reach of each tip.
+                    position.getX(red) > .5 && position.getX(violet) > .5 &&
+                    position.getY(red) > position.getY(violet) && position.getY(violet) > 0 &&
+                    ['getX', 'getY', 'getZ'].every(axis =>
+                        position[axis](red - 1) === position[axis](violet + 1)) &&
                     !scene.getObjectByName('hue-more-prism-receiver');
             })()"""), "Track 01 should render the WebGL prism and its airborne spectrum without a floor projection"
             response = c.eval_js("""(() => {
@@ -1268,6 +1308,7 @@ def run(resources):
         assert c.eval_js('window.audioPlayer.paused'), 'Holding wake key toggled playback'
         c.call('Input.dispatchKeyEvent', {'type': 'keyUp', 'key': ' ', 'code': 'Space'})
         assert not state()['controlsHidden'] and c.eval_js('window.audioPlayer.paused')
+        verify_desktop_wake()
         c.call('Emulation.setDeviceMetricsOverride', {'width': 390, 'height': 844, 'deviceScaleFactor': 2, 'mobile': True})
         c.call('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}]})
         c.eval_js('window.loadTrack(1, true); window.__hueScreensaver.activity()')

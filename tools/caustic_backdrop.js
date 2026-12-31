@@ -735,8 +735,10 @@ const HUE_MORE_BANDS = [
       const start = project(...a.exit);
       const end = project(...a.end);
       const f=1.68*(1-2*(i-.5)/(rays.length-1));
-      const color=[-1.8,.1,2].map(v=>Math.round(255*(.17+.83*(.52+.46*Math.cos(2.9*f+v))))).join(',');
-      const alpha=.5*power*(Math.exp(-1.55*f*f)+.16*Math.exp(-.28*f*f));
+      // Keep the red and violet edges of the fan legible on the small 2D
+      // canvas as well. Use the same wavelength order as the glass mesh.
+      const color = spectrum[i - 1][1];
+      const alpha = .62 * power * (.6 + .4 * Math.exp(-1.05 * f * f));
       const glow = ctx.createLinearGradient(...start, ...end);
       glow.addColorStop(0, `rgba(${color},0)`);
       glow.addColorStop(.17, `rgba(${color},${alpha * .63})`);
