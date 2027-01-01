@@ -562,7 +562,7 @@ dialog .viewTools button,#lightbox .dismiss{display:grid;place-items:center;widt
   <span class="song" aria-hidden="true">〈給我〉</span>
   <span id="audioStatus" role="status" aria-live="polite"></span>
 </div>
-<audio id="score" preload="none" loop playsinline src="assets/more-f351b51e1ad9.mp3"></audio>
+<audio id="score" preload="none" playsinline src="assets/more-f351b51e1ad9.mp3"></audio>
 <div id="prints"><picture data-at="8.6"><source media="(max-aspect-ratio:11/10)" srcset="assets/view-f9b15af9f14a.webp"><img src="assets/view-cf2b9146fa92.webp" alt="三變光柵卡" loading="lazy"></picture>
 <picture data-at="17"><source media="(max-aspect-ratio:11/10)" srcset="assets/view-b32062b9e302.webp"><img src="assets/view-037216e0a85b.webp" alt="三變光柵卡" loading="lazy"></picture>
 <picture data-at="30.6"><source media="(max-aspect-ratio:11/10)" srcset="assets/view-32d272427680.webp"><img src="assets/view-273187cfa9c9.webp" alt="透明壓克力抽拉封套" loading="lazy"></picture>
@@ -839,7 +839,7 @@ function timing(pct){
  const u=clamp(pct/100)*N;
  // The credit leaf lifts out of the exploded view. Hold the remaining
  // parts on their paths until it has passed the camera.
- const credit=fade(42.6,46,u)*(1-fade(51,54.35,u));
+ const credit=fade(42.6,46,u)*(1-fade(51,54.5,u));
  const x=clamp(u-92.5,0,41.5);
  const t=u-clamp(u-46,0,5)-clamp(u-92.5,0,34);
  return {t,credit,x,u}
@@ -889,11 +889,9 @@ function layout(pct,W,H,state){
  const stack=fade(22,25.4,x)*(1-fade(34,39.32,x));
  const night=1-fade(9.85,12.35,x)+fade(22.35,24.65,x);
  if(credit>0){
-   const face=thin?[.5,.397,.594,.87,1.6,-181,-1.1]:[.336,.49,.814,.54,1.8,-182.5,-1.65];
-   const faceM=pose(face);
-   const yaw=mix(-178,-182,fade(45.8,51.2,u));
-   faceM.r=rot(1.6,yaw,mix(-2.4,.6,fade(45.88,51.23,u)));
-   return {t,u,x,credit,face:faceM,shot:pose(path),select,handset,wings,stack,night}
+   const frame=thin?[.5,.397,.594,.87]:[.336,.49,.814,.54];
+   const face=pose([...frame,1.6,-180,-.9]);
+   return {t,u,x,credit,face,shot:pose(path),select,handset,wings,stack,night}
  }
  const enter=fade(0,3.15,x),out=fade(34,39.32,x);
  if(x>0&&x<39.32){
@@ -965,30 +963,28 @@ function optics(pct,W,H,hinges,turn=0,choice){
  a.t=t;a.lamp=select.lamp;a.optic=[0,0,0,0];a.select=select;
  if(credit>0){
    const card=a.draws.find(d=>d.mesh===30);
-   const k=credit;
-   // Keep the original press-printed back. A rotation uncovers the actual
-   // back UVs instead of compositing a second, mirrored label.
+   // Both legs meet at the same stationary pose. Keep the printed back
+   // still while the credits are readable, even when scrolling backwards.
    if(card){
     const original=card.m;
     const {pitch,yaw,roll}=a.pose;
-    const reverse=rot(mix(pitch,1.6,k),mix(yaw,u<51?-178:-182,k),mix(roll,-1,k));
-    const r=k>.9999?face.r:reverse;
-    card.p={x:mix(a.pose.x,face.x,k),y:mix(a.pose.y,face.y,k),s:mix(a.pose.s,face.s,k)};
+    const lift=u<46?credit:1,slide=u>51?1-credit:0;
+    const r=rot(mix(pitch,face.pitch,lift)+24*slide,
+                mix(yaw,face.yaw,lift)-49*slide,
+                mix(roll,face.roll,lift)-32*slide);
     const originX=original[12]+(a.thin?61:472)*fade(43.8,49.7,t);
     const originY=original[13]-(a.thin?541:74)*fade(43.8,49.7,t);
-    card.m=mat(move(originX*(1-k),originY*(1-k),mix(original[14],4.5,k)),r);
-    if(u>50.99){
-     const slide=fade(51,54.35,u);
-     const r=rot(1.6+slide*24,-182-49*slide,.6-32*slide);
-     card.m=mat(move((a.thin?-105:-338)*slide,(a.thin?300:131)*slide,4.5+62*slide),r);
-     card.p=face;
-    }
+    card.m=mat(move(originX*(1-lift)+(a.thin?-105:-338)*slide,
+                    originY*(1-lift)+(a.thin?300:131)*slide,
+                    mix(original[14],4.5,lift)+62*slide),r);
     card.order=card.m[14];
-    a.pose=card.p
+    // Return the ambient shadow to the unfolding PET as the card leaves.
+    a.pose={x:mix(a.pose.x,face.x,credit),y:mix(a.pose.y,face.y,credit),s:mix(a.pose.s,face.s,credit)};
+    card.p=slide>0?face:a.pose
    }
-   for(const d of a.draws)if(d!==card)d.opacity*=1-fade(.04,.75,k);
+   for(const d of a.draws)if(d!==card)d.opacity*=1-fade(.04,.75,credit);
    a.draws=a.draws.filter(d=>d.opacity>.001);
-   a.optic[3]=k;
+   a.optic[3]=credit;
    return a
  }
  if(x<=0)return a;
@@ -1064,6 +1060,7 @@ function optics(pct,W,H,hinges,turn=0,choice){
  }
  return a
 }
+
 const vertexShader="#version 300 es\nprecision highp float;\nlayout(location=0) in vec3 aP;\nlayout(location=1) in vec3 aN;\nlayout(location=2) in vec2 aT;\nuniform mat4 model;\nuniform vec4 project;\nuniform float distanceToEye;\nout vec2 uv;\nout vec3 n, local, world, localN;\nvoid main(){\n local=aP/256.;\n localN=aN;\n world=(model*vec4(local,1.)).xyz;\n uv=aT;\n n=mat3(model)*aN;\n float w=1.-world.z/distanceToEye;\n gl_Position=vec4(project.xy*w+project.zw*world.xy,-world.z/770.,w);\n}";
 const objectShader="#version 300 es\nprecision highp float;\nprecision highp int;\nin vec2 uv;\nin vec3 n,local,world,localN;\nout vec4 frag;\nuniform sampler2D imageTex,red,green,blue,relief;\nuniform mat4 model;\nuniform int kind,sheetInk;\nuniform vec4 optic;\nuniform vec3 lampRGB;\nuniform float visibility,lightness,distanceToEye,temperature;\nconst vec3 ice=vec3(.85,.92,1.);\nconst vec3 lamp=vec3(1.,.972,.952);\nconst vec3 cool=vec3(.48,.64,1.);\nconst vec3 ink=vec3(.014,.018,.031);\nfloat sq(float v){return v*v;}\nfloat bell(float x,float w){return exp(-sq(x/w));}\nfloat strip(float x,float a,float b){return 1.-smoothstep(a,b,abs(x));}\nvoid finish(vec3 c,float a){\n float v=clamp(a*visibility,0.,1.);\n if(v<.002)discard;\n frag=vec4(min(vec3(1.),max(vec3(0.),c))*v,v);\n}\nvec3 hueFilm(float a){\n return .54+.46*cos(6.2831853*(a+vec3(.0,.335,.65)));\n}\nvoid main(){\n vec3 eye=normalize(vec3(0.,0.,distanceToEye)-world);\n vec3 N=normalize(n);if(dot(eye,N)<0.) N=-N;\n vec3 ref=reflect(-eye,N);\n mat3 M=mat3(model);\n float nv=abs(dot(N,eye));\n float edge=pow(1.-nv,3.15);\n float sx=ref.x+ref.y*.19,sy=ref.y+ref.x*.10;\n float stripA=strip(sx+.81,.025,.062)*smoothstep(-.65,.61,sy);\n float stripB=strip(sx-.76,.006,.034)*smoothstep(-.44,.61,sy);\n float stripC=strip(sy-.57,.018,.055)*(.45-.4*ref.x);\n float box=bell(sx+.61,.39)*bell(sy-.53,.226);\n float key=stripA+.62*stripB+.45*stripC+box*.35;\n float fill=.5+.5*ref.y;\n float top=clamp(.5+world.y/145.,0.,1.);\n float lit=lightness;\n if(kind==1){\n   if(localN.z<-.85){\n     vec3 paper=texture(imageTex,uv).rgb;\n     vec3 printColor=1.-(1.-paper)*(1.+.75*optic.w);\n     finish(printColor*mix(mix(vec3(.72,.75,.82),lamp,.26+.62*top),vec3(.988,.985,.976),optic.w*.91),1.);\n   }else if(abs(localN.z)<.85){\n     finish(mix(vec3(.27,.32,.4),ice,.4+N.y*.47),1.);\n   }else{\n     float lens=uv.x*369.;\n     float lp=(fract(lens)-.5)*2.*(1.-smoothstep(.22,1.,fwidth(lens)));\n     float q=clamp(.5+dot(eye,M[0])*1.55+lp*.045,0.,1.);\n     vec3 r=texture(red,uv).rgb,g=texture(green,uv).rgb,b=texture(blue,uv).rgb;\n     vec3 art=mix(mix(b,g,smoothstep(.18,.44,q)),r,smoothstep(.56,.82,q));\n     float ao=.99-.048*abs(lp);\n     vec3 dye=art*vec3(1.11,1.19,1.24)+vec3(.0,.013,.02);\n     float grazing=pow(1.-nv,4.);\n     vec3 spec=ice*(.017+.038*key+.083*stripC+.026*bell(sx-.38,.15)*fill);\n     finish(dye*ao*(.99+.085*top-.13*grazing)+spec+vec3(.15)*grazing,1.);\n   }\n   return;\n }\n if(kind==2){\n   float a=texture(imageTex,uv).a;\n   vec3 black=ink+mix(vec3(.006),vec3(.016,.019,.025),top)+ice*(.012*fill+.026*key);\n   finish(black,a);return;\n }\n if(kind==3){\n   // Polished acrylic, internal edge reflections & hairline surface glints.\n   float isSide=1.-smoothstep(.13,.975,abs(localN.z));\n   float thick=abs(localN.z)<.08?1.:0.;\n   float boundary=max(abs(local.x),abs(local.y));\n   float line=1.-smoothstep(.04,.32,abs(65.23-boundary));\n   float ridge=1.-smoothstep(.05,.36,abs(64.96-boundary));\n   float lead=strip(abs(sx+.004)-.605,.004,.07)*fill;\n   float gloss=(.14*stripA+.085*stripB+.076*stripC+.041*box+.024*lead);\n   float satin=.043*fill*fill+.016*lit;\n   float bar=strip(abs(fract(local.z*.32+.42)-.5),.015,.089);\n   float foreshort=1.-smoothstep(.5,2.5,fwidth(local.z));\n   bar=mix(.19,bar,foreshort);\n   float glint=abs(N.y)*.4+abs(N.x)*.28;\n   vec3 rim=mix(vec3(.018,.026,.046),vec3(.93,.96,1.),.21*fill+.29*bar+.16*key+.72*(1.-thick)+glint*.31);\n   rim+=.28*top*top;\n   rim*=.48+.52*fill;\n   rim+=mix(vec3(.39,.04,.045),vec3(.07,.17,.54),smoothstep(-50.,50.,local.x))*(.5-.25*lit)*fill;\n   vec3 c=mix(mix(vec3(.74,.82,.95),vec3(.9,.96,1.),key),rim,isSide);\n   float cov=.012+.035*satin+.033*edge+gloss;\n   c=mix(c,vec3(.87,.945,1.),.67*line);\n   cov=mix(cov,.31+.47*bar+.14*key+.14*(1.-thick),isSide);\n   cov=max(cov,line*.58+ridge*.105);\n   // Two stationary studio panels sweep across the acrylic only as the sleeve tilts.\n   float a=(local.x*.75-local.y*.51)/131.-N.x*.46+.204;\n   float b=(local.x*.86+local.y*.53)/131.-N.x*.8-.308;\n   float corner=bell(a+.043,.126)*(.16+.84*(1.-smoothstep(-.009,.012,a)));\n   float low=bell(b-.04,.115)*smoothstep(-.002,.006,b);\n   float sheen=.156*corner+.018*strip(a+.024,.002,.006)+.053*low;\n   sheen+=.017*bell(a-.197,.033)+.057*bell(a+.126,.158);\n   cov+=float(local.z>7.95)*sheen*smoothstep(.95,1.,abs(localN.z));\n   if(local.z>7.95)c=mix(c,vec3(1.),.12);\n   finish(c,cov);return;\n }\n if(kind==4){\n   vec4 signet=texture(imageTex,uv);\n   vec3 normal=texture(relief,uv).rgb*2.-1.;\n   vec3 nr=normalize(M*normal);\n   vec3 rr=reflect(-eye,nr);\n   float s=bell(rr.x+.36*rr.y+.18,.198)*.73+bell(rr.y-.34,.121)*.72+.23*key;\n   vec3 c=signet.rgb*vec3(1.16,1.32,1.73)+lamp*(.11+s*.9);\n   finish(c,signet.a);return;\n }\n if(kind==14){\n   // A glass lightbox beneath the physical 125 mm sheet. Its printed\n   // column fits the screen while the clear side margins overhang it.\n   vec2 v=local.xy*vec2(1.,1.26);\n   vec2 q=abs(v)-vec2(25.7,62.45);\n   float d=length(max(q,0.))+min(max(q.x,q.y),0.)-10.65;\n   float aa=max(.084,.72*fwidth(d));\n   float edgeA=1.-smoothstep(-aa,aa,d);\n   if(edgeA<.002)discard;\n   float k=.5+.5*sin(.071*v.y+.045*v.x+.42*N.y);\n   vec3 rim=mix(vec3(.1,.124,.146),ice,k*.87);\n   rim=mix(rim,vec3(.04,.04,.05),smoothstep(.42,.95,-d));\n   rim+=.7*strip(d+.72,.02,.22);\n   float windowA=smoothstep(2.15-aa,2.24+aa,-d);\n   vec3 cell=lampRGB+vec3(.012);\n   vec3 glass=cell*(.96+.036*cos(v.y*.044));\n   glass+=vec3(.085,.089,.092)*smoothstep(44.,69.,v.y+v.x*.56);\n   glass*=1.-.975*(1.-smoothstep(.63,1.02,length(vec2(max(abs(v.x)-5.6,0.),v.y-67.35))));\n   finish(mix(rim,glass,windowA),edgeA);return;\n }\n if(kind==5||kind==7||kind==10||kind==12){\n   float side=1.-smoothstep(.1,.995,abs(localN.z));\n   float rim=0.;\n   vec2 q=abs(local.xy)-52.5;\n   float sd=length(max(q,0.))+min(max(q.x,q.y),0.)-10.;\n   if(kind==12)rim=1.-smoothstep(.07,.34,abs(sd+.27));\n   if(kind==5)rim=strip(abs(local.x)-62.18,.06,.44);\n   if(kind==7)rim=strip(max(abs(local.x),abs(local.y))-62.13,.07,.46);\n   if(kind==10)rim=strip(length(local.xy)-59.86,.01,.22);\n   float scatter=side*(.25+.35*key+.19*edge);\n   float flicker=.5+.5*sin(3.85*world.x-1.7*world.y+4.*world.z);\n   vec3 a=mix(vec3(.67,.75,.88),vec3(.38,.48,.61),lit);\n   vec3 c=mix(a,ice,smoothstep(-.8,.75,sy)*.63);\n   c=mix(c,vec3(.98,1.,1.),clamp(key+rim*.6,0.,1.));\n   c=mix(c,mix(vec3(.084,.113,.16),vec3(.92,.96,1.),.16+.4*fill+.22*flicker+.35*key+.16*rim),side);\n   float base=kind==12?.13:kind==5?.10:kind==10?.047:.048;\n   float alpha=base+.09*edge+.12*key+.043*box+.32*rim+scatter;\n   if(kind==12){\n     float line=.076*strip(.76*uv.x+uv.y-.41-.8*N.y,.19,.21);\n     alpha+=line;\n   }\n   if(kind==12){\n     // Leave the printed disc visible under five clear PET sheets.\n     alpha=mix(alpha,.018+.13*rim+.21*side+.023*key,optic.z);\n     alpha=mix(alpha,.038+.40*rim+.45*side+.05*key,optic.x+optic.y);\n     c+=optic.x*lampRGB*.36;\n     c=mix(c,vec3(.21,.27,.35),.72*optic.y*rim);\n   }\n   finish(c,alpha);return;\n }\n if(kind==6||kind==11||kind==13){\n    vec4 dye=texture(imageTex,uv);\n    vec3 c=dye.rgb;\n    float a=dye.a;\n    if(kind==13){\n     a=min(a*1.33,1.);\n     float white=smoothstep(.68,.95,min(c.r,min(c.g,c.b))/max(max(c.r,max(c.g,c.b)),.0001));\n     c=c*vec3(1.09,1.,1.19)+vec3(.01,.016,.03);\n     vec2 mm=(uv-.5)*125.;\n     // Matching ink transmits the backlight. Opposite ink goes dark.\n     // The PET circles only filter where their printed area lies.\n     float litArea=optic.x*(1.-smoothstep(30.,33.,abs(mm.x)))+\n                   optic.y*(1.-smoothstep(31.,47.,length(mm)));\n     litArea*=1.-white;\n     float matchInk=lampRGB[sheetInk];\n     a*=1.-litArea*matchInk*.996;\n     c=mix(c,vec3(.035,.025,.062),litArea*(1.-matchInk)*.95);\n     float clarity=optic.z*(1.-white);\n     a*=1.-.56*clarity;\n     a=mix(a,min(1.,a*1.65),white*max(optic.z,optic.x));\n     c=mix(c,vec3(1.),white*max(optic.z,optic.x));\n    }else if(kind==6){\n     c=c*vec3(1.04,1.08,1.21)+ice*key*.09;\n    }else{\n     c=vec3(1.);a=min(1.,a*(1.36+.64*optic.z));\n    }\n    // Only the white artwork casts a contact shadow, shaped by its own\n    // alpha. The PET song titles sit outside the coloured lyric columns.\n    if(optic.z>0. && (kind==11 || (kind==13 && abs(uv.x-.5)>.17))){\n      vec2 texel=1./vec2(textureSize(imageTex,0));\n      vec4 dab=textureLod(imageTex,uv+vec2(-.4,.8)*texel,2.7);\n      float lo=min(dab.r,min(dab.g,dab.b)),hi=max(dab.r,max(dab.g,dab.b));\n      float mask=kind==11?1.:smoothstep(.42,.79,lo/max(hi,.0001));\n      float shadow=min(.72,dab.a*1.52)*mask*optic.z;\n      float alpha=a+(1.-a)*shadow;\n      c=mix(vec3(.114,.129,.179),c,a/max(alpha,.00001));\n      a=alpha;\n    }\n    finish(c,a);return;\n }\n if(kind==8||kind==9){\n   vec2 v=local.xy;\n   float r=length(v);\n   vec2 plane=(M*vec3(v,0.)).xy;\n   float angle=atan(plane.y,plane.x);\n   float rr=r/59.;\n   vec3 face=M[2]*sign(M[2].z);\n   float sector=angle+.47*face.x-.34*face.y+.032*rr;\n   float streak=cos(4.*sector-.85);\n   float light=pow(max(.0,.5+.5*streak),2.);\n   float shade=.5+.5*cos(sector*2.-.05);\n   float phase=sector*1.27323954+.25*rr+.14;\n   float spectrum=pow(max(0.,.5+.5*cos((phase+.21)*6.2831853)),1.65);\n   vec3 tint=hueFilm(phase*1.+.13);\n   float fleck=pow(max(.0,cos(4.*sector+1.42)),17.);\n   float vband=cos(sector*8.-.5);\n   float shine=pow(max(.0,.5+.5*cos(4.*sector+1.95)),8.);\n   float mainLight=pow(abs(cos(sector-.62)),8.);\n   float radial=cos(rr*4.1+2.*sector);\n   float strength=.13+.35*light+.20*shade+.042*vband+.18*shine+.032*radial;\n   vec3 silver=mix(vec3(.105,.119,.159),vec3(.855,.894,.99),strength);\n   silver+=.075*mainLight-.028*cos(12.*sector)+.016*cos(18.*sector);\n   vec3 neon=vec3(.157,.141,.157)+tint*vec3(.88,.85,.94);\n   vec3 foil=mix(silver,neon,spectrum*(.46+.31*(1.-shade)+.148*sin(4.*sector+3.2)));\n   foil+=hueFilm(phase*1.21+.095)*.06*mainLight;\n   foil*=.795+.132*smoothstep(.37,.78,rr)+.059*shade;\n   foil+=ice*(.118*light+.153*fleck+.108*stripC+.022*mainLight+.093*shine);\n   foil+=lamp*pow(abs(cos(4.*sector-.965)),13.)*.023;\n   float ruling=(.014*sin(14.*r)+.006*cos(9.*r))*(1.-smoothstep(.114,.36,fwidth(r)));\n   vec3 c=foil+vec3(ruling);\n   if(kind==8){\n      c=mix(silver,ice,.26+.29*fleck+.17*shine);\n      c+=.15*strip(r-20.96,.035,.11)+.09*strip(r-22.42,.029,.1);\n      c-=.115*strip(r-21.27,.06,.16)+.085*strip(r-58.28,.027,.12);\n      c*=.72+.27*strip(r-22.83,.055,.14)+.26*strip(r-59.17,.1,.27);\n   }\n   if(kind==9)c*=1.-.24*strip(r-23.27,.08,.19)-.18*strip(r-57.82,.08,.19)-.035*strip(r-34.4,.03,.12);\n   // The silver reflection continues under the lettering. The five PET\n   // sheets diffuse the specular peaks without a painted band on the disc.\n   vec3 glazed=.845*c+vec3(.041,.053,.069);\n   if(kind==8)glazed=mix(glazed,ice,.18+.15*fleck);\n   c=mix(c,glazed,optic.z);\n   finish(c,1.);return;\n }\n finish(vec3(0.),0.);\n}";
 const stageShader="#version 300 es\nprecision highp float;\nin vec2 uv;\nout vec4 frag;\nuniform sampler2D layer;\nuniform vec2 size;\nuniform vec4 centre;\nuniform vec4 env,optic;\nuniform vec3 lampRGB;\nuniform float progress;\nuniform float hue;\nfloat sq(float x){return x*x;}\nfloat soft(vec2 x,vec2 w){x/=w;return exp(-dot(x,x));}\nfloat film(vec2 p){\n vec3 q=fract(vec3(p.xyx)*vec3(.1031,.11369,.13787));\n q+=dot(q,q.yzx+19.19);\n return fract((q.x+q.y)*q.z);\n}\nvec4 sampleAt(vec2 p,float px){return textureLod(layer,p,max(0.,log2(max(1.,px))));}\nfloat shadowAt(vec2 p,float px){\n  vec2 offset=vec2(.54,-.77)*px/size;\n  return (sampleAt(p+offset,px).a+sampleAt(p-offset,px).a\n         +sampleAt(p+vec2(-offset.y,offset.x),px).a+sampleAt(p-vec2(-offset.y,offset.x),px).a)*.25;\n}\nvoid main(){\n float ratio=size.x/size.y;\n float h=size.y;\n float grain=film(gl_FragCoord.xy);\n vec2 sc=vec2(ratio,1.);\n vec2 pos=(uv-.5)*sc;\n vec2 cp=(uv-centre.xy)*sc;\n float scale=centre.z;\n float level=centre.w;\n float light=env.x;\n float red=env.y;\n float grounded=env.z;\n float phone=env.w;\n float section=smoothstep(56.,63.,progress)*(1.-smoothstep(69.,74.,progress));\n float close=smoothstep(89.,98.3,progress);\n float w=clamp(scale,.29,.82);\n vec2 P=vec2(cp.x,uv.y-level)/w;\n float depth=-P.y;\n float spread=.015+.31*max(depth,.0);\n float R=smoothstep(1.,24.,-hue);\n float B=smoothstep(1.,24.,hue);\n float G=1.-max(R,B);\n vec3 redlight=vec3(.99,.055,.163);\n vec3 cyan=vec3(.176,.41,1.);\n vec3 green=vec3(.014,.715,.48);\n vec3 key=R*redlight+G*green+B*cyan;\n vec3 night=vec3(.014,.018,.031)+vec3(.011,.018,.034)*uv.y;\n night+=vec3(.043,.062,.102)*soft(cp-vec2(.13,.17),vec2(.61,.53));\n night+=vec3(.013,.015,.024)*soft(pos-vec2(-.28,.53),vec2(.7,.49));\n night+=.184*key*soft(cp-vec2(-.135,.013),vec2(.376,.316));\n night+=.115*cyan*soft(cp-vec2(.193,-.059),vec2(.36,.35));\n night+=section*(vec3(.05,.047,.099)*soft(pos-vec2(.34,.01),vec2(.77,.74))+.085*vec3(.37,.49,1.)*soft(pos+vec2(.39,.38),vec2(.57,.47)));\n if(grounded>.001){\n  vec2 x=P;\n  x.x-=close*.16;\n  float fade=1.-smoothstep(-.028,.221,x.y);\n  float floorL=exp(-sq((x.y+.12)/.55));\n  float back=exp(-sq((x.y-.085)/.15));\n  vec3 stage=vec3(.045,.057,.081)*floorL;\n  vec3 a=mix(redlight,key,.28+.28*G),b=mix(cyan,key,.18);\n  vec3 caustic=a*.46*exp(-sq((x.x+.452+.089*depth)/(.162+.28*abs(depth))))\n              +b*.48*exp(-sq((x.x-.502-.19*depth)/(.153+.22*abs(depth))))\n              +green*(.04+.31*G)*exp(-sq(x.x/.27));\n  stage+=caustic*(.88*floorL+.12*back);\n  stage+=.19*caustic*exp(-sq((x.y-.09)/.07));\n  stage*=.73+.25*exp(-sq(x.x/1.3));\n  float nearShadow=soft(P-vec2(.03,0.),vec2(.527,.061));\n  float wideShadow=soft(P-vec2(.017,0.),vec2(.636,.15));\n  stage=mix(stage,vec3(.002,.003,.008),.21*wideShadow+.67*nearShadow);\n  night+=stage*fade*grounded;\n  if(depth>-.018){\n    vec2 refl=vec2(uv.x+(.0018*grain-.0009)*depth,2.*level-uv.y);\n    refl.x-=(uv.x-centre.x)*.10*depth;\n    vec4 reflection=sampleAt(refl,h*w*(.004+.101*max(0.,depth)));\n    float strength=.36*exp(-max(0.,depth)*6.05)*grounded*smoothstep(-.012,.016,depth);\n    night=night*(1.-reflection.a*strength)+reflection.rgb*strength;\n  }\n }\n vec3 day=mix(vec3(.818,.856,.913),vec3(.94,.958,.984),smoothstep(-.75,.58,-pos.x*.67+pos.y*.83));\n day+=vec3(.045,.046,.037)*soft(pos-vec2(-.038,.05),vec2(.49,.56));\n day+=vec3(.045,.004,.019)*soft(pos+vec2(.46,.34),vec2(.54,.46));\n day-=vec3(.09,.068,.018)*soft(pos-vec2(.83,.47),vec2(.39,.6));\n day+=.027*vec3(1.,.92,.8)*exp(-sq((pos.x+.45*pos.y+.5)/.46));\n vec4 obj=textureLod(layer,uv,0.);\n float shade=0.;\n if(light>0.||section>0.){\n   vec2 shift=vec2(-.036,.064)/sc;\n   shade=.16*shadowAt(uv+shift,clamp(.034*h,8.,115.))\n        +.25*shadowAt(uv+shift*.3,clamp(.012*h,6.,58.))\n        +.08*shadowAt(uv+shift*1.5,clamp(.078*h,9.,198.));\n   shade+=.047*soft(cp-vec2(.061,-.058),vec2(.52,.33));\n }\n day*=1.-vec3(1.,.947,.835)*shade;\n night*=1.-section*shade;\n night=mix(night,vec3(.025,.032,.058)+.035*vec3(.55,.63,.95)*soft(cp,vec2(.7,.64)),max(optic.x,optic.z)*.9);\n night+=optic.x*(.29*lampRGB+.018)*soft(cp,vec2(w*.53,w*.65));\n night+=optic.x*.092*lampRGB*soft(cp,vec2(w*.81,w*.91));\n night+=optic.z*vec3(.105,.085,.19)*soft(cp+vec2(.042,.057),vec2(.454,.493));\n day=mix(day,vec3(.885,.90,.926)+vec3(.092)*soft(cp-.03,vec2(.63,.55)),optic.y*.65);\n vec3 ground=mix(night,day,light);\n vec3 col=ground*(1.-obj.a)+obj.rgb;\n // Diffuse the unoccupied wings as they travel behind the controls.\n float margin=mix(smoothstep(.517,.66,uv.x),1.-smoothstep(.385,.488,uv.y),phone);\n if(phone>=0.)col=mix(col,day,.935*margin*optic.y);\n if(red>.0){\n    float intensity=clamp(col.r*1.2-.09,.0,1.);\n    vec3 bath=vec3(.049,.009,.014)+vec3(.98,.087,.067)*intensity;\n    bath*=.75+.34*soft(cp,vec2(.55,.56));\n    col=mix(col,bath,red);\n }\n col*=1.-.14*smoothstep(.22,1.14,length(pos*vec2(.75,1.)));\n col+=(grain-.5)*(.011+.006*grounded)*(1.-.62*obj.a);\n frag=vec4(col,1.);\n}";
@@ -1330,12 +1327,12 @@ function autoTick(ts){
  const delta=a.prev?clamp((ts-a.prev)/1000,0,.25):0;
  a.prev=ts;
  let next=a.time;
- if(!musicIntent)next+=delta;
+ if(score.ended)next=duration;
+ else if(!musicIntent)next+=delta;
  else{
    const clock=score.currentTime;
    const ready=pendingSeek===null&&!score.paused&&!score.seeking&&score.readyState>=2;
    if(ready&&clock>a.time){next=clock;a.wait=0}
-   else if(ready&&a.time>duration-1&&clock<1)next=duration;
    else if((a.wait+=delta)>8)soundFault(playSerial)
  }
  a.time=Math.min(duration,next);
@@ -1361,7 +1358,13 @@ function controlLayout(t){
  deck.classList.toggle('light',stage.classList.contains('day'));
  if(deck.classList.contains('ended')!==ended){
    deck.classList.toggle('ended',ended);
-   if(ended&&document.activeElement===down)document.querySelector('.return').focus({preventScroll:true});
+   if(ended){
+     // Stop once on arrival, whether the listener scrolled or used the tour.
+     // Returning to the top stays silent until a new, deliberate play request.
+     changeSound(false);
+     if(score.readyState&&score.currentTime>0)score.currentTime=0;
+     if(document.activeElement===down)document.querySelector('.return').focus({preventScroll:true})
+   }
    down.disabled=ended
  }
  flipButton.hidden=!!auto||t>.09||!(draw||fallbackMode);
@@ -1419,6 +1422,7 @@ function bindPlayer(){
   angle=drift=0;freeze=false;stateButtons();measure()
  })
 }
+
 const $=s=>document.querySelector(s),all=s=>Array.from(document.querySelectorAll(s));
 const canvas=$('#album'),stage=$('#stage'),still=$('#still'),finish=$('#finish'),mast=$('.mast');
 const down=$('.swipe'),progress=$('#runner'),bar=$('.track i'),num=$('#nStart'),intro=$('.intro'),words=all('.verse span');
