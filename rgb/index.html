@@ -22,8 +22,8 @@
 <meta property="og:url" content="https://hue-album.github.io/rgb/">
 <link rel="canonical" href="https://hue-album.github.io/rgb/">
 <script>
-/* 預購開放時，將賣貨便完整連結貼進下面這對引號，頁首和頁尾會一起啟用。 */
-window.HUE_STORE_URL = "";
+/* 頁首與頁尾共用賣貨便連結。修改後請重新產生網頁，以同步無 JavaScript 版。 */
+window.HUE_STORE_URL = "https://myship.7-11.com.tw/general/detail/GM2612171353457";
 document.documentElement.classList.add("has-js");
 </script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='17' r='16' fill='%23f51832'/%3E%3Ccircle cx='16' cy='46' r='16' fill='%2307ba67'/%3E%3Ccircle cx='48' cy='46' r='16' fill='%233445f9'/%3E%3C/svg%3E">
@@ -408,7 +408,7 @@ dialog .viewTools button,#lightbox .dismiss{display:grid;place-items:center;widt
 <main id="journey">
 <header class="mast">
   <img class="brand" src="assets/hue-00645de34e7d.svg" alt="hue">
-  <a class="buy" role="link" aria-disabled="true"><span class="label">賣貨便預購</span><span class="status">尚未開放</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" class="jump" aria-hidden="true"><path d="M4 20 20 4 M5 4h15v15"/></svg></a>
+  <a class="buy" href="https://myship.7-11.com.tw/general/detail/GM2612171353457" target="_blank" rel="noopener noreferrer"><span class="label">前往賣貨便預購</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" class="jump" aria-hidden="true"><path d="M4 20 20 4 M5 4h15v15"/></svg></a>
 </header>
 <div id="stage">
   <canvas id="album" aria-hidden="true"></canvas>
@@ -490,7 +490,7 @@ dialog .viewTools button,#lightbox .dismiss{display:grid;place-items:center;widt
 <picture data-at="100"><source media="(max-aspect-ratio:11/10)" srcset="assets/view-d088cb93c41f.webp"><img src="assets/view-15b31b5bd9c8.webp" alt="hue《RGB》" loading="lazy"></picture></div>
 <footer id="finish">
   <p>是一場毀滅，還是一場重生？</p>
-  <a class="buy" role="link" aria-disabled="true"><span class="label">賣貨便預購</span><span class="status">尚未開放</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" class="jump" aria-hidden="true"><path d="M4 20 20 4 M5 4h15v15"/></svg></a>
+  <a class="buy" href="https://myship.7-11.com.tw/general/detail/GM2612171353457" target="_blank" rel="noopener noreferrer"><span class="label">前往賣貨便預購</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" class="jump" aria-hidden="true"><path d="M4 20 20 4 M5 4h15v15"/></svg></a>
   <div class="note">3D 示意</div>
   <button type="button" class="return" aria-label="回到頁首"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.4" aria-hidden="true"><path d="M12 22V3M4 11l8-8 8 8"/></svg></button>
 </footer>
@@ -1315,17 +1315,26 @@ const down=$('.swipe'),progress=$('#runner'),bar=$('.track i'),num=$('#nStart'),
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
 function enableStore(){
  const value=(window.HUE_STORE_URL||'').trim();
- if(!value)return;
+ let href='';
  try{
   const to=new URL(value);
-  if(to.protocol!=='https:'||to.username||to.password)return;
-  for(const link of all('.buy')){
-   link.href=to.href;
-   link.target='_blank';link.rel='noopener noreferrer';
+  if(to.protocol==='https:'&&!to.username&&!to.password)href=to.href
+ }catch{}
+ for(const link of all('.buy')){
+  if(href){
+   link.href=href;link.target='_blank';link.rel='noopener noreferrer';
    link.removeAttribute('aria-disabled');link.removeAttribute('role');
    link.querySelector('.label').textContent='前往賣貨便預購'
+  }else{
+   link.removeAttribute('href');link.removeAttribute('target');link.removeAttribute('rel');
+   link.setAttribute('role','link');link.setAttribute('aria-disabled','true');
+   link.querySelector('.label').textContent='賣貨便預購';
+   if(!link.querySelector('.status')){
+    const status=document.createElement('span');
+    status.className='status';status.textContent='尚未開放';link.append(status)
+   }
   }
- }catch{}
+ }
 }
 enableStore();
 let W=0,H=0,end=0,goal=0,screenT=0,frame=0,prev=0,draw=null,last='',fallbackMode=false;
