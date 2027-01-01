@@ -246,6 +246,27 @@ h1 .sig{width:.19em;height:.176em;display:block;position:absolute;right:-.195em;
 @media(max-width:340px){:root{--gap:7px}#runner{gap:9px}#runner .track{width:66px}}
 @media(prefers-reduced-motion:reduce){#deck .sound[data-state=waiting]:after{animation:none}}
 @media(forced-colors:active){#deck button,#deck.light button{color:ButtonText;background:ButtonFace;border-color:ButtonText}}
+#deck .playHint{
+ position:absolute;left:calc(var(--key) / 2);bottom:calc(100% + 10px);
+ display:grid;justify-items:center;gap:7px;white-space:nowrap;pointer-events:none;
+ font:500 clamp(12px,.92vw,15px)/1.25 TC,"PingFang TC","Microsoft JhengHei",sans-serif;
+ letter-spacing:.13em;padding-left:.13em;text-shadow:0 1px 8px #08091644;
+ transform:translateX(-50%);opacity:.92;
+ transition:opacity 1.55s ease,transform 1.55s ease
+}
+#deck .playHint::after{
+ content:"";width:1px;height:clamp(9px,1.55vh,18px);
+ background:linear-gradient(transparent,currentColor);opacity:.76
+}
+#deck .playHint.dismissed{opacity:0;transform:translate(-50%,5px)}
+#deck.ended .playHint{visibility:hidden}
+@media(max-height:530px){
+ #deck .playHint{bottom:calc(100% + 6px);gap:4px}
+ #deck .playHint::after{height:7px}
+}
+@media(prefers-reduced-motion:reduce){
+ #deck .playHint.dismissed{transform:translateX(-50%);transition:opacity .6s ease!important}
+}
 /* The interaction stays beside the album or directly below it in portrait. */
 .detail{
  position:absolute;left:66.6%;top:49.4%;width:30%;z-index:4;
@@ -559,9 +580,22 @@ dialog .viewTools button,#lightbox .dismiss{display:grid;place-items:center;widt
       <g class="waves"><path d="M16.5 9.1a5.7 5.7 0 0 1 0 7.8"/><path d="M19.6 5.9a10 10 0 0 1 0 14.2"/></g>
     </svg>
   </button>
+  <span class="playHint" aria-hidden="true">自動撥放</span>
   <span class="song" aria-hidden="true">〈給我〉</span>
   <span id="audioStatus" role="status" aria-live="polite"></span>
 </div>
+<script>
+(()=>{
+ const hint=document.querySelector('#deck .playHint');
+ const inputs=['pointerdown','pointermove','touchstart','wheel','scroll','keydown','click'];
+ function dismiss(event){
+   if(event.type==='pointermove'&&!event.movementX&&!event.movementY)return;
+   hint.classList.add('dismissed');
+   for(const type of inputs)window.removeEventListener(type,dismiss,true)
+ }
+ for(const type of inputs)window.addEventListener(type,dismiss,{capture:true,passive:true})
+})();
+</script>
 <audio id="score" preload="none" playsinline src="assets/more-f351b51e1ad9.mp3"></audio>
 <div id="prints"><picture data-at="8.6"><source media="(max-aspect-ratio:11/10)" srcset="assets/view-f9b15af9f14a.webp"><img src="assets/view-cf2b9146fa92.webp" alt="三變光柵卡" loading="lazy"></picture>
 <picture data-at="17"><source media="(max-aspect-ratio:11/10)" srcset="assets/view-b32062b9e302.webp"><img src="assets/view-037216e0a85b.webp" alt="三變光柵卡" loading="lazy"></picture>
