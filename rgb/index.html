@@ -1241,6 +1241,69 @@ const deck=document.getElementById('deck'),ring=deck.querySelector('circle');
 const flipButton=document.getElementById('turn'),notice=document.getElementById('audioStatus');
 let musicIntent=false,playSerial=0,pendingSeek=null,auto=null,autoY=null,noticeTimer;
 let drift=0,angle=0,freeze=false;
+const outroSeconds=4.5,manualFadeSeconds=3;
+let level=1,baseVolume=null,outputGain=null,tailFrame=0;
+function prepareOutput(){
+ // Keep native audio where possible. Some phones reserve media volume
+ // for the hardware buttons, so unlock an independent gain on the tap.
+ if(baseVolume===null){
+   baseVolume=score.volume;
+   let adjustable=false;
+   try{
+     score.volume=.5;
+     adjustable=score.volume===.5;
+     score.volume=baseVolume
+   }catch{}
+   if(!adjustable){
+     try{
+       const ctx=new (window.AudioContext||window.webkitAudioContext)();
+       const gain=ctx.createGain();
+       gain.connect(ctx.destination);
+       ctx.createMediaElementSource(score).connect(gain);
+       outputGain=gain
+     }catch{ /* Preserve native playback if audio processing is unavailable. */ }
+   }
+ }
+ const ctx=outputGain?.context;
+ if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{})
+}
+function setLevel(value){
+ if(value===level)return;
+ level=value;
+ if(outputGain){
+   const now=outputGain.context.currentTime;
+   if(score.paused)outputGain.gain.setValueAtTime(value,now);
+   else outputGain.gain.setTargetAtTime(value,now,.012)
+ }else{
+   try{score.volume=baseVolume*value}catch{}
+ }
+}
+function tourLevel(time){
+ return 1-fade(duration-outroSeconds,duration,time)
+}
+function cancelTail(){
+ if(tailFrame)cancelAnimationFrame(tailFrame);
+ tailFrame=0
+}
+function finishSound(){
+ changeSound(false);
+ if(score.readyState&&score.currentTime>0)score.currentTime=0
+}
+function fadeAtBottom(){
+ // The tour reaches silence with the last frame. A manual jump can land
+ // anywhere in the song, so ease down from the actual level still playing.
+ if(tailFrame)return;
+ if(!musicIntent||score.paused||!level||score.readyState<2){finishSound();return}
+ const from=level,start=performance.now();
+ const remaining=Number.isFinite(score.duration)?score.duration-score.currentTime:Infinity;
+ const ms=1000*Math.min(manualFadeSeconds,remaining);
+ function tick(now){
+   if(now-start>=ms){setLevel(0);finishSound();return}
+   setLevel(from*(1-fade(0,ms,now-start)));
+   tailFrame=requestAnimationFrame(tick)
+ }
+ tailFrame=requestAnimationFrame(tick)
+}
 function label(el,title){
  if(el.getAttribute('aria-label')===title)return;
  el.setAttribute('aria-label',title);
@@ -1263,6 +1326,7 @@ function soundIcon(state){
 }
 function soundFault(ticket){
  if(ticket!==playSerial||!musicIntent||document.hidden)return;
+ cancelTail();
  musicIntent=false;pendingSeek=null;
  score.pause();
  soundIcon('error');stateButtons();
@@ -1280,6 +1344,7 @@ function alignMusic(){
  }catch{ /* Try again on canplay if metadata is still incomplete. */ }
 }
 function playSound(){
+ cancelTail();
  musicIntent=true;
  const ticket=++playSerial;
  soundIcon('waiting');
@@ -1288,6 +1353,8 @@ function playSound(){
    pendingSeek=auto?auto.time:null;
    if(auto)auto.wait=0;
    alignMusic();
+   prepareOutput();
+   setLevel(auto?tourLevel(auto.time):1);
    const started=score.play();
    if(started)started.catch(()=>soundFault(ticket))
  }catch{soundFault(ticket)}
@@ -1295,6 +1362,7 @@ function playSound(){
 function changeSound(on){
  if(on)playSound();
  else{
+   cancelTail();
    ++playSerial;
    musicIntent=false;pendingSeek=null;
    score.pause();soundIcon('off')
@@ -1336,6 +1404,7 @@ function autoTick(ts){
    else if((a.wait+=delta)>8)soundFault(playSerial)
  }
  a.time=Math.min(duration,next);
+ if(musicIntent)setLevel(tourLevel(a.time));
  const t=keys(journey,a.time)[0];
  autoY=t*end*.01;
  window.scrollTo({top:autoY,behavior:'instant'});
@@ -1359,10 +1428,7 @@ function controlLayout(t){
  if(deck.classList.contains('ended')!==ended){
    deck.classList.toggle('ended',ended);
    if(ended){
-     // Stop once on arrival, whether the listener scrolled or used the tour.
-     // Returning to the top stays silent until a new, deliberate play request.
-     changeSound(false);
-     if(score.readyState&&score.currentTime>0)score.currentTime=0;
+     fadeAtBottom();
      if(document.activeElement===down)document.querySelector('.return').focus({preventScroll:true})
    }
    down.disabled=ended
@@ -1386,6 +1452,7 @@ function bindPlayer(){
  score.addEventListener('waiting',()=>{if(musicIntent)soundIcon('waiting')});
  score.addEventListener('pause',()=>{
    if(!score.paused||document.hidden||!musicIntent)return;
+   if(tailFrame){finishSound();return}
    musicIntent=false;pendingSeek=null;
    soundIcon('off');stateButtons()
  });
@@ -1404,6 +1471,7 @@ function bindPlayer(){
    if(['Escape','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','PageUp','PageDown','Home','End',' '].includes(e.key))stopAuto()
  });
  function leave(){
+   if(tailFrame)finishSound();
    if(frame)cancelAnimationFrame(frame);
    frame=prev=0;
    if(auto)auto.prev=0;
